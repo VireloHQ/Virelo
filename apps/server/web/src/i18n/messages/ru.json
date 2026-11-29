@@ -1500,6 +1500,7 @@
   "Playlist file": "Файл плейлиста",
   "Playlist text": "Текст плейлиста",
   "Could not play this HLS stream.": "Не удалось воспроизвести поток HLS.",
+  "Reconnecting to the stream…": "Повторное подключение к потоку…",
   "HLS playback is not available in this browser.": "Этот браузер не поддерживает воспроизведение HLS.",
   "Use an HTTPS link for a single HLS stream.": "Для отдельного потока HLS укажите ссылку HTTPS.",
   "This is not an M3U playlist.": "Это не плейлист M3U.",

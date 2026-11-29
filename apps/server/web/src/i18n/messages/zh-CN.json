@@ -1405,6 +1405,7 @@
   "Playlist file": "播放列表文件",
   "Playlist text": "播放列表文本",
   "Could not play this HLS stream.": "无法播放此 HLS 流。",
+  "Reconnecting to the stream…": "正在重新连接直播流…",
   "HLS playback is not available in this browser.": "此浏览器不支持播放 HLS。",
   "Use an HTTPS link for a single HLS stream.": "请使用 HTTPS 链接添加单个 HLS 流。",
   "This is not an M3U playlist.": "这不是 M3U 播放列表。",

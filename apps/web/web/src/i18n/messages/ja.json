@@ -1446,6 +1446,7 @@
   "Playlist file": "プレイリストファイル",
   "Playlist text": "プレイリストの内容",
   "Could not play this HLS stream.": "このHLS配信を再生できませんでした。",
+  "Reconnecting to the stream…": "配信に再接続しています…",
   "HLS playback is not available in this browser.": "このブラウザーではHLSを再生できません。",
   "Use an HTTPS link for a single HLS stream.": "単体のHLS配信はHTTPSのURLから追加してください。",
   "This is not an M3U playlist.": "M3U形式のプレイリストではありません。",
