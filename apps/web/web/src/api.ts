@@ -10,6 +10,7 @@ import {
   hydrateMedia,
   ensureLocalThumbnail,
   hiddenHomeLibraries,
+  listCatalogMedia,
   listLocalLibraries,
   listStoredMedia,
   localMediaFile,
@@ -29,7 +30,7 @@ import { createLocalPlaylist, deleteLocalPlaylist, getLocalPlaylist, listLocalPl
 import { localQueueSessions, localQueueSession, saveLocalQueueSession, deleteLocalQueueSession } from './local-queue-sessions';
 
 async function hydrated(items: Awaited<ReturnType<typeof listStoredMedia>>) {
-  return Promise.all(items.map(hydrateMedia));
+  return Promise.all(items.map(item=>hydrateMedia(item,'snapshot')));
 }
 
 function compare(sort: SortKey) {
@@ -53,7 +54,7 @@ export const api = {
   updatePlaylist: updateLocalPlaylist,
   deletePlaylist: deleteLocalPlaylist,
   home: async (): Promise<HomeData> => {
-    const [items, hiddenLibraryIds] = await Promise.all([listStoredMedia(),hiddenHomeLibraries()]);
+    const [items, hiddenLibraryIds] = await Promise.all([listCatalogMedia(),hiddenHomeLibraries()]);
     const hidden = new Set(hiddenLibraryIds);
     const shelves = buildHome(hidden.size ? items.filter(item=>!hidden.has(item.library_id)) : items);
     // Resolve thumbnails once per displayed title, not once per item in a large library.
@@ -68,7 +69,7 @@ export const api = {
       genres:shelves.genres.map(g=>({...g,items:resolve(g.items)}))};
   },
   media: async (params: Record<string, string | number | undefined> = {}) => {
-    let items = await listStoredMedia();
+    let items = await listCatalogMedia();
     const search = String(params.search ?? '').trim().toLocaleLowerCase();
     const libraryId = params.libraryId === undefined ? null : Number(params.libraryId);
     const folder = params.folder === undefined ? null : String(params.folder);
@@ -94,7 +95,7 @@ export const api = {
     return hydrateMedia(item);
   },
   shorts: async ({ limit = 40, offset = 0, seed = 0, startId, home }: { limit?: number; offset?: number; seed?: number; startId?: number; home?: 1 } = {}): Promise<ShortsFeed> => {
-    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listStoredMedia(),home?hiddenHomeLibraries():[]]);
+    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listCatalogMedia(),home?hiddenHomeLibraries():[]]);
     const hidden = new Set(hiddenLibraryIds);
     const all = items.filter(item => !hidden.has(item.library_id) && (settings.shortsIncludeLandscapes || Boolean(item.width && item.height && item.height > item.width)));
     all.sort((a, b) => Number(b.id === startId) - Number(a.id === startId) || shortsRank(a.id, seed) - shortsRank(b.id, seed) || a.id - b.id);

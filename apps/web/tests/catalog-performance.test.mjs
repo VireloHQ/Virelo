@@ -15,6 +15,7 @@ async function catalog(t,count=5000){
     'reconnectLocalLibrary','removeLocalLibrary','setHomeLibraryHidden','updateStoredMedia','startLocalScan','writeSettings','openDatabase','hydrateMediaIds'];
   const library=`const state=globalThis[${JSON.stringify(key)}];
     export const listStoredMedia=async()=>[...state.items];
+    export const listCatalogMedia=listStoredMedia;
     export const hiddenHomeLibraries=async()=>state.hidden;
     export const readSettings=async()=>state.settings;
     export const hydrateMedia=async item=>{state.reads.push(item.id);return {...item,thumbnail_path:'thumb:'+item.id};};

@@ -3,12 +3,13 @@ import { t, useLocale } from '../i18n';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, Input, Switch } from '@heroui/react';
+import { Button, Input } from '@heroui/react';
 import { CheckCircle, FolderOpen, FolderPlus, Trash } from '@phosphor-icons/react';
 import { api } from '../api';
 import { useAccount } from './AccountSession';
 import { ScanProgress } from '@virelo/web-ui/components/ScanProgress.tsx';
 import { HomeVisibilitySwitch } from '@virelo/web-ui/components/HomeVisibilitySwitch.tsx';
+import { LibrarySettingsItem, LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { scanMessage } from '../i18n/scan-status';
 import type { Library } from '../types';
 
@@ -33,15 +34,16 @@ export function LibrarySettings() {
   const temporary = libraries.data?.filter(library=>!library.persistent) ?? [];
   const saved = libraries.data?.filter(library=>library.persistent) ?? [];
   const saveLibrary = (library:Library) => save.mutate({path:library.path,label:library.label});
-  const list = (items:Library[], temporary=false) => <div className="library-list">{items.map(library=><div key={library.id}>
-    <div><strong>{library.label}</strong>{canManage&&<span>{library.path}</span>}</div>
-    <div className="library-item-actions">
+  const list = (items:Library[], temporary=false) => <div className="library-list library-settings-list">{items.map(library=>
+    <LibrarySettingsItem key={library.id} label={library.label}
+      details={canManage&&<span className="library-settings-item-path" title={library.path}>{library.path}</span>}
+      actions={canManage&&<>
+        {temporary&&<Button variant="secondary" isPending={save.isPending&&save.variables?.path===library.path} isDisabled={save.isPending} onPress={()=>saveLibrary(library)}>{t("Save library")}</Button>}
+        <Button className="library-settings-remove" isIconOnly variant="ghost" isDisabled={remove.isPending} aria-label={t("Remove {value0}", { value0: library.label })} onPress={()=>remove.mutate(library.id)}><Trash aria-hidden="true"/></Button>
+      </>}>
       <HomeVisibilitySwitch library={library} save={api.setHomeLibraryHidden}/>
       {session?.user.isAdmin&&<LibraryMetadataSwitch library={library}/>}
-      {canManage&&temporary&&<Button variant="secondary" isPending={save.isPending&&save.variables?.path===library.path} isDisabled={save.isPending} onPress={()=>saveLibrary(library)}>{t("Save library")}</Button>}
-      {canManage&&<Button isIconOnly variant="ghost" isDisabled={remove.isPending} aria-label={t("Remove {value0}", { value0: library.label })} onPress={()=>remove.mutate(library.id)}><Trash/></Button>}
-    </div>
-  </div>)}</div>;
+    </LibrarySettingsItem>)}</div>;
   return <>
     {canManage&&<form className="library-folder-form" onSubmit={event=>{
       event.preventDefault();
@@ -101,10 +103,9 @@ function LibraryMetadataSwitch({library}:{library:Library}) {
     }
   });
   return <div className="library-metadata-switch">
-    <Switch isSelected={save.isPending?save.variables:library.metadata_enabled!==0} isDisabled={save.isPending}
-      onChange={enabled=>save.mutate(enabled)} aria-label={t("Online metadata for {value0}",{value0:library.label})} aria-describedby="library-metadata-help">
-      <Switch.Content><span>{t("Online metadata")}</span><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content>
-    </Switch>
-    {save.isError&&<p className="error-copy" role="alert">{t("Could not save the library's metadata setting.")}</p>}
+    <LibrarySettingSwitch selected={save.isPending?save.variables:library.metadata_enabled!==0} disabled={save.isPending}
+      label={t("Online metadata")} onChange={enabled=>save.mutate(enabled)}
+      accessibleLabel={t("Online metadata for {value0}",{value0:library.label})} describedBy="library-metadata-help"/>
+    {save.isError&&<LibrarySettingMessage error>{t("Could not save the library's metadata setting.")}</LibrarySettingMessage>}
   </div>;
 }

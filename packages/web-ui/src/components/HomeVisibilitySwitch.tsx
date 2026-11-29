@@ -1,7 +1,6 @@
-import { Switch } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { t, useLocale } from '@edition/i18n';
-import './HomeVisibilitySwitch.css';
+import { LibrarySettingMessage, LibrarySettingSwitch } from './LibrarySettingsItem';
 
 type LibraryVisibility = { id:number; label:string; hideOnHome?:boolean };
 
@@ -20,10 +19,9 @@ export function HomeVisibilitySwitch({library,save}:{library:LibraryVisibility;s
     }
   });
   return <div className="home-visibility">
-    <Switch isSelected={!(mutation.isPending?mutation.variables:library.hideOnHome)} isDisabled={mutation.isPending}
-      onChange={shown=>mutation.mutate(!shown)} aria-label={t("Show {value0} on Home",{value0:library.label})}>
-      <Switch.Content><span>{t("Show on Home")}</span><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content>
-    </Switch>
-    {mutation.isError&&<p className="error-copy" role="alert">{t("Could not save Home visibility.")}</p>}
+    <LibrarySettingSwitch selected={!(mutation.isPending?mutation.variables:library.hideOnHome)} disabled={mutation.isPending}
+      label={t("Show on Home")} onChange={shown=>mutation.mutate(!shown)}
+      accessibleLabel={t("Show {value0} on Home",{value0:library.label})}/>
+    {mutation.isError&&<LibrarySettingMessage error>{t("Could not save Home visibility.")}</LibrarySettingMessage>}
   </div>;
 }

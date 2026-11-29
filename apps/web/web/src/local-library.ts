@@ -3,9 +3,10 @@ import { probeVideo, thumbnailTimes, THUMBNAIL_VERSION, validThumbnail } from '.
 import { libraryName, libraryFolder } from '@virelo/core/library-names';
 import { readAudioAnalysis } from '@virelo/web-ui/utils/volume-leveling.ts';
 import { AVI_MAX_FILE_BYTES } from './utils/avi';
+import type { TitleMatch, TitleQuery, VideoRevision } from './title-metadata';
 
 const DB_NAME = 'virelo-web';
-const DB_VERSION = 2;
+const DB_VERSION = 4;
 const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'ts', 'm2ts', 'flv', 'ogv', '3gp']);
 
 type PermissionMode = { mode: 'read' };
@@ -23,6 +24,7 @@ interface StoredLibrary {
   handle?: FileSystemDirectoryHandle;
   folderLabels?: Record<string,string>;
   hideOnHome?: boolean;
+  metadataGrant?: string;
 }
 
 interface StoredMedia extends MediaItem {
@@ -49,6 +51,17 @@ const sessionLibraries = new Map<number, LocalFile[]>();
 const sessionHandles = new Map<number, FileSystemDirectoryHandle>();
 const mediaUrls = new Map<number, string>();
 const thumbnailUrls = new Map<number, string>();
+const titlePosterUrls = new Map<number, { libraryId:number; expiresAt:number; externalId:string; url:string }>();
+const CATALOG_MATCH = Symbol('catalogMatch');
+type CatalogMedia = StoredMedia & { [CATALOG_MATCH]?: {original:StoredMedia; saved:StoredTitleMatch} };
+const metadataChannel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('virelo-title-metadata');
+metadataChannel?.addEventListener('message', ({data}) => {
+  if (data?.cancel !== undefined) {
+    void import('./library-metadata').then(module=>module.cancelLibraryMetadata(data.cancel));
+    releaseLibraryPosters(data.cancel);
+  }
+  if (data?.notify) emitMetadataChange();
+});
 const thumbnailTasks = new Map<number, Promise<string | null>>();
 const thumbnailQueue: Array<() => void> = [];
 let activeThumbnails = 0;
@@ -193,6 +206,14 @@ export function openDatabase() {
       if (!db.objectStoreNames.contains('thumbnails')) db.createObjectStore('thumbnails', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
       if (!db.objectStoreNames.contains('playlists')) db.createObjectStore('playlists', { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains('titleMetadata'))
+        db.createObjectStore('titleMetadata', { keyPath: 'id' }).createIndex('expiresAt', 'expiresAt');
+      const metadata = request.transaction!.objectStore('titleMetadata');
+      if (!metadata.indexNames.contains('libraryId')) {
+        // Discard unscoped records from the private manual-search prototype.
+        metadata.clear();
+        metadata.createIndex('libraryId', 'libraryId');
+      }
     };
     request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); resolve(request.result); };
   });
@@ -235,6 +256,18 @@ async function deleteStore(storeName: string, key: IDBValidKey): Promise<void> {
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
   }).finally(() => db.close());
+}
+
+async function removeIndexedMedia(id: number) {
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(['media','thumbnails','titleMetadata'],'readwrite');
+      for (const name of tx.objectStoreNames) tx.objectStore(name).delete(id);
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
 }
 
 function pickerAvailable() {
@@ -345,7 +378,9 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
       if(!current)throw new Error('Library not found.');
       const duplicate=await matchingLibrary(libraries,handle.name,handle,id);
       if(duplicate)throw new Error(`This folder is already registered as "${duplicate.label}". Reconnect that library instead.`);
-      library=await storeHandle({...current,label:current.label===current.path?handle.name:current.label,path:handle.name},handle);
+      // A new handle may point to a different physical folder, even if its name is the same.
+      await revokeLibraryMetadata(current);
+      library=await storeHandle({...current,metadataGrant:undefined,label:current.label===current.path?handle.name:current.label,path:handle.name},handle);
       knownLibraries.set(id, library);
       await runScan([id], true);
       return toLibrary(library, true);
@@ -360,7 +395,8 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
     const libraries=await readAll<StoredLibrary>('libraries'),current=libraries.find(item=>item.id===id);
     if(!current)throw new Error('Library not found.');
     await matchingLibrary(libraries,label,undefined,id);
-    library = { ...current, label:current.label===current.path?label:current.label, path: label, persistent: false };
+    await revokeLibraryMetadata(current);
+    library = { ...current, metadataGrant:undefined, label:current.label===current.path?label:current.label, path: label, persistent: false };
     await writeStore('libraries', library);
     sessionLibraries.set(id, files);
     knownLibraries.set(id, library);
@@ -387,8 +423,10 @@ export async function removeLocalLibrary(id: number) {
   cancelAudioAnalysis(true);
   return editLibraries(async()=>{
     cancelAudioAnalysis(true);
+    const library = await readStore<StoredLibrary>('libraries',id);
+    if (library) await revokeLibraryMetadata(library);
     const media = (await readAll<StoredMedia>('media')).filter((item) => item.library_id === id);
-    await Promise.all(media.flatMap((item) => [deleteStore('media', item.id), deleteStore('thumbnails', item.id)]));
+    await Promise.all(media.map((item) => removeIndexedMedia(item.id)));
     await deleteStore('libraries', id);
     sessionLibraries.delete(id);
     sessionHandles.delete(id);
@@ -418,8 +456,58 @@ export function setHomeLibraryHidden(id:number, hidden:boolean) {
   });
 }
 
+export function setLibraryMetadataEnabled(id:number, enabled:boolean) {
+  return editLibraries(async () => {
+    const library = await readStore<StoredLibrary>('libraries', id);
+    if (!library) throw new Error('Library not found.');
+    if (!enabled) { await revokeLibraryMetadata(library); return; }
+    if (library.metadataGrant) return;
+    const metadataGrant = crypto.randomUUID();
+    const updated = {...library, metadataGrant};
+    await writeStore('libraries', updated);
+    knownLibraries.set(id, updated);
+    scheduleLibraryMetadata(id, metadataGrant);
+  });
+}
+
+function scheduleLibraryMetadata(id:number, grant:string) {
+  void import('./library-metadata').then(module=>module.queueLibraryMetadata(id,grant)).catch(()=>{});
+}
+
+export function emitMetadataChange(broadcast = false) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('virelo-title-metadata-changed'));
+  if (broadcast) metadataChannel?.postMessage({notify:true});
+}
+
+async function revokeLibraryMetadata(library:StoredLibrary) {
+  if (!library.metadataGrant) return;
+  (await import('./library-metadata')).cancelLibraryMetadata(library.id);
+  const updated = {...library, metadataGrant:undefined};
+  const db = await openDatabase();
+  try {
+    await new Promise<void>((resolve,reject) => {
+      const tx = db.transaction(['libraries','titleMetadata'],'readwrite');
+      tx.objectStore('libraries').put(updated);
+      const store = tx.objectStore('titleMetadata');
+      const request = store.index('libraryId').openKeyCursor(library.id);
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) return;
+        store.delete(cursor.primaryKey);
+        cursor.continue();
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+  knownLibraries.set(library.id, updated);
+  releaseLibraryPosters(library.id);
+  metadataChannel?.postMessage({cancel:library.id});
+  emitMetadataChange(true);
+}
+
 function toLibrary(library: StoredLibrary, connected: boolean): Library {
-  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true };
+  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true, metadataEnabled:Boolean(library.metadataGrant) };
 }
 
 export async function startLocalScan() {
@@ -443,7 +531,11 @@ async function runScan(libraryIds?: number[], requestPermission = false) {
   scanStatus = { running: true, startedAt: Date.now(), finishedAt: null, total: 0, scanned: 0, added: 0, updated: 0, skipped: 0, errors: 0, message: 'Reading folders…' };
   const legacyThumbnails: number[] = [];
   try {
-    for (const library of libraries) await scanLibrary(library, requestPermission, legacyThumbnails);
+    for (const library of libraries) {
+      if (await scanLibrary(library, requestPermission, legacyThumbnails) && library.metadataGrant) {
+        scheduleLibraryMetadata(library.id, library.metadataGrant);
+      }
+    }
   } catch (error) {
     finishScan(scanStatus);
     throw error;
@@ -469,7 +561,7 @@ async function scanLibrary(library: StoredLibrary, allowPermissionRequest: boole
   } catch {
     scanStatus.errors++;
     scanStatus.message = `${library.label} needs access`;
-    return;
+    return false;
   }
 
   scanStatus.total += files.length;
@@ -550,9 +642,10 @@ async function scanLibrary(library: StoredLibrary, allowPermissionRequest: boole
 
   for (const item of existing) {
     if (foundIds.has(item.id)) continue;
-    await Promise.all([deleteStore('media', item.id), deleteStore('thumbnails', item.id)]);
+    await removeIndexedMedia(item.id);
     releaseMediaUrls(item.id, true);
   }
+  return true;
 }
 
 async function prepareLegacyThumbnails(status: ScanStatus, ids: number[]) {
@@ -659,6 +752,17 @@ export async function listStoredMedia() {
   return readAll<StoredMedia>('media');
 }
 
+export async function listCatalogMedia():Promise<CatalogMedia[]> {
+  const [items, matches] = await Promise.all([listStoredMedia(),readAll<StoredTitleMatch>('titleMetadata')]);
+  if (!matches.length) return items;
+  const byId = new Map(matches.map(row=>[row.id,row]));
+  return items.map(item=>{
+    const saved=byId.get(item.id);
+    if (!saved || !saved.match || saved.libraryId!==item.library_id || !currentMatch(item,saved)) return item;
+    return {...catalogMetadata(item,saved,false),[CATALOG_MATCH]:{original:item,saved}};
+  });
+}
+
 export async function getStoredMedia(id: number) {
   return readStore<StoredMedia>('media', id);
 }
@@ -666,13 +770,16 @@ export async function getStoredMedia(id: number) {
 export async function hydrateMediaIds(ids: number[]): Promise<MediaItem[]> {
   const db = await openDatabase();
   return new Promise<MediaItem[]>((resolve, reject) => {
-    const tx = db.transaction(['media', 'thumbnails'], 'readonly'), result: MediaItem[] = [];
+    const tx = db.transaction(['media', 'thumbnails', 'titleMetadata'], 'readonly'), result: MediaItem[] = [];
     ids.forEach((id, index) => {
       const request = tx.objectStore('media').get(id);
       request.onsuccess = () => {
         const item = request.result as StoredMedia | undefined;
         if (!item) return;
-        const assign = (thumbnail: string | null) => { result[index] = { ...item, thumbnail_path: thumbnail }; };
+        const assign = (thumbnail: string | null) => {
+          const match = tx.objectStore('titleMetadata').get(id);
+          match.onsuccess = () => { result[index] = {...catalogMetadata(item,match.result),thumbnail_path:thumbnail}; };
+        };
         const cached = thumbnailUrls.get(id);
         if (cached) { assign(cached); return; }
         const thumbnail = tx.objectStore('thumbnails').get(id);
@@ -715,7 +822,10 @@ export async function updateStoredMedia(id: number, update: (item: StoredMedia) 
 
 export async function clearLocalMetadata(id: number) {
   const item = await updateStoredMedia(id, resetMatchedMetadata);
-  return hydrateMedia(item);
+  await deleteStore('titleMetadata', id);
+  releaseTitlePoster(id);
+  emitMetadataChange(true);
+  return hydrateMedia(item, 'none');
 }
 
 function resetMatchedMetadata(item: StoredMedia) {
@@ -728,9 +838,12 @@ function resetMatchedMetadata(item: StoredMedia) {
 }
 
 export async function clearAllLocalMetadata(): Promise<{cleared:number}> {
+  (await import('./library-metadata')).cancelLibraryMetadata();
+  metadataChannel?.postMessage({cancel:null});
   const db = await openDatabase();
   return new Promise<{cleared:number}>((resolve, reject) => {
-    const transaction = db.transaction('media', 'readwrite');
+    const transaction = db.transaction(['media','titleMetadata'], 'readwrite');
+    transaction.objectStore('titleMetadata').clear();
     let cleared = 0;
     const request = transaction.objectStore('media').openCursor();
     request.onsuccess = () => {
@@ -742,16 +855,126 @@ export async function clearAllLocalMetadata(): Promise<{cleared:number}> {
       cleared++;
       cursor.continue();
     };
-    transaction.oncomplete = () => resolve({cleared});
+    transaction.oncomplete = () => { releaseLibraryPosters(); emitMetadataChange(true); resolve({cleared}); };
     transaction.onabort = () => reject(transaction.error ?? new Error('Could not clear metadata.'));
     transaction.onerror = () => reject(transaction.error);
   }).finally(() => db.close());
 }
 
-export async function hydrateMedia(item: StoredMedia): Promise<MediaItem> {
-  const copy: MediaItem = { ...item };
-  copy.thumbnail_path = await localThumbnailUrl(item.id);
-  return copy;
+interface StoredTitleMatch extends VideoRevision {
+  libraryId:number;
+  match:TitleMatch|null;
+  expiresAt:number;
+}
+
+function currentMatch(video:VideoRevision,saved:StoredTitleMatch|undefined) {
+  return saved && saved.expiresAt>Date.now() && saved.size===video.size && saved.mtime===video.mtime;
+}
+
+export async function libraryMetadataGrant(id:number) {
+  return (await readStore<StoredLibrary>('libraries',id))?.metadataGrant;
+}
+
+export async function libraryMetadataGroups(libraryId:number) {
+  const [media, saved] = await Promise.all([listStoredMedia(),readAll<StoredTitleMatch>('titleMetadata')]);
+  const byId = new Map(saved.filter(entry=>entry.libraryId===libraryId).map(entry=>[entry.id,entry]));
+  const groups = new Map<string,{title:TitleQuery; videos:VideoRevision[]; saved?:StoredTitleMatch}>();
+  for (const video of media) {
+    if (video.library_id!==libraryId || video.metadata_blocked) continue;
+    // Work with the basename, never the library name or the parent-folder fallback for unnamed episodes.
+    const parsed = parseMediaName(video.filename.split(/[\\/]/).at(-1) ?? '');
+    const query = (parsed.seriesTitle === 'Series' ? '' : parsed.seriesTitle ?? parsed.title).trim();
+    if (query.length<2 || query.length>100 || /[\u0000-\u001f\u007f]/.test(query)) continue;
+    const title:TitleQuery = {query,kind:parsed.kind==='series'?'tv':'movie',year:parsed.year};
+    const key = JSON.stringify([title.kind,title.year,query.normalize('NFKC').toLowerCase()]);
+    let group = groups.get(key);
+    if (!group) { group = {title,videos:[]}; groups.set(key,group); }
+    const previous = byId.get(video.id);
+    if (previous && currentMatch(video,previous)) {
+      if (!group.saved || !group.saved.match && previous.match) group.saved = previous;
+    } else group.videos.push({id:video.id,size:video.size,mtime:video.mtime});
+  }
+  return [...groups.values()].filter(group=>group.videos.length);
+}
+
+export async function saveLibraryTitleMatches(libraryId:number, grant:string, videos:VideoRevision[],
+  match:TitleMatch|null, expiresAt:number) {
+  const db=await openDatabase();
+  try {
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction(['libraries','media','titleMetadata'],'readwrite');
+      const library = tx.objectStore('libraries').get(libraryId);
+      library.onsuccess = () => {
+        if (library.result?.metadataGrant!==grant) return;
+        const media = tx.objectStore('media'), matches = tx.objectStore('titleMetadata');
+        for (const video of videos) {
+          const request = media.get(video.id);
+          request.onsuccess = () => {
+            const item = request.result as StoredMedia | undefined;
+            if (!item || item.library_id!==libraryId || item.metadata_blocked || item.size!==video.size || item.mtime!==video.mtime) return;
+            matches.put({...video,libraryId,match,expiresAt} satisfies StoredTitleMatch);
+          };
+        }
+      };
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+function catalogMetadata(item:StoredMedia,saved:StoredTitleMatch|undefined, hydratePoster = true):StoredMedia {
+  const match = saved?.libraryId===item.library_id && currentMatch(item,saved) ? saved.match : null;
+  const previous = titlePosterUrls.get(item.id);
+  if (previous && (!match || previous.externalId!==match.externalId || previous.expiresAt!==saved?.expiresAt)) {
+    releaseTitlePoster(item.id);
+  }
+  if (!match) return item;
+  const title = item.kind==='series' ? item.title : match.title;
+  const poster_path = hydratePoster && match.poster ? titlePosterUrls.get(item.id)?.url ?? URL.createObjectURL(match.poster) : null;
+  if (poster_path && !titlePosterUrls.has(item.id)) {
+    if (titlePosterUrls.size>=256) {
+      releaseTitlePoster(titlePosterUrls.keys().next().value!);
+    }
+    titlePosterUrls.set(item.id,{url:poster_path,libraryId:item.library_id,externalId:match.externalId,expiresAt:saved!.expiresAt});
+  }
+  return {...item,title,sort_title:title.toLocaleLowerCase(),year:match.year??item.year,
+    overview:match.overview||item.overview,poster_path,external_id:match.externalId};
+}
+
+function releaseTitlePoster(id:number) {
+  const poster = titlePosterUrls.get(id);
+  if (poster) URL.revokeObjectURL(poster.url);
+  titlePosterUrls.delete(id);
+}
+
+function releaseLibraryPosters(id?:number|null) {
+  for (const [mediaId,poster] of titlePosterUrls) if (id==null || poster.libraryId===id) releaseTitlePoster(mediaId);
+}
+
+export async function pruneExpiredTitleMatches() {
+  const db=await openDatabase();
+  try {
+    await new Promise<void>((resolve,reject)=>{
+      const tx=db.transaction('titleMetadata','readwrite');
+      const store=tx.objectStore('titleMetadata');
+      const cursor=store.index('expiresAt').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
+      cursor.onsuccess=()=>{
+        const result=cursor.result;
+        if (!result) return;
+        store.delete(result.primaryKey);
+        result.continue();
+      };
+      tx.oncomplete=()=>resolve();
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function hydrateMedia(item: CatalogMedia, source:'lookup'|'snapshot'|'none' = 'lookup'): Promise<MediaItem> {
+  const snapshot = item[CATALOG_MATCH];
+  const [thumbnail_path, match] = await Promise.all([localThumbnailUrl(item.id),
+    source==='lookup' ? readStore<StoredTitleMatch>('titleMetadata',item.id) : snapshot?.saved]);
+  return {...(source!=='none' ? catalogMetadata(snapshot?.original??item,match) : item),thumbnail_path};
 }
 
 async function localThumbnailUrl(id: number) {
@@ -809,6 +1032,7 @@ async function repairThumbnail(id: number, retryMissing: boolean) {
   const oldUrl = thumbnailUrls.get(id);
   if (oldUrl) URL.revokeObjectURL(oldUrl);
   thumbnailUrls.delete(id);
+  releaseTitlePoster(id);
   const url=await localThumbnailUrl(id);
   window.dispatchEvent(new CustomEvent('virelo-thumbnail-updated',{detail:{id,url}}));
   return url;

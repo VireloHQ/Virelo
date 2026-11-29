@@ -1,4 +1,5 @@
 import { createRootRoute, createRoute, createRouter, Outlet, redirect, useMatch } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { createRouteView, RouteErrorView, RouteNavigationGuard, RoutePendingView } from './components/RouteRecovery';
 import { Header } from './components/Header';
 import { AppearanceProvider } from './components/AppearanceProvider';
@@ -12,6 +13,7 @@ import { BrowserScanWarning } from './components/BrowserScanWarning';
 import { MediaServicesProvider } from '@virelo/web-ui/media-services.tsx';
 import { PlaybackDock, type PlaybackSource, type WatchRouteSearch } from '@virelo/web-ui/components/PlaybackDock.tsx';
 import { api, artwork } from './api';
+import { pruneExpiredTitleMatches } from './local-library';
 const mediaServices = { api, artwork };
 import { appLocationRewrite, APP_ORIGIN, publicAppPath } from './utils/app-location';
 import { isLocale, LANGUAGE_KEY, type Locale } from './i18n/locale';
@@ -72,6 +74,10 @@ function PlaybackRoutes() {
 function Shell() {
   const scan = useScanRefresh();
   const layout=useNavigationLayout(s=>s.layout);
+  useEffect(() => {
+    const id = window.setTimeout(() => { void pruneExpiredTitleMatches().catch(() => undefined); }, 1500);
+    return () => window.clearTimeout(id);
+  },[]);
   return <MediaServicesProvider services={mediaServices}><AppearanceProvider><div className="app-shell" data-navigation={layout}><Header /><main className="page-shell"><BrowserScanWarning status={scan}/><PlaybackRoutes/></main><MobileNav /></div></AppearanceProvider></MediaServicesProvider>;
 }
 

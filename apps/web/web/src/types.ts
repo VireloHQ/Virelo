@@ -13,6 +13,7 @@ export interface Library {
   persistent: boolean;
   folderLabels?: Record<string,string>;
   hideOnHome?: boolean;
+  metadataEnabled?: boolean;
 }
 export interface Settings {
   audioAnalysisEnabled: boolean;

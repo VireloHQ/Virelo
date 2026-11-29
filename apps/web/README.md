@@ -37,7 +37,13 @@ Video files are read through browser file APIs. They are not copied to Virelo, u
 - Local AVI playback and thumbnails, including Xvid/DivX, with on-demand AVC/AAC conversion, selectable audio, quality changes and seeking. Original video files are never rewritten.
 - Responsive Home, Library, Favorites, Details, Player, and Shorts views.
 - Installable PWA shell.
-- No accounts, analytics, advertising, metadata providers, or file uploads.
+- No accounts, analytics, advertising, or video uploads. Online metadata is off until you enable it for a library.
+
+In **Settings → Libraries**, turn on **Online metadata** for the folders you want to match. Review the notice before enabling each library. Virelo uses titles derived from filenames to match movies and series on TMDB without uploading video or folder paths. Matches start from the existing index and run again for eligible files after a scan. The local scan and playback do not wait for TMDB. If several results fit, the local listing stays unchanged.
+
+The library row shows how many titles have been checked in the current lookup. Episodes that share a series lookup count once. If the service asks Virelo to slow down, the row keeps its progress and shows when the automatic retry is due.
+
+Matched titles, years, descriptions and posters are stored only in this browser and can be read offline. Turn the setting off to stop lookups and remove matches from that library, leaving files, thumbnails, favorites and watch progress intact. Results expire after 90 days and are not included in browser backups. Re-selecting a physical folder without a saved handle requires new consent.
 
 ## Appearance
 
@@ -169,6 +175,10 @@ Connect the existing `virelo-web` Worker to `VireloHQ/Virelo` with Workers Build
 | Node.js | `22.23.4`, pinned by `.node-version` |
 
 Install dependencies from the repository root and include development dependencies. Preserve the existing Worker and both custom domains. See [Workers Builds monorepos](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/#monorepos) and [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
+
+Only `/api/metadata/*` uses the Worker script. Other routes and the offline player remain static. To enable search for a deployment, configure the TMDB **API Read Access Token** as the runtime secret `TMDB_READ_TOKEN`; set test credentials on the specific Preview rather than production or the shared Preview base. Do not add this token to client code or Git. Search fails closed without its secret and rate-limit bindings. For a static-only mirror, playback still works; online lookup is unavailable. Per-client and per-location limits protect the shared token, but Cloudflare's counters are not a strict global cap.
+
+TMDB attribution appears under **Settings → Privacy → Credits**. The unmodified logo in `web/public/brands/tmdb.svg` comes from [TMDB's official attribution page](https://www.themoviedb.org/about/logos-attribution) and is not covered by the app's AGPL.
 
 Production uses only the custom domains. Keep `workers_dev` disabled and
 `preview_urls` enabled so Wrangler preserves the branch preview URLs.

@@ -64,6 +64,7 @@
 .app-shell .content-heading h1 { font-size:clamp(30px,3vw,44px); line-height:1.15; letter-spacing:-.035em; font-weight:600; }
 .app-shell .content-heading p { font-size:14px; }
 .library-actions { flex-wrap:wrap; }
+#library-metadata-help { margin-bottom:12px; }
 .library-playlists-link { min-height:44px; padding:10px 12px; gap:8px; border:1px solid var(--line-strong); border-radius:6px; white-space:nowrap; font-size:14px; }
 .library-playlists-link>svg { flex:none; width:20px; height:20px; }
 .library-playlists-link>svg:last-child { width:16px; height:16px; }
@@ -138,6 +139,9 @@
 .app-shell .privacy-facts>div { padding:20px 0; border-top:1px solid var(--line); background:none; }
 .app-shell .privacy-facts strong { font-size:16px; font-weight:500; }
 .app-shell .privacy-facts small { font-size:14px; color:var(--text-muted); line-height:1.6; }
+.settings-tmdb-credit { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-top:16px; }
+.settings-tmdb-credit img { width:76px; height:auto; display:block; }
+.settings-tmdb-credit small { flex-basis:100%; color:var(--text-muted); }
 .app-shell .browser-warning { border-radius:4px; font-size:14px; background:var(--surface-2); }
 .app-shell .settings-empty-copy { font-size:15px; color:var(--text-muted); }
 

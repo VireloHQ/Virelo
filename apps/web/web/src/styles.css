@@ -586,7 +586,6 @@ button,[role="button"],summary,.app-shell :is(header,footer,nav,.settings-view),
 .library-list .library-connected { color:var(--safe); }
 .library-list .library-disconnected { color:#b4b4b4; }
 .library-list .library-connected svg,.library-list .library-disconnected svg { flex:none; width:13px; height:13px; }
-.library-list .library-actions { display:flex; align-items:center; gap:5px; flex:none; }
 .settings-empty-copy { margin:2px 0; padding:11px 2px; color:#777; font-size:13px; }
 .browser-warning { display:flex; align-items:flex-start; gap:8px; margin:0 0 12px; padding:11px 13px; border:1px solid rgba(255,255,255,.08); border-radius:11px; background:#0b0b0b; color:#a6a6a6; font-size:12px; line-height:1.45; }
 .browser-warning svg { flex:none; width:18px; height:18px; }
