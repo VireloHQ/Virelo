@@ -21,4 +21,6 @@ The displayed milliseconds measure the response to an HLS playlist request, not 
 
 Live TV supports standard unencrypted HLS with MPEG-TS or fMP4 segments. It does not convert standalone transport streams, offer a channel catalog or programme guide, record broadcasts, or relay private-network endpoints. Use playlists you have permission to play.
 
+If a connection drops, the player shows **Reconnecting to the stream…** and retries up to three times. It stops retrying when you change channels or close the player. If the stream still cannot be reached, use **Try again**.
+
 The shared M3U parser is adapted from [Riyoway/iptv-player](https://github.com/Riyoway/iptv-player/tree/6aec6d858283e0574327f4fb4f444c1988606a35) under the MIT license. Virelo includes the original notice in both distributions.

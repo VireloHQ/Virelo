@@ -15,7 +15,8 @@ import type { LiveTvService } from './LiveTv';
 import '../player-ui.css';
 
 const emptyTimeline={start:0,current:0,duration:0,rolling:false,atLiveEdge:false};
-const timelineEvents=['durationchange','timeupdate','progress'] as const;
+const timelineEvents=['durationchange','progress'] as const;
+const reconnectDelays=[2000,5000,10000];
 
 function streamTimeline(video:HTMLVideoElement,hls:import('hls.js').default|null) {
   const details=hls?.latestLevelDetails;
@@ -41,6 +42,8 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
   const { volume, muted, setVolume, setMuted } = usePlaybackVolume();
   const [attempt,setAttempt] = useState(0), [failure,setFailure] = useState('');
   const [opening,setOpening] = useState(true), [paused,setPaused] = useState(true);
+  const [reconnecting,setReconnecting] = useState(false);
+  const retries = useRef(0), wantsPlayback = useRef(true);
   const [pip,setPip] = useState(false);
   const [timeline,setTimeline] = useState(emptyTimeline);
   const [menu,setMenu] = useState<{x:number;y:number;keyboard?:boolean}|null>(null);
@@ -58,19 +61,48 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
 
   useEffect(() => {
     const video = videoRef.current!;
-    let disposed = false, release: (() => void)|undefined;
-    const ready = () => { if (!disposed) { updateTimeline(); setOpening(false); void video.play().catch(() => {}); } };
-    const fail = (message = 'Could not play this HLS stream.') => {
-      if (disposed) return;
+    let disposed = false, failed = false, release: (() => void)|undefined;
+    let retryTimer:number|undefined, playingSince = 0;
+    const disconnect = () => {
       hlsRef.current?.destroy(); hlsRef.current = null;
       release?.(); release = undefined;
-      setOpening(false); setFailure(message);
     };
-    const onError = () => fail();
+    const ready = () => {
+      if (disposed || failed) return;
+      updateTimeline(); setOpening(false); setReconnecting(false);
+      if (wantsPlayback.current) void video.play().catch(() => {});
+    };
+    const fail = (message = 'Could not play this HLS stream.', retry = false) => {
+      if (disposed || failed) return;
+      failed = true;
+      disconnect();
+      video.pause(); video.removeAttribute('src'); video.load();
+      setMenu(null);
+      setTimeline(emptyTimeline);
+      const delay = retry ? reconnectDelays[retries.current] : undefined;
+      if (delay === undefined) {
+        setOpening(false); setReconnecting(false); setFailure(message);
+        return;
+      }
+      retries.current++;
+      setOpening(true); setReconnecting(true);
+      retryTimer = window.setTimeout(() => setAttempt(value => value+1),delay);
+    };
+    const onError = () => fail(undefined, video.error?.code !== MediaError.MEDIA_ERR_ABORTED);
+    const onPlaying = () => { playingSince = performance.now(); };
+    const onInterrupted = () => { playingSince = 0; };
+    const onTimeUpdate = () => {
+      updateTimeline();
+      if (playingSince && performance.now()-playingSince>=10000) { retries.current = 0; playingSince = 0; }
+    };
     const enterPip = () => setPip(true), leavePip = () => setPip(false);
     video.addEventListener('loadedmetadata',ready,{once:true});
     for (const event of timelineEvents) video.addEventListener(event,updateTimeline);
     video.addEventListener('error',onError);
+    video.addEventListener('playing',onPlaying);
+    video.addEventListener('waiting',onInterrupted);
+    video.addEventListener('pause',onInterrupted);
+    video.addEventListener('timeupdate',onTimeUpdate);
     video.addEventListener('enterpictureinpicture',enterPip);
     video.addEventListener('leavepictureinpicture',leavePip);
     void (async () => {
@@ -90,16 +122,29 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
         const player = new Hls({lowLatencyMode:false,maxBufferLength:20});
         hlsRef.current = player;
         player.on(Hls.Events.LEVEL_UPDATED,updateTimeline);
-        player.on(Hls.Events.ERROR,(_event,data) => { if (data.fatal) fail(); });
+        player.on(Hls.Events.ERROR,(_event,data) => {
+          if (!data.fatal) return;
+          const status = data.response?.code;
+          const retry = status !== 401 && status !== 403
+            && data.details !== Hls.ErrorDetails.MANIFEST_PARSING_ERROR && data.details !== Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
+            && (data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.MEDIA_ERROR);
+          fail(undefined,retry);
+        });
         player.loadSource(stream.url);
         player.attachMedia(video);
       }
-    })().catch(error => fail(error instanceof Error?error.message:undefined));
+    })().catch(error => fail(error instanceof Error?error.message:undefined,error instanceof TypeError));
     return () => {
-      disposed = true; hlsRef.current?.destroy(); hlsRef.current = null; release?.();
+      disposed = true;
+      window.clearTimeout(retryTimer);
+      disconnect();
       video.removeEventListener('loadedmetadata',ready);
       for (const event of timelineEvents) video.removeEventListener(event,updateTimeline);
       video.removeEventListener('error',onError);
+      video.removeEventListener('playing',onPlaying);
+      video.removeEventListener('waiting',onInterrupted);
+      video.removeEventListener('pause',onInterrupted);
+      video.removeEventListener('timeupdate',onTimeUpdate);
       video.removeEventListener('enterpictureinpicture',enterPip);
       video.removeEventListener('leavepictureinpicture',leavePip);
       video.pause(); video.removeAttribute('src'); video.load();
@@ -120,6 +165,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
   const toggle = () => {
     const video = videoRef.current;
     if (!video || opening || failure) return;
+    wantsPlayback.current = video.paused;
     if (video.paused) void video.play().catch(() => {});
     else video.pause();
   };
@@ -149,9 +195,9 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
       onPlay={() => { setPaused(false); revealControls(); scheduleControlsHide(); }}
       onPlaying={dock?.onPlaying}
       onPause={() => { setPaused(true); revealControls(); }}/>
-    {opening && <div className="player-status" role="status"><LoadingSpinner/><strong>{t("Opening video…")}</strong></div>}
+    {opening && <div className="player-status" role="status"><LoadingSpinner/><strong>{reconnecting?t("Reconnecting to the stream…"):t("Opening video…")}</strong></div>}
     {failure ? <div className="player-status error" role="alert"><strong>{t("Playback unavailable")}</strong><span>{t(failure)}</span>
-      <Button variant="secondary" onPress={() => { containerRef.current?.focus(); setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
+      <Button variant="secondary" onPress={() => { containerRef.current?.focus(); retries.current = 0; wantsPlayback.current = true; setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
     </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
       onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} onFullscreen={fullscreen} onPip={togglePip}/>}
     {minimized && <MiniplayerControls title={title} paused={paused} onToggle={toggle} timeline={{...timeline,onSeek:seek}}/>}

@@ -1500,6 +1500,7 @@
   "Playlist file": "Playlist file",
   "Playlist text": "Playlist text",
   "Could not play this HLS stream.": "Could not play this HLS stream.",
+  "Reconnecting to the stream…": "Reconnecting to the stream…",
   "HLS playback is not available in this browser.": "HLS playback is not available in this browser.",
   "Use an HTTPS link for a single HLS stream.": "Use an HTTPS link for a single HLS stream.",
   "This is not an M3U playlist.": "This is not an M3U playlist.",

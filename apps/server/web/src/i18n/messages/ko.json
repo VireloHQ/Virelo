@@ -1405,6 +1405,7 @@
   "Playlist file": "재생목록 파일",
   "Playlist text": "재생목록 텍스트",
   "Could not play this HLS stream.": "이 HLS 스트림을 재생하지 못했습니다.",
+  "Reconnecting to the stream…": "스트림에 다시 연결하는 중…",
   "HLS playback is not available in this browser.": "이 브라우저에서는 HLS를 재생할 수 없습니다.",
   "Use an HTTPS link for a single HLS stream.": "단일 HLS 스트림은 HTTPS 링크로 추가하세요.",
   "This is not an M3U playlist.": "M3U 재생목록이 아닙니다.",
