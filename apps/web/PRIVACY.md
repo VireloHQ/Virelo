@@ -24,7 +24,11 @@ for this browser and site origin. They are not shared or synced to another devic
 Deleting a playlist does not affect source videos, favorites or watch history.
 Clearing site data removes saved playlists as well as the local index.
 
-Virelo Web loads its application files from the site that hosts it. It does not include analytics, advertising, account registration, external metadata providers, or automatic requests containing video titles and filenames.
+Virelo Web loads its application files from the site that hosts it. It does not include analytics, advertising or account registration. By default, it does not send video titles or filenames.
+
+Online metadata is off by default. **Settings → Libraries** asks for permission before enabling it for a specific library. When enabled, the same-origin Worker passes search titles derived from video basenames and the UI language to [TMDB](https://www.themoviedb.org/privacy-policy). Virelo may request a matched title's poster from TMDB's image service. Virelo does not send videos, original filenames, library identifiers, or folder paths for this feature. Lookups run when you enable a library and after that library is scanned, not just by opening the app. The Worker checks request rates and does not persist search terms in application storage.
+
+Matched titles, years, descriptions and downloaded posters expire after 90 days. They and permission to look up titles are not synced or included in exports. Turning online metadata off for a library stops future lookups and removes its matches. To clear matches from all libraries, use **Settings → Metadata → Clear all metadata**. Removing a library removes its saved title information.
 
 ## Removing access
 

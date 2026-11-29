@@ -13,6 +13,8 @@ import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { HomeVisibilitySwitch } from '@virelo/web-ui/components/HomeVisibilitySwitch.tsx';
+import { LibrarySettingsItem } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
@@ -80,7 +82,7 @@ export function SettingsView() {
   const reconnect = useMutation({ mutationFn:(id:number)=>api.reconnectLibrary(id), onSuccess:invalidateLibrary });
   const libraryError=[add.error,reconnect.error].find(error=>error&&error.name!=='AbortError');
   const remove = useMutation({ mutationFn:(id:number)=>api.removeLibrary(id), onSuccess:invalidateLibrary });
-  const clearMetadata = useMutation({mutationFn:api.clearAllMetadata,onSuccess:()=>client.invalidateQueries({predicate:(query)=>['home','media','related','shorts','watch-queue','queue','search'].includes(String(query.queryKey[0]))})});
+  const clearMetadata = useMutation({mutationFn:api.clearAllMetadata});
 
   if (!form) return <PageSkeleton kind="settings" />;
   const startScan = async () => {
@@ -109,19 +111,21 @@ export function SettingsView() {
           {!capabilities.data?.secureContext && <p className="browser-warning"><WarningCircle/> {t("Folder access requires HTTPS or localhost.")}</p>}
           {capabilities.data && !capabilities.data.directoryPicker && <p className="browser-warning"><WarningCircle/> {t("This browser can use selected files for the current session, but may ask for the folder again after a reload.")}</p>}
           {libraryError&&<p className="error-copy" role="alert">{t(libraryError.message)}</p>}
+          {!!libraries.data?.length&&<p id="library-metadata-help" className="settings-empty-copy">{t("Online metadata is off by default. Turn it on only for libraries you want to match. Turning it off removes those matches.")}</p>}
 
-          <div className="library-list">
-            {libraries.data?.map((library) => <div key={library.id}>
-              <div>
-                <strong>{library.label}</strong>
-                <span className={library.connected ? 'library-connected' : 'library-disconnected'}>{library.connected ? <CheckCircle/> : <WarningCircle/>}{library.connected ? t("Connected") : t("Reconnect required")}{!library.persistent && <> · {t("Temporary")}</>}</span>
-              </div>
-              <div className="library-actions">
-                <HomeVisibilitySwitch library={library} save={api.setHomeLibraryHidden}/>
+          <div className="library-list library-settings-list">
+            {libraries.data?.map((library) => <LibrarySettingsItem key={library.id} label={library.label}
+              details={<span className={library.connected ? 'library-connected' : 'library-disconnected'}>
+                {library.connected ? <CheckCircle aria-hidden="true"/> : <WarningCircle aria-hidden="true"/>}
+                {library.connected ? t("Connected") : t("Reconnect required")}{!library.persistent && <> · {t("Temporary")}</>}
+              </span>}
+              actions={<>
                 {!library.connected && <Button size="sm" variant="secondary" isPending={reconnect.isPending} onPress={()=>reconnect.mutate(library.id)}>{t("Reconnect")}</Button>}
-                <Button isIconOnly variant="ghost" aria-label={t("Remove {value0}", { value0: library.label })} onPress={()=>remove.mutate(library.id)}><Trash/></Button>
-              </div>
-            </div>)}
+                <Button className="library-settings-remove" isIconOnly variant="ghost" aria-label={t("Remove {value0}", { value0: library.label })} onPress={()=>remove.mutate(library.id)}><Trash aria-hidden="true"/></Button>
+              </>}>
+              <HomeVisibilitySwitch library={library} save={api.setHomeLibraryHidden}/>
+              <LibraryMetadataSwitch library={library}/>
+            </LibrarySettingsItem>)}
             {libraries.data?.length === 0 && <p className="settings-empty-copy">{t("No folders selected.")}</p>}
           </div>
 
@@ -154,11 +158,17 @@ export function SettingsView() {
         </section>}
 
         {activeSection === 'privacy' && <section id="settings-panel-privacy" className="settings-card settings-section compact-card" aria-labelledby="settings-title-privacy">
-          <div className="settings-card-head"><div><h2 id="settings-title-privacy" tabIndex={-1}>{t("Privacy")}</h2><p>{t("Virelo Web runs entirely in your browser.")}</p></div></div>
+          <div className="settings-card-head"><div><h2 id="settings-title-privacy" tabIndex={-1}>{t("Privacy")}</h2><p>{t("Video data stays on this device.")}</p></div></div>
           <div className="privacy-facts">
             <div><ShieldCheck/><span><strong>{t("No file uploads")}</strong><small>{t("Video data stays on this device.")}</small></span></div>
             <div><HardDrives/><span><strong>{t("Browser storage")}</strong><small>{t("Saved in this browser.")}</small></span></div>
             <div><WarningCircle/><span><strong>{t("You control access")}</strong><small>{t("Remove a library at any time or revoke site permissions in your browser.")}</small></span></div>
+            <div><ShieldCheck/><span><strong>{t("Online metadata")}</strong><small>{t("Virelo contacts TMDB only for libraries you enable in Settings.")}</small></span></div>
+          </div>
+          <div className="settings-tmdb-credit">
+            <strong>{t("Credits")}</strong>
+            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer"><img src="/brands/tmdb.svg" alt={t("TMDB logo")}/></a>
+            <small lang="en">{TMDB_ATTRIBUTION}</small>
           </div>
         </section>}
       </div>
@@ -169,6 +179,8 @@ export function SettingsView() {
     </footer>
   </div>;
 }
+
+const TMDB_ATTRIBUTION='This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
 
 function SettingSwitch({ checked, onChange, title, description }: { checked:boolean; onChange:(value:boolean)=>void; title:string; description:string }) {
   return <div className="setting-row"><div className="setting-copy"><div><strong>{title}</strong><p>{description}</p></div></div><Switch isSelected={checked} onChange={onChange} aria-label={title}><Switch.Content><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content></Switch></div>;

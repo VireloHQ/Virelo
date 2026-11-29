@@ -37,6 +37,7 @@ export function DetailView() {
   if (loadError) return <div className="watch-empty"><h1>{t("Video unavailable")}</h1><p>{t(loadError.message)}</p><Button variant="secondary" onPress={()=>void refetch()}>{t("Try again")}</Button></div>;
   if (isLoading || !item) return <PageSkeleton kind="detail" />;
   const isPortrait = Boolean(item.width && item.height && item.height > item.width);
+  const fromTmdb = item.external_id?.startsWith('tmdb:');
   const landscapeThumb = !isPortrait && !(item.external_id && item.poster_path);
   const resolved={...item,thumbnail_path:thumbnail.data===undefined?item.thumbnail_path:thumbnail.data};
   const backdrop=artwork(resolved,item.backdrop_path?'backdrop':'thumbnail');
@@ -52,6 +53,7 @@ export function DetailView() {
           <h1>{item.title}</h1>
           <div className="detail-meta"><span>{item.year || '—'}</span>{item.height && <span><Trans message="{value0}p" values={{value0:item.height}}/></span>}{item.video_codec && <span>{item.video_codec.toUpperCase()}</span>}{item.duration && <span>{formatDuration(item.duration)}</span>}</div>
           {item.overview && <p>{item.overview}</p>}
+          {fromTmdb&&<span className="title-metadata-source">{t("Title information from TMDB")}</span>}
           {item.genres && <div className="genre-line">{item.genres.split(',').map(g=><span key={g}>{g.trim()}</span>)}</div>}
           <div className="detail-actions"><Button size="lg" onPress={()=>void navigate({to:'/app/watch/$mediaId',params:{mediaId}})}><Play weight="fill"/> {canResume(item) ? t("Resume {value0}", { value0: formatTime(item.progress_position || 0) }) : t("Play")}</Button><FavoriteButton item={item} />{isSeries && <Button size="lg" variant="secondary" isDisabled={!episodes.length} onPress={()=>{const first=episodes[0];if(first)void navigate({to:'/app/watch/$mediaId',params:{mediaId:String(first.id)},search:{queue:true,seriesTitle:item.series_title!,libraryId:item.library_id}});}}><Play weight="fill"/> {t("Play all")}</Button>}</div>
           <dl className="tech-meta"><div><dt>{t("File")}</dt><dd>{item.filename}</dd></div><div><dt>{t("Container")}</dt><dd>{item.container?.toUpperCase() || t("Unknown")}</dd></div><div><dt>{t("Size")}</dt><dd>{formatSize(item.size)}</dd></div></dl>

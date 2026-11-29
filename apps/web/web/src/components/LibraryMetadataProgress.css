@@ -1,0 +1,42 @@
+.library-metadata-progress {
+  display:grid;
+  gap:6px;
+  padding-block:0 12px;
+  min-inline-size:0;
+}
+.library-metadata-progress-head {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+}
+.library-metadata-progress-head .library-setting-message { margin:0; }
+.library-metadata-progress-count {
+  flex:none;
+  color:var(--text);
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+.library-metadata-progress-track {
+  height:5px;
+  overflow:hidden;
+  border-radius:999px;
+  background:var(--line);
+}
+.library-metadata-progress-track>div {
+  height:100%;
+  border-radius:inherit;
+  transform-origin:left;
+  background:var(--accent);
+  transition:transform var(--dur-micro,150ms) ease-out;
+}
+.library-metadata-progress-note {
+  color:var(--text-muted);
+  font-size:12px;
+  line-height:1.4;
+  font-variant-numeric:tabular-nums;
+}
+@media (prefers-reduced-motion:reduce) {
+  .library-metadata-progress-track>div { transition:none; }
+}

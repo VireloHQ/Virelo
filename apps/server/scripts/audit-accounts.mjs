@@ -1,4 +1,5 @@
 import { openPlaybackSetting } from './helpers/playback-settings.mjs';
+import { auditLibrarySettingsRow } from '../../../scripts/audit-library-settings-row.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -152,6 +153,7 @@ try {
   await owner.unroute('**/api/home');await page.setViewportSize({width:1440,height:1000});
   await owner.route('**/api/scan/status',route=>route.fulfill({json:{running:true,total:10,scanned:4,message:'Restoring thumbnail · Shared.mp4'}}));
   await page.goto(base+'/settings#libraries');await page.locator('.library-scan .scan-progress').waitFor();
+  await page.locator('.splash-screen').waitFor({state:'hidden'});
   assert.equal(await page.locator('.library-scan .loading-spinner').count(),1,'scan uses one loading indicator');
   assert.equal(await page.locator('.library-scan').getByText('Restoring thumbnail · Shared.mp4',{exact:true}).count(),1,'scan message is not duplicated');
   for(const [selector,expected] of [['.library-previous summary','none'],['.scan-strip button','none'],['#library-folder-path','text'],['.library-list span','text']]) {
@@ -162,11 +164,23 @@ try {
   assert.equal(await page.locator('.loading-spinner').evaluate(element=>getComputedStyle(element).animationName),'loading-spin');
   assert.match(await page.locator('.loading-spinner').evaluate(element=>getComputedStyle(element).backgroundImage),/conic-gradient/,'spinner has a fading tail');
   await page.emulateMedia({reducedMotion:'reduce'});
+  const sharedLibrary = page.locator('.library-settings-item').filter({has:page.getByRole('switch',{name:'Online metadata for Shared',exact:true})});
+  await auditLibrarySettingsRow(sharedLibrary,false);
   await page.screenshot({path:join(repo,'node_modules/.cache/libraries-ui-desktop.png')});
+  if (process.env.VIRELO_LIBRARY_UI_SNAPSHOTS) await sharedLibrary.screenshot({path:join(repo,'node_modules/.cache/npm-library-row-desktop.png')});
   await page.locator('.library-scan').screenshot({path:join(repo,'node_modules/.cache/libraries-scan-ui.png')});
   await page.setViewportSize({width:390,height:844});
+  await auditLibrarySettingsRow(sharedLibrary,true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:join(repo,'node_modules/.cache/libraries-ui-mobile.png')});
+  await page.setViewportSize({width:320,height:900});
+  await auditLibrarySettingsRow(sharedLibrary,true);
+  assert.equal(await sharedLibrary.locator('.library-settings-item-path').evaluate(element=>getComputedStyle(element).whiteSpace),
+    'nowrap','a long path does not push switches down on a phone');
+  if (process.env.VIRELO_LIBRARY_UI_SNAPSHOTS) {
+    await sharedLibrary.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
+    await sharedLibrary.screenshot({path:join(repo,'node_modules/.cache/npm-library-row-mobile.png')});
+  }
   await owner.unroute('**/api/scan/status');await page.setViewportSize({width:1440,height:1000});
   console.log('accounts: single tail spinner, reduced motion, copyable paths and inputs, unselectable controls, responsive library groups');
   await settings(page);await page.locator('#settings-panel-account').waitFor();
