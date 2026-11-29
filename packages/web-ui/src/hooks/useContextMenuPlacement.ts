@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { contextMenuPlacement, type ContextMenuPosition } from '../utils/context-menu';
 
 export function useContextMenuPlacement(ref: RefObject<HTMLDivElement | null>, point: ContextMenuPosition,
@@ -13,16 +14,19 @@ export function useContextMenuPlacement(ref: RefObject<HTMLDivElement | null>, p
     const content = menu.querySelector<HTMLElement>('.context-popover-content');
     const bounds = keyboard && point.x === 0 && point.y === 0 ? returnFocus?.getBoundingClientRect() : null;
     const anchor = bounds ? { x: bounds.left + 24, y: bounds.top + 24 } : point;
-    const measure = () => {
+    const measure = (afterResize = false) => {
       // Layout dimensions do not shrink while the entry transition is running.
       const height = menu.offsetHeight + (content ? content.scrollHeight - content.clientHeight : 0);
       const next = contextMenuPlacement(anchor, { width: menu.offsetWidth, height },
         { width: window.innerWidth, height: window.innerHeight });
-      setPlacement(previous => previous.left === next.left && previous.top === next.top && previous.width === next.width
+      const update = () => setPlacement(previous => previous.left === next.left && previous.top === next.top && previous.width === next.width
         && previous.anchor === next.anchor && previous.side === next.side && previous.maxHeight === next.maxHeight ? previous : next);
+      // Late picker content can grow past the viewport before a deferred React update paints.
+      if (afterResize && next.top < Number.parseFloat(menu.style.top)) flushSync(update);
+      else update();
     };
     measure();
-    const resize = new ResizeObserver(measure);
+    const resize = new ResizeObserver(() => measure(true));
     resize.observe(menu);
     if (content) resize.observe(content);
     return () => resize.disconnect();
