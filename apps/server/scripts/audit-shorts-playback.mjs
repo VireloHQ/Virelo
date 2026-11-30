@@ -180,12 +180,40 @@ api.mediaSource = async id => {
       check(await page.locator('.short-player .player-caption').textContent() === 'Shorts subtitle check', label + ' subtitles survive a quality change');
       await active.click();
       await page.waitForFunction(() => document.querySelector('.short-player video')?.paused);
-      await quality.click();
-      await page.getByRole('menuitemradio', { name: /^360p/ }).click();
-      await page.waitForFunction(() => document.querySelector('.short-actions .playback-quality-label')?.textContent === '360p');
-      check(await active.evaluate(v => v.paused), label + ' changing quality preserves a manual pause');
-      await active.click();
+      const oldSource = mode === 'npm' ? await active.evaluate(video => {
+        // Switch just before the current two-second HLS segment ends.
+        video.currentTime = 5.8;
+        return video.currentSrc;
+      }) : null;
+      if (oldSource) await page.waitForFunction(() => {
+        const video = document.querySelector('.short-player video');
+        return video.paused && !video.seeking && Math.abs(video.currentTime - 5.8) < .15;
+      });
+      const segment360 = /\/360\/segment-\d+\.ts$/;
+      let releaseSegment;
+      let firstSegment;
+      if (oldSource) {
+        const hold = new Promise(resolve => { releaseSegment = resolve; });
+        await page.route(segment360, async route => { await hold; await route.continue(); });
+        firstSegment = page.waitForRequest(segment360);
+        void firstSegment.catch(() => {});
+      }
+      try {
+        await quality.click();
+        await page.getByRole('menuitemradio', { name: /^360p/ }).click();
+        await page.waitForFunction(() => document.querySelector('.short-actions .playback-quality-label')?.textContent === '360p');
+        check(await active.evaluate(v => v.paused), label + ' changing quality preserves a manual pause');
+        await firstSegment;
+        await active.click();
+      } finally {
+        releaseSegment?.();
+      }
       await page.waitForFunction(mode => { const v = document.querySelector('.short-player video'); return v && !v.paused && (mode === 'npm' ? v.videoWidth : v.videoHeight) === 360; }, mode, { timeout: 90000 });
+      if (oldSource) {
+        await page.unroute(segment360);
+        check(await active.evaluate((v, previous) => v.currentSrc !== previous && v.currentTime >= 5.6, oldSource),
+          label + ' resumes at the same position from the new rendition after a slow switch');
+      }
       await active.click();
       await page.waitForFunction(() => document.querySelector('.short-player video')?.paused);
       await quality.click();
