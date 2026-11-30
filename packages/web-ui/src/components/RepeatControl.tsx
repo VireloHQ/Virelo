@@ -14,7 +14,7 @@ export function RepeatControl({mode,hasQueue,onChange,queueOnly=false}:{
       aria-label={queueOnly?t("Repeat queue"):t("Repeat")} aria-pressed={active}
       title={queueOnly?t("Repeat queue"):`${t(repeatLabels[mode])} · ${t(repeatLabels[next])}`}
       onClick={()=>onChange(next)}>
-      <span className="repeat-button-face" aria-hidden="true">{state==='one'?<RepeatOnce className="repeat-icon"/>:<Repeat className="repeat-icon"/>}</span>
+      <span className="repeat-button-face" aria-hidden="true">{state==='one'?<RepeatOnce weight="bold" className="repeat-icon"/>:<Repeat weight="bold" className="repeat-icon"/>}</span>
       <span className="sr-only">{queueOnly?t("Repeat queue"):t(repeatLabels[mode])}</span>
     </button>
   </div>;

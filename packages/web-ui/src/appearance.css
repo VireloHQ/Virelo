@@ -5,7 +5,7 @@
 .appearance-form { max-width:100%; }
 .player:not(.short-player) .player-controls[data-controller-style=classic] .player-play-button { position:relative; border-color:transparent; border-radius:50%; }
 .player-controls[data-controller-style=classic] .player-play-button::before {
-  content:''; position:absolute; inset:-3px; padding:3px; border-radius:inherit; background:var(--player-play-ring); pointer-events:none;
+  content:''; position:absolute; inset:-3px; padding:4px; border-radius:inherit; background:var(--player-play-ring); pointer-events:none;
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor; mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0); mask-composite:exclude;
 }
