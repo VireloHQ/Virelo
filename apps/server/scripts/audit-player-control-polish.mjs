@@ -113,7 +113,10 @@ try{
       const gradient=()=>play().evaluate(element=>getComputedStyle(element,'::before').backgroundImage);
       const initial=await gradient();
       check(initial.includes('linear-gradient'),'Original play/pause uses a real gradient ring');
-      check(await play().evaluate(element=>getComputedStyle(element).borderRadius==='50%'&&getComputedStyle(element,'::before').padding==='3px'&&getComputedStyle(element).backgroundColor==='rgba(0, 0, 0, 0)'),'Original retains its circular shape, transparent center and original ring thickness');
+      check(await play().evaluate(element=>{
+        const button=getComputedStyle(element),ring=getComputedStyle(element,'::before');
+        return button.borderRadius==='50%'&&button.backgroundColor==='rgba(0, 0, 0, 0)'&&ring.inset==='-3px'&&ring.padding==='4px';
+      }),'Original has a 4px ring without changing its outer edge or transparent center');
       await page.locator('body').click({position:{x:1,y:1}});
       await page.locator('.player-transport').screenshot({path:join(artifacts,mode+'-original.png'),animations:'disabled'});
       const box=await play().boundingBox();await play().click();
