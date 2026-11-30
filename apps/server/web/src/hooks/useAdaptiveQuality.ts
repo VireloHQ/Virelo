@@ -14,10 +14,11 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
   const requestToken=useRef(0);
   const restoreToken=useRef(0);
   const restoreCleanupRef=useRef<(()=>void)|null>(null);
-  const variantsRef=useRef<QualityTranscodeState['variants']>([]);
+  const attachedSource=useRef<{result:QualityTranscodeState;resumeAt:number}|null>(null);
   const selectedRef=useRef<number|null>(null);
   const windowStartRef=useRef(0);
   const playbackBlocked=useRef(false);
+  const keepsExternalAudio=useRef(false);
   const [state,setState]=useState<AdaptiveState>('idle');
   const [error,setError]=useState('');
   const [selectedQuality,setSelectedQualityState]=useState<number|null>(null);
@@ -34,7 +35,7 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
   useEffect(()=>{
     requestToken.current++;
     destroy();
-    variantsRef.current=[];
+    attachedSource.current=null;
     windowStartRef.current=0;
     selectedRef.current=null;
     playbackBlocked.current=false;
@@ -52,20 +53,15 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
     const level=height===null?-1:boundedQualityLevel(hls.levels,height);
     hls.autoLevelCapping=level;
     hls.startLevel=level;
-    // loadLevel accepts -1 for Auto and retains already buffered playback.
     hls.loadLevel=level;
-    if(level>=0&&hls.currentLevel>=0&&hls.currentLevel!==level){
-      if(sourceTransition)sourceTransition.current=true;
-      hls.currentLevel=level;
-    }
-  },[sourceTransition]);
+  },[]);
 
-  const attach=useCallback(async(result:QualityTranscodeState,resumeAt:number,shouldPlay:boolean)=>{
+  const attach=useCallback(async(result:QualityTranscodeState,resumeAt:number,shouldPlay:boolean,keepAudio=false)=>{
     const video=videoRef.current;
     if(!video)return false;
     const previousSource=video.currentSrc||video.src;
     if(sourceTransition)sourceTransition.current=true;
-    variantsRef.current=result.variants;
+    attachedSource.current={result,resumeAt};
     windowStartRef.current=result.startTime??0;
     setQualityOptions(result.variants);
     destroy();
@@ -87,6 +83,7 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
       cleanupRestore();
       if(sourceTransition)sourceTransition.current=false;
       playbackBlocked.current=false;
+      keepsExternalAudio.current=keepAudio;
       setState('active');
       void playVideo(video,()=>attachToken===restoreToken.current&&(playIntent?.current ?? shouldPlay));
       finishAttach(true);
@@ -136,6 +133,7 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
           setActiveQuality(level?Math.min(level.width||level.height,level.height||level.width)||null:null);
         });
         hls.on(Hls.Events.ERROR,(_event,data)=>{if(data.fatal){
+          attachedSource.current=null;
           playbackBlocked.current=selectedRef.current!==null;
           if(playbackBlocked.current){if(sourceTransition)sourceTransition.current=true;video.pause();hls.stopLoad();}
           cleanupRestore();failAttach(new Error('Adaptive playback failed.'));setError('Adaptive playback failed.');setState('error');
@@ -156,6 +154,7 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
       throw new Error('This browser cannot play adaptive HLS video.');
     }catch(reason){
       if(attachToken!==restoreToken.current)return false;
+      attachedSource.current=null;
       cleanupRestore();
       destroy();
       // A failed handoff must not leave a previously playable original blank.
@@ -188,6 +187,7 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
   const start=useCallback(async(audioStream:number|undefined,resumeAt:number,shouldPlay:boolean,keepPlaying=false)=>{
     const token=++requestToken.current;
     const video=videoRef.current;
+    attachedSource.current=null;
     playbackBlocked.current=selectedRef.current!==null;
     if(!keepPlaying){if(sourceTransition)sourceTransition.current=true;video?.pause();}
     setState('starting');
@@ -218,55 +218,28 @@ export function useAdaptiveQuality(item:MediaItem,videoRef:RefObject<HTMLVideoEl
   },[attach,item.id,videoRef,sourceTransition]);
 
   const setQuality=useCallback((height:number|null)=>{
+    const changed=selectedRef.current!==height;
     selectedRef.current=height;
     setSelectedQualityState(height);
-    if(hlsRef.current){
-      try{applyHlsLevel(height);playbackBlocked.current=false;}
-      catch(reason){
-        playbackBlocked.current=true;
-        if(sourceTransition)sourceTransition.current=true;
-        videoRef.current?.pause();hlsRef.current.stopLoad();
-        setError(reason instanceof Error?reason.message:'The selected quality is unavailable.');setState('error');
-      }
-      return;
-    }
     const video=videoRef.current;
-    const variants=variantsRef.current;
-    if(!video||!variants.length)return;
-    const currentTime=video.currentTime;
+    const source=attachedSource.current;
+    if(!changed||!video||!source)return;
+    const position=restoreCleanupRef.current?source.resumeAt:video.currentTime;
     const shouldPlay=!video.paused;
-    const url=height===null?variants[0].url.replace(/\d+\/index\.m3u8$/,'master.m3u8'):variants.filter(variant=>variant.height<=height).sort((a,b)=>b.height-a.height)[0]?.url;
-    if(!url){
-      playbackBlocked.current=true;
-      if(sourceTransition)sourceTransition.current=true;
-      video.pause();setError('The selected quality is unavailable.');setState('error');return;
-    }
+    // Reattach instead of flushing an already-buffered rendition at the paused playhead.
     if(sourceTransition)sourceTransition.current=true;
-    restoreToken.current++;
-    restoreCleanupRef.current?.();
-    const token=restoreToken.current;
-    playbackBlocked.current=height!==null;
-    const restore=()=>{
-      if(token!==restoreToken.current)return;
-      cleanup();
-      video.currentTime=currentTime;
-      if(sourceTransition)sourceTransition.current=false;
-      playbackBlocked.current=false;
-      void playVideo(video,()=>token===restoreToken.current&&(playIntent?.current ?? shouldPlay));
-    };
-    const cleanup=()=>{video.removeEventListener('loadedmetadata',restore);if(restoreCleanupRef.current===cleanup)restoreCleanupRef.current=null;};
-    restoreCleanupRef.current=cleanup;
-    video.addEventListener('loadedmetadata',restore,{once:true});
-    video.src=url;
-    video.load();
-    setActiveQuality(height);
-  },[applyHlsLevel,videoRef,playIntent,sourceTransition]);
+    playbackBlocked.current=true;
+    video.pause();
+    setState('starting');
+    setError('');
+    void attach(source.result,position,shouldPlay,true);
+  },[attach,videoRef,sourceTransition]);
 
   const release=useCallback(()=>{
-    requestToken.current++;destroy();variantsRef.current=[];playbackBlocked.current=false;
+    requestToken.current++;destroy();attachedSource.current=null;playbackBlocked.current=false;
     setQualityOptions([]);setActiveQuality(null);setState('idle');setError('');
   },[destroy]);
 
   const needsSeek=(position:number)=>state==='starting'||(state==='active'&&Boolean(videoRef.current)&&needsSeekWindow(position,windowStartRef.current,videoRef.current!.seekable));
-  return {state,error,start,selectedQuality,activeQuality,qualityOptions,setQuality,destroy,release,playbackBlocked,needsSeek};
+  return {state,error,start,selectedQuality,activeQuality,qualityOptions,setQuality,destroy,release,playbackBlocked,keepsExternalAudio,needsSeek};
 }

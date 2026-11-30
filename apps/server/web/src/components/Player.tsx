@@ -92,7 +92,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const seekToken=useRef(0);
   const [seekingPosition,setSeekingPosition]=useState<number|null>(null);
   const { fallback, error, startFallback, release:releaseFallback,needsSeek:needsFallbackSeek } = useHlsFallback(item, videoRef, wantsPlayback, sourceTransition);
-  const {state:qualityState,error:qualityError,start:startQuality,selectedQuality,activeQuality,qualityOptions,setQuality,playbackBlocked,release:releaseQuality,needsSeek:needsQualitySeek}=useAdaptiveQuality(item,videoRef,releaseFallback,wantsPlayback,sourceTransition);
+  const {state:qualityState,error:qualityError,start:startQuality,selectedQuality,activeQuality,qualityOptions,setQuality,playbackBlocked,keepsExternalAudio,release:releaseQuality,needsSeek:needsQualitySeek}=useAdaptiveQuality(item,videoRef,releaseFallback,wantsPlayback,sourceTransition);
   const [qualitySelectionError,setQualitySelectionError] = useState('');
   const [qualityPreference,setQualityPreference] = useState(()=>readQualityPreference(!localPlayback,canTranscode));
   const [playbackInfo,setPlaybackInfo] = useState<PlaybackInfo|null>(null);
@@ -244,10 +244,9 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   useEffect(()=>{
     if(qualityState!=='active')return;
     sourceTransition.current=false;
-    audioRef.current?.pause();
-    setExternalAudioUrl('');
+    if(!keepsExternalAudio.current){audioRef.current?.pause();setExternalAudioUrl('');}
     setPlaybackReady(true);
-  },[qualityState]);
+  },[qualityState,keepsExternalAudio]);
 
   useEffect(()=>{if(fallback==='active'){sourceTransition.current=false;setPlaybackReady(true);}},[fallback]);
 

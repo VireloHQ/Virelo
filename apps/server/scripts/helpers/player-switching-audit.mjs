@@ -87,6 +87,17 @@ export async function auditPlayerSwitching(page, label, check) {
   }
   check(await page.evaluate(()=>window.__switchRequests.filter(request=>request.url.includes('/quality/start')).length)===before.qualityRequests, label + ' audio-only change sends no video conversion request');
   console.log('SWITCH_TIMING', JSON.stringify({ label, qualityMs: audioStart - qualityStart, audioMs: Date.now() - audioStart }));
+  if(label.startsWith('npm ')){
+    const soundtrack=await page.locator('.player audio').evaluate(audio=>audio.currentSrc);
+    await openPlaybackSetting(page, 'Quality');
+    await page.getByRole('menuitemradio', {name:/^360p/}).click();
+    await page.waitForFunction(()=>{
+      const video=document.querySelector('.player:not(.short-player) video');
+      return video.readyState>=2&&!video.seeking&&Math.min(video.videoWidth,video.videoHeight)===360;
+    });
+    check(await video.evaluate(element=>element.paused)&&await page.locator('.player audio').evaluate(audio=>audio.currentSrc)===soundtrack,
+      label+' rendition reattach preserves the paused alternate audio');
+  }
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForFunction(() => {
     const video = document.querySelector('.player:not(.short-player) video'), audio = document.querySelector('.player audio');
