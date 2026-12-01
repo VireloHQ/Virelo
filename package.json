@@ -23,6 +23,10 @@
     "wrangler": "4.158.0"
   },
   "overrides": {
-    "glob": "14.0.6"
+    "glob": "14.0.6",
+    "minimatch": "11.0.8",
+    "miniflare": {
+      "ws": "8.23.0"
+    }
   }
 }
