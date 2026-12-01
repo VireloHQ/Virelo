@@ -42,16 +42,19 @@ const auditSettingsNavigation=async(page,mode)=>{
   const first=page.locator('.settings-nav-item').first();await first.focus();await page.keyboard.press('Enter');
   await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-current')==='page',await first.getAttribute('id'));
   check(await page.evaluate(count=>window.__settingsMotion.length===count,before),mode+' keyboard settings navigation remains immediate');
+  const hasFocusUnderline=element=>{
+    const style=getComputedStyle(element);
+    const label=getComputedStyle(element.querySelector('.settings-nav-copy strong'));
+    return element.matches(':focus-visible')&&style.outlineStyle==='none'&&style.boxShadow==='none'
+      &&label.textDecorationLine==='underline'&&label.textDecorationThickness==='2px';
+  };
   for(const key of ['Tab','Shift+Tab']){
     await page.keyboard.press(key);
-    check(await page.locator('.settings-nav-item:focus-visible').evaluate(element=>{
-      const style=getComputedStyle(element);
-      return style.outlineStyle==='solid'&&style.outlineWidth==='2px'&&style.outlineOffset==='-2px'&&style.boxShadow==='none';
-    }),mode+' '+key+' focus stays inside the navigation row with no second ring');
+    check(await page.locator('.settings-nav-item:focus-visible').evaluate(hasFocusUnderline),mode+' '+key+' focus uses a visible underline without a ring');
   }
   await page.screenshot({path:join(root,'settings-keyboard-focus-'+mode+'.png'),fullPage:true});
   await page.emulateMedia({forcedColors:'active'});
-  check(await first.evaluate(element=>element.matches(':focus-visible')&&getComputedStyle(element).outlineStyle==='solid'),mode+' keyboard focus remains visible in forced colors');
+  check(await first.evaluate(hasFocusUnderline),mode+' keyboard focus keeps its underline in forced colors');
   await page.emulateMedia({forcedColors:'none'});
   await page.emulateMedia({reducedMotion:'reduce'});await page.locator('.settings-nav-item').last().click();
   await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-current')==='page',await page.locator('.settings-nav-item').last().getAttribute('id'));

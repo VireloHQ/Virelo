@@ -38,10 +38,13 @@ test('legacy permissions and contributor copyright notices survive the change', 
   assert.match(contributing, /New contributions are licensed under AGPL-3\.0-only/);
 });
 
-test('settings offer the matching project source and a local full license', async () => {
+test('Settings → About offers the matching project source and a local full license', async () => {
   const settings = await readFile(new URL('../web/src/views/SettingsView.tsx', import.meta.url), 'utf8');
+  const about = await readFile(new URL('../../../packages/web-ui/src/components/AboutSettings.tsx', import.meta.url), 'utf8');
   const source = pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
-  assert.ok(settings.includes('href="' + source + '"'));
-  assert.ok(settings.includes('href="/LICENSE.txt"'));
-  assert.ok(settings.includes('Copyright (c) 2026 Virelo contributors. No warranty.'));
+  assert.match(settings, /id:'about'/);
+  assert.match(settings, /<AboutSettings\/>/);
+  assert.ok(about.includes('href="' + source + '"'));
+  assert.ok(about.includes('href="/LICENSE.txt"'));
+  assert.ok(about.includes('Copyright (c) 2026 Virelo contributors. No warranty.'));
 });

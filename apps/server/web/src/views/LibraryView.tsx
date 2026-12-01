@@ -95,7 +95,10 @@ export function LibraryView() {
       media.length ? <div className="media-grid">{media.map(item=><MediaCard key={item.id} item={item}/>)}</div> :
       (searching || emptyLibrary || emptyFolder) && <MediaEmptyState kind={searching?'search':'folder'} title={t(searching?"No matches":"No videos found")}>
         {searching ? <Button variant="secondary" onPress={()=>clearSearch('')}>{t("Clear search")}</Button> :
-          emptyLibrary && canRename && <Link to="/settings" hash="libraries" className={buttonVariants({variant:'secondary'})}>{t("Library settings")}</Link>}
+          emptyLibrary && canRename && <>
+            <p>{t("Videos will appear here after you add a folder.")}</p>
+            <Link to="/settings" hash="libraries" className={buttonVariants()}>{t("Add folder")}</Link>
+          </>}
       </MediaEmptyState>}
     {mediaQ.isError&&mediaQ.data&&<p className="error-copy" role="alert">{t('Could not load videos')}</p>}
     {mediaQ.hasNextPage&&<div className="library-more"><Button variant="secondary" isPending={mediaQ.isFetchingNextPage} onPress={()=>void mediaQ.fetchNextPage()}>{t(mediaQ.isFetchNextPageError?'Try again':'Load more')}</Button></div>}
@@ -106,7 +109,7 @@ export function LibraryView() {
       <div className="heading-controls library-actions">
         <Link to="/playlists" className={buttonVariants({variant:'secondary',className:'library-playlists-link'})}><Queue aria-hidden="true"/><span>{t("Playlists")}</span><CaretRight aria-hidden="true"/></Link>
         <Link to="/live-tv" className={buttonVariants({variant:'secondary',className:'library-playlists-link'})}><Broadcast aria-hidden="true"/><span>{t("Live TV")}</span><CaretRight aria-hidden="true"/></Link>
-        <Select label={t("Sort")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={(v)=>setSort(v as SortKey)}/>
+        {(searching || libraries.length > 0) && <Select label={t("Sort")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={(v)=>setSort(v as SortKey)}/>}
         {(searching||explorer||folder !== null) && media.length > 0 && <Button className="play-all-btn" onPress={()=>playAll()}><Play weight="fill"/> {t("Play all")}</Button>}
       </div>
     </header>
@@ -125,7 +128,7 @@ export function LibraryView() {
       </FolderRow>
     </nav>}
 
-    {!searching&&<nav className="folder-nav" aria-label={t("Folder navigation")}>
+    {!searching&&libraries.length > 0&&<nav className="folder-nav" aria-label={t("Folder navigation")}>
       <FolderRow className="crumbs">
         <button className={`folder-chip crumb ${folder===null ? 'active' : ''}`} onClick={()=>jumpTo(0)}>{t("All folders")}</button>
         {segments.map((segment,i)=>{
