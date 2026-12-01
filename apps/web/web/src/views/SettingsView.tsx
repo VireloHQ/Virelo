@@ -4,11 +4,12 @@ import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Switch } from '@heroui/react';
-import { ArrowLeft, ArrowsClockwise, CheckCircle, DeviceMobile, FolderPlus, Folders, HardDrives, ImageSquare, PlayCircle, ShieldCheck, Trash, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowsClockwise, CheckCircle, DeviceMobile, FolderPlus, Folders, HardDrives, ImageSquare, Info, PlayCircle, ShieldCheck, Trash, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { ScanProgress } from '@virelo/web-ui/components/ScanProgress.tsx';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
@@ -32,7 +33,8 @@ const settingsSections = [
   { id:'sharing', label:'Sharing', description:'App links and QR codes', icon:QrCode },
   { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile },
   { id:'backup', label:'Export / Import', description:'Settings and library backups', icon:Database },
-  { id:'privacy', label:'Privacy', description:'Your files stay on your device', icon:ShieldCheck }
+  { id:'privacy', label:'Privacy', description:'Your files stay on your device', icon:ShieldCheck },
+  { id:'about', label:'About', description:'Source and license', icon:Info }
 ] as const;
 
 const QUEUE_OPTIONS = [
@@ -103,6 +105,7 @@ export function SettingsView() {
         {activeSection==='appearance'&&<AppearanceSettings/>}
         {activeSection === 'sharing' && <SharingSettings webOnly/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}
+        {activeSection === 'about' && <AboutSettings/>}
         {activeSection === 'libraries' && <section id="settings-panel-libraries" className="settings-card settings-section" aria-labelledby="settings-title-libraries">
           <div className="settings-card-head">
             <div><h2 id="settings-title-libraries" tabIndex={-1}>{t("Libraries")}</h2><p>{t("Choose folders that Virelo can read in this browser.")}</p></div>
@@ -173,10 +176,6 @@ export function SettingsView() {
         </section>}
       </div>
     </div>
-    <footer className="settings-legal" aria-label={t("Virelo licensing")}>
-      <span>{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</span>
-      <nav aria-label={t("Source and license")}><a href="https://github.com/VireloHQ/Virelo" target="_blank" rel="noreferrer">{t("Source code")}</a><a href="/LICENSE.txt" target="_blank" rel="noreferrer">{t("AGPL-3.0-only")}</a></nav>
-    </footer>
   </div>;
 }
 

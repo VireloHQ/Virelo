@@ -1,6 +1,22 @@
 .navigation-group { display:contents; }
 .navigation-group-label,.navigation-account,.navigation-settings-label,.navigation-search-label { display:none; }
 
+.app-shell .topbar .desktop-nav :is(a,button):focus-visible,
+.app-shell .settings-nav-item:focus-visible {
+  outline:none;
+  box-shadow:none;
+  color:var(--text);
+}
+.app-shell .topbar .desktop-nav :is(a,button):focus-visible,
+.app-shell .settings-nav-item:focus-visible .settings-nav-copy strong {
+  text-decoration:underline solid var(--color-focus) 2px;
+  text-underline-offset:5px;
+}
+@media (forced-colors:active) {
+  .app-shell .topbar .desktop-nav :is(a,button):focus-visible,
+  .app-shell .settings-nav-item:focus-visible .settings-nav-copy strong { text-decoration-color:Highlight; }
+}
+
 @media (min-width:901px) {
   .app-shell[data-navigation="sidebar"] {
     --navigation-rail:clamp(220px,17.5vw,244px);
@@ -30,7 +46,6 @@
     min-height:44px; padding:8px 12px; border-radius:8px; column-gap:10px;
   }
   .app-shell[data-navigation="sidebar"] .topbar .desktop-nav .header-nav-icon { width:19px; height:19px; }
-  .app-shell[data-navigation="sidebar"] .desktop-nav :is(a,button):focus-visible { outline-offset:-2px; }
   .app-shell[data-navigation="sidebar"] .desktop-nav :is(a,button):hover { background-color:var(--control-hover); }
   .app-shell[data-navigation="sidebar"] .desktop-nav :is(a.active,button[aria-pressed="true"]) {
     color:var(--text); background:var(--rail-active);
@@ -74,5 +89,4 @@
 @media (min-width:901px) and (max-width:1280px) {
   .app-shell:not([data-navigation="sidebar"]) .desktop-nav { min-width:0; overflow-x:auto; }
   .app-shell:not([data-navigation="sidebar"]) .desktop-nav :is(a,button) { flex:none; }
-  .app-shell:not([data-navigation="sidebar"]) .desktop-nav :is(a,button):focus-visible { outline-offset:-2px; }
 }

@@ -35,13 +35,13 @@ export function FavoritesView() {
   return <div className="content-view favorites-view">
     <div className="content-heading">
       <div><h1>{t("Favorites")}</h1><p>{t("Your saved videos and Shorts.")}</p></div>
-      <div className="heading-controls">
+      {items.length > 0 && <div className="heading-controls">
         <Select label={t("Sort favorites")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={value => setSort(value as SortKey)} />
-        {items.length > 0 && <Button className="play-all-btn" onPress={() => void navigate({
+        <Button className="play-all-btn" onPress={() => void navigate({
           to:'/app/watch/$mediaId', params:{mediaId:String(items[0].id)},
           search:{queue:true,favorites:true,sort,search:search||undefined}
-        })}><Play weight="fill"/> {t("Play all")}</Button>}
-      </div>
+        })}><Play weight="fill"/> {t("Play all")}</Button>
+      </div>}
     </div>
     {query.isError && <div className="favorites-feedback" role="alert">
       <p>{t("Could not load favorites. Your saved videos have not been deleted.")}</p>
