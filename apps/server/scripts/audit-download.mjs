@@ -35,6 +35,15 @@ try {
   await page.goto(base+'/title/'+item.id);
   const link=page.getByRole('link',{name:'Download original',exact:true});
   await link.waitFor();
+  assert.equal(await page.locator('.detail-view.local-detail').count(),1);
+  assert.equal(await page.locator('.detail-thumbnail,.detail-backdrop,.detail-poster').count(),0,'no artwork leaves no empty frame');
+  const thumbnail=join(media,'frame.jpg');
+  execFileSync(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-i',file,'-frames:v','1','-update','1',thumbnail],{windowsHide:true,timeout:20000});
+  server.db.updateTechnicalMetadata(item.id,{thumbnail_path:thumbnail});
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth===160);
+  const frame=await page.locator('.detail-thumbnail').boundingBox(),copy=await page.locator('.detail-copy').boundingBox();
+  assert.ok(frame.width>330&&frame.y+frame.height<copy.y,'mobile npm detail places the wide thumbnail above the title');
   const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
   assert.equal(download.suggestedFilename(),filename);
   const local=join(root,'saved.mp4');

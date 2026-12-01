@@ -121,8 +121,24 @@ try {
   check(true,'Queue displays repaired thumbnails rather than black stored frames');
   await page.screenshot({path:join(folder,'queue.png')});
   await page.evaluate(async id=>{const {router}=await import('/src/router.tsx');await router.navigate({to:'/app/title/$mediaId',params:{mediaId:String(id)}});},watchId);
-  await page.waitForFunction(()=>[...document.querySelectorAll('.detail-backdrop img,.detail-poster img')].every(img=>img.complete&&img.naturalWidth>1)&&document.querySelector('.detail-poster img'));
-  check(true,'detail artwork uses repaired thumbnails');
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth>1);
+  check(await page.locator('.detail-backdrop,.detail-poster').count()===0,'local detail uses one repaired thumbnail, without a duplicate backdrop');
+  const image=page.locator('.detail-thumbnail'),copy=page.locator('.detail-copy');
+  let frame=await image.boundingBox(),text=await copy.boundingBox();
+  check(frame.width>500&&frame.x+frame.width<text.x,'desktop local detail gives the landscape frame room beside the title');
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(base+'/app/title/'+watchId);
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth>1);
+  frame=await image.boundingBox();text=await copy.boundingBox();
+  const viewport=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth}));
+  check(frame.width>330&&frame.y+frame.height<text.y&&viewport.scrollWidth<=viewport.width+1,'mobile local detail keeps the frame above the title without overflow '+JSON.stringify({frame,text,viewport}));
+  const portraitId=await page.evaluate(async()=>{const {listStoredMedia}=await import('/src/local-library.ts');return (await listStoredMedia()).find(item=>item.filename==='portrait.mp4').id;});
+  await page.setViewportSize({width:320,height:740});
+  await page.goto(base+'/app/title/'+portraitId);
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail[data-portrait] img')?.naturalWidth>1);
+  frame=await image.boundingBox();text=await copy.boundingBox();
+  check(frame.width>145&&frame.height>frame.width&&frame.y+frame.height<text.y,'portrait thumbnails stay readable and stack at 320px');
+  await page.setViewportSize({width:1440,height:1000});
   await page.getByRole('link',{name:'Home',exact:true}).first().click();
   await page.reload();await page.locator('.media-card').first().waitFor();
   await page.waitForFunction(()=>[...document.querySelectorAll('.media-card-art img')].some(img=>img.complete&&img.naturalWidth>1));
@@ -143,7 +159,7 @@ try {
     console.error('ARTWORK_DIAGNOSTIC',await debugPage.evaluate(()=>({
       url:location.href,
       events:window.__thumbnailEvents,
-      images:[...document.querySelectorAll('.media-card-art img,.playback-queue-art img,.detail-poster img')].map(img=>({src:img.src,width:img.naturalWidth,loaded:img.dataset.loaded,display:img.style.display})),
+      images:[...document.querySelectorAll('.media-card-art img,.playback-queue-art img,.detail-thumbnail img,.detail-poster img')].map(img=>({src:img.src,width:img.naturalWidth,loaded:img.dataset.loaded,display:img.style.display})),
       text:document.body.innerText.slice(0,1500)
     })));
     console.error('STORED_THUMBNAILS',await debugPage.evaluate(async()=>{
