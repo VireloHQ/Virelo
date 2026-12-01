@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bundle a patched minimatch version in the self-hosted package.
 - Turn off online metadata for individual libraries. Disabling a library removes its matches and artwork from the catalog, without affecting other libraries, original files, generated thumbnails or personal viewing data.
 
 ## 0.8.0

@@ -17,7 +17,7 @@ test('the published CLI bundles its patched static dependency tree', async () =>
   assert.ok(matches.length);
   for (const [path, entry] of matches) {
     const [major, minor, patch] = entry.version.split('.').map(Number);
-    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 1)), path + ' must exclude GHSA-g3hv-75wg-m249');
+    assert.ok(major > 11 || (major === 11 && (minor > 0 || patch >= 8)), path + ' must exclude GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75');
   }
 });
 
