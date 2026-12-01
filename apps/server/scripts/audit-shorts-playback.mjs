@@ -228,11 +228,44 @@ api.mediaSource = async id => {
       await seek.focus(); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight');
       await page.waitForFunction(() => Math.abs(document.querySelector('.short-player video').currentTime - 5) < 0.7);
       check(true, label + ' keyboard seek keeps five-second steps');
-      await active.click({ button: 'right' });
       const addPlaylist = page.getByRole('menuitem', { name: 'Add to playlist', exact: true });
-      await addPlaylist.click();
       const playlistPicker = page.getByRole('region', { name: 'Save to playlist', exact: true });
-      await playlistPicker.waitFor();
+      const delayedPlaylists = mode === 'npm' && size.name === 'small';
+      let releasePlaylists;
+      if (delayedPlaylists) {
+        const hold = new Promise(resolve => { releasePlaylists = resolve; });
+        await page.route('**/api/playlists', async route => {
+          await hold;
+          await route.fulfill({ json: Array.from({ length: 16 }, (_, index) => ({
+            id: index + 1, name: 'Playlist ' + (index + 1), itemCount: 1
+          })) });
+        }, { times: 1 });
+      }
+      try {
+        await active.click({ button: 'right' });
+        await addPlaylist.click();
+        await playlistPicker.waitFor();
+        if (delayedPlaylists) {
+          await playlistPicker.getByRole('status').waitFor();
+          await playlistPicker.evaluate(panel => {
+            // Read the expanded layout as the async rows arrive, before ResizeObserver can correct it.
+            const observer = new MutationObserver(() => {
+              if (!panel.querySelector('input[type="radio"]')) return;
+              const menu = panel.closest('.media-context-menu');
+              panel.dataset.auditLoadedBottom = String(menu.getBoundingClientRect().bottom);
+              observer.disconnect();
+            });
+            observer.observe(panel, { childList: true, subtree: true });
+          });
+          releasePlaylists();
+          await playlistPicker.getByRole('radio').first().waitFor();
+          const loadedBottom = await playlistPicker.getAttribute('data-audit-loaded-bottom');
+          check(loadedBottom !== null && Number(loadedBottom) <= size.height - 16,
+            label + ' delayed playlist results stay inside the viewport on the first layout: ' + loadedBottom);
+        }
+      } finally {
+        releasePlaylists?.();
+      }
       const playlistFits=await playlistPicker.evaluate(async panel => {
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         const menu=panel.closest('.media-context-menu'), box=menu?.getBoundingClientRect();
