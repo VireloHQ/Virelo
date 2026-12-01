@@ -354,8 +354,12 @@ try {
     assert.equal(await menu.getByText(sample,{exact:true}).evaluate(element=>{
       const range=document.createRange(); range.selectNodeContents(element); return range.getClientRects().length;
     }),1,sample+' fits on one line');
-    await trigger.press('Escape');
+    const focused=frame.locator(':focus');
+    await menu.getByRole('option').and(focused).waitFor();
+    await page.keyboard.press('Escape');
     await menu.waitFor({state:'hidden'});
+    // The picker restores trigger focus on the next animation frame.
+    await trigger.and(focused).waitFor();
   }
   await search.clear();await first.waitFor();
   const importText='#EXTM3U\n#EXTINF:-1,Extra Channel\n'+provider+'/extra/index.m3u8\n';
