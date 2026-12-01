@@ -5,11 +5,12 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Button, Switch } from '@heroui/react';
-import { ArrowLeft, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
@@ -35,6 +36,7 @@ const settingsSections = [
   { id:'appearance', label:'Appearance', description:'Player style and accent color', icon:Palette, group:'General' },
   { id:'sharing', label:'Sharing', description:'Links and QR codes for other devices', icon:QrCode, group:'General' },
   { id:'tools', label:'Advanced', description:'Media tool availability', icon:SlidersHorizontal, group:'General' },
+  { id:'about', label:'About', description:'Source and license', icon:Info, group:'General' },
   { id:'accounts', label:'Account Manager', description:'Users, access and personal data', icon:UsersThree, group:'Admin' },
   { id:'activity', label:'Activity', description:'Online sessions and activity logs', icon:Eye, group:'Admin' },
   { id:'announcements', label:'Announcements', description:'Send messages to server users', icon:Megaphone, group:'Admin' },
@@ -58,7 +60,7 @@ export function SettingsView(){
   useLocale();
   const session=useAccount();
   const isAdmin=Boolean(session?.user.isAdmin);
-  const sections=settingsSections.filter(section=>section.id==='commands'?isAdmin&&session?.localAccess:isAdmin||['account','appearance','libraries','playback','sharing','tools'].includes(section.id));
+  const sections=settingsSections.filter(section=>section.id==='commands'?isAdmin&&session?.localAccess:isAdmin||['account','appearance','libraries','playback','sharing','tools','about'].includes(section.id));
   const hash=useLocation({select:location=>location.hash});
   const navigate=useNavigate();
   const selectedSection=sections.find(section=>section.id===hash)?.id;
@@ -98,6 +100,7 @@ export function SettingsView(){
       <div className="settings-content">
         <button type="button" className="settings-back" onClick={closeSection}><ArrowLeft aria-hidden="true"/> {t("All settings")}</button>
         {activeSection==='appearance'&&<AppearanceSettings/>}
+        {activeSection==='about'&&<AboutSettings/>}
         {activeSection==='account'&&<div id="settings-panel-account" className="settings-card settings-section"><AccountProfile/></div>}
         {activeSection==='accounts'&&isAdmin&&<div id="settings-panel-accounts" className="settings-card settings-section"><AccountManager/></div>}
         {activeSection==='admin'&&isAdmin&&<AdminSettings/>}
@@ -155,10 +158,6 @@ export function SettingsView(){
         </section>}
       </div>
     </div>
-    <footer className="settings-legal" aria-label={t("Virelo licensing")}>
-      <span>{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</span>
-      <nav aria-label={t("Source and license")}><a href="https://github.com/VireloHQ/Virelo" target="_blank" rel="noreferrer">{t("Source code")}</a><a href="/LICENSE.txt" target="_blank" rel="noreferrer">{t("AGPL-3.0-only")}</a></nav>
-    </footer>
   </div>;
 }
 

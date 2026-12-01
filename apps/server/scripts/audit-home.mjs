@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {buildHome} from '../../../packages/core/src/utils/home-catalog.ts';
 const require=createRequire(process.env.VIRELO_TEST_NODE_PACKAGE||import.meta.url);
 const {chromium}=require('playwright');
+const emptyStatesOnly=process.argv.includes('--empty-states-only');
 const screenshots=await mkdtemp(join(tmpdir(),'virelo-home-audit-'));
 const art=await readFile(process.env.VIRELO_TEST_ART||new URL('../web/public/virelo-og.png',import.meta.url)).catch(()=>null);
 const browser=await chromium.launch({headless:true,...(process.env.VIRELO_TEST_CHROMIUM?{executablePath:process.env.VIRELO_TEST_CHROMIUM}:{})});
@@ -36,15 +37,17 @@ try{
    if(path.includes('/artwork'))return route.fulfill(art?{body:art,contentType:'image/webp'}:{body:'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700"><rect width="1200" height="700" fill="#324c65"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({json:body});
   });
-  const emptyArtwork=async(kind,title)=>{
-   const state=page.locator('.media-empty[data-art="'+kind+'"]');
+  const emptyState=async(kind,title)=>{
+   const state=page.locator('.media-empty[data-empty-kind="'+kind+'"]');
    await state.getByRole('heading',{name:title,exact:true}).waitFor();
    await page.locator('.splash-screen').waitFor({state:'hidden'});
    check(await state.evaluate(section=>{
-    const frame=section.getBoundingClientRect(), art=section.querySelector('svg').getBoundingClientRect();
-    return art.width>=120 && Math.abs((art.left+art.right-frame.left-frame.right)/2)<2 &&
+    const visual=section.querySelector('.media-empty__icon');
+    const frame=section.getBoundingClientRect(), mark=visual.getBoundingClientRect();
+    return mark.width>=32&&mark.width<=54&&frame.height<=420&&!section.querySelector('img')
+      && Math.abs((mark.left+mark.right-frame.left-frame.right)/2)<2 &&
       document.documentElement.scrollWidth<=innerWidth+1;
-   }),mode+' centered '+kind+' art fits');
+   }),mode+' compact '+kind+' icon fits without overflow');
    return state;
   };
   for(const [width,height] of [[1440,900],[320,720]]){
@@ -57,16 +60,88 @@ try{
     ['/library','folder','No videos found']
    ]){
     await page.goto(base+prefix+path);
-    await emptyArtwork(kind,title);
-    if(path==='/favorites')await page.screenshot({path:join(screenshots,mode+'-empty-favorites-'+width+'.png')});
+    const state=await emptyState(kind,title);
+    if(path==='/favorites')check(await page.getByRole('button',{name:'Sort favorites'}).count()===0,mode+' empty favorites has no sort control');
+    if(path==='/library'){
+     check(await state.getByText('Videos will appear here after you add a folder.').isVisible(),mode+' empty library explains how to add videos');
+     check(await page.getByRole('navigation',{name:'Folder navigation'}).count()===0&&await page.getByRole('button',{name:'Sort',exact:true}).count()===0,mode+' empty library does not show unused controls');
+     if(mode==='web'){
+      const choose=state.getByRole('button',{name:'Choose folder'});
+      await choose.waitFor();
+      if(width===1440){
+       await page.evaluate(()=>{
+        window.showDirectoryPicker=()=>{
+         window.__auditFolderPickerOpened=true;
+         return Promise.reject(new DOMException('Cancelled by audit','AbortError'));
+        };
+       });
+       await choose.click();
+       await page.waitForFunction(()=>window.__auditFolderPickerOpened===true);
+       check(await state.getByRole('alert').count()===0,'Web opens the folder picker directly and cancellation is silent');
+       await page.mouse.move(0,0);
+      }
+     }else{
+      check(await state.getByRole('link',{name:'Add folder'}).getAttribute('href')==='/settings#libraries','npm manager can open the library folder form');
+     }
+     await page.screenshot({path:join(screenshots,mode+'-empty-library-'+width+'.png')});
+    }
+    if(path!=='/library')await page.screenshot({path:join(screenshots,mode+'-empty-'+kind+'-'+width+'.png')});
    }
    await page.getByRole('button',{name:'Search',exact:true}).first().click();
    const input=page.getByRole('textbox',{name:'Search library'});
    await input.fill('no such film');
-   const result=await emptyArtwork('search','No matches');
+   const result=await emptyState('search','No matches');
    await result.getByRole('button',{name:'Clear search',exact:true}).click();
-   await emptyArtwork('folder','No videos found');
+   await emptyState('folder','No videos found');
    check((await input.inputValue())==='',mode+' clears the search '+width);
+   await page.goto(base+prefix+'/settings');
+   await page.locator('.splash-screen').waitFor({state:'hidden'});
+   const libraries=page.getByRole('button',{name:'Libraries',exact:true});
+   if(width===320){
+    await libraries.waitFor();
+    check(await libraries.evaluate(row=>{
+     const bounds=row.getBoundingClientRect(), icon=row.querySelector('.settings-nav-icon').getBoundingClientRect(), caret=row.querySelector('.settings-nav-chevron').getBoundingClientRect();
+     const start=icon.left-bounds.left,end=bounds.right-caret.right;
+     return start>=12&&Math.abs(start-end)<1&&Math.abs(icon.top+icon.height/2-caret.top-caret.height/2)<1;
+    }),mode+' settings row has equal horizontal insets and centered icons');
+    await page.screenshot({path:join(screenshots,mode+'-settings-'+width+'.png')});
+   }
+   await page.getByRole('button',{name:'About',exact:true}).press('Enter');
+   const about=page.getByRole('region',{name:'About',exact:true});
+   await about.waitFor();
+   check(await about.getByRole('link',{name:'Source code'}).isVisible()&&await about.getByRole('link',{name:'AGPL-3.0-only'}).isVisible(),mode+' About is available to all users');
+   await about.locator('img').evaluate(image=>image.decode());
+   await page.screenshot({path:join(screenshots,mode+'-about-'+width+'.png')});
+   if(width===320){
+    await page.getByRole('button',{name:'All settings'}).press('Enter');
+    await page.getByRole('button',{name:'About',exact:true}).waitFor();
+    await page.waitForFunction(()=>document.activeElement?.id==='settings-nav-about');
+    check(await page.locator('#settings-nav-about').evaluate(row=>getComputedStyle(row).outlineStyle==='none'
+     && getComputedStyle(row.querySelector('strong')).textDecorationLine==='underline'),mode+' Settings return focus uses the underline');
+   }
+  }
+  await page.setViewportSize({width:1440,height:900});
+  for(const layout of ['header','sidebar']){
+   await page.evaluate(value=>localStorage.setItem('virelo.navigation-layout',value),layout);
+   await page.goto(base+prefix+'/settings');
+   await page.locator('.app-shell[data-navigation="'+layout+'"] .desktop-nav').waitFor();
+   await page.locator('.splash-screen').waitFor({state:'hidden'});
+   await page.locator('.topbar .brand').focus();
+   for(const name of ['Home','Movies']){
+    await page.keyboard.press('Tab');
+    check(await page.locator('.desktop-nav').getByText(name,{exact:true}).evaluate(label=>{
+     const control=label.closest('a,button'),style=getComputedStyle(control);
+     return document.activeElement===control&&control.matches(':focus-visible')&&style.outlineStyle==='none'
+      &&style.boxShadow==='none'&&style.textDecorationLine==='underline';
+    }),mode+' '+layout+' '+name+' retains a visible underline without a Tab box');
+    if(name==='Home'&&layout==='header')await page.screenshot({path:join(screenshots,mode+'-nav-focus.png')});
+   }
+  }
+  await page.evaluate(()=>localStorage.removeItem('virelo.navigation-layout'));
+  if(emptyStatesOnly){
+   check(errors.length===0,mode+' empty states and settings have no browser exceptions '+errors.join('|'));
+   await context.close();
+   continue;
   }
   empty=false;
   await page.setViewportSize({width:1440,height:900});
@@ -212,7 +287,7 @@ try{
    await page.waitForFunction(()=>document.querySelector('[aria-label="Show Second on Home"]')?.checked===false);
    await page.goto(base+'/app');
    await page.getByRole('heading',{name:'Nothing to show on Home'}).waitFor();
-   await emptyArtwork('home','Nothing to show on Home');
+   await emptyState('home','Nothing to show on Home');
    await page.screenshot({path:join(screenshots,'web-empty-hidden-home-390.png')});
    check(await page.locator('.home-rows,.home-feature').count()===0,'hidden library removes all Home surfaces');
    const untouched=await page.evaluate(async()=>{

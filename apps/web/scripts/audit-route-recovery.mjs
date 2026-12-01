@@ -96,16 +96,21 @@ try {
     const base = await serve(root), prefix = mode === 'web' ? '/app' : '';
     const legalContext = await browser.newContext({serviceWorkers:'block'});
     const legalPage = await legalContext.newPage();
-    await legalPage.goto(base + prefix + '/settings');
-    await legalPage.locator('.settings-legal').waitFor();
-    check(await legalPage.getByRole('link',{name:'Source code',exact:true}).getAttribute('href') === 'https://github.com/VireloHQ/' + (mode === 'web' ? 'Virelo-Web' : 'Virelo'), mode + ' source offer points to this project');
-    check(await legalPage.getByRole('link',{name:'AGPL-3.0-only',exact:true}).getAttribute('href') === '/LICENSE.txt', mode + ' full local license is accessible from Settings');
     const licenseResponse = await legalPage.request.get(base + '/LICENSE.txt');
     check(licenseResponse.status() === 200 && (await licenseResponse.text()).includes('13. Remote Network Interaction'), mode + ' built web distribution includes the full AGPL');
-    for (const width of [1440,390]) {
+    for (const width of [1440,320]) {
       await legalPage.setViewportSize({width,height:900});
-      await legalPage.getByRole('link',{name:'Source code',exact:true}).focus();
-      check(await legalPage.locator('.settings-legal').isVisible() && await legalPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), mode + ' legal links fit and remain usable at ' + width);
+      await legalPage.goto(base + prefix + '/settings');
+      const aboutButton = legalPage.getByRole('button',{name:'About',exact:true});
+      await aboutButton.waitFor();
+      const panel = legalPage.getByRole('region',{name:'About',exact:true});
+      check(await legalPage.getByRole('link',{name:'Source code',exact:true}).count() === 0, mode + ' source and license are not in a global footer');
+      await aboutButton.press('Enter');
+      const source = panel.getByRole('link',{name:'Source code',exact:true});
+      await source.focus();
+      check(await source.getAttribute('href') === 'https://github.com/VireloHQ/Virelo', mode + ' About offers the current project source');
+      check(await panel.getByRole('link',{name:'AGPL-3.0-only',exact:true}).getAttribute('href') === '/LICENSE.txt', mode + ' About offers the full local license');
+      check(await panel.isVisible() && await legalPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), mode + ' About fits at ' + width);
     }
     await legalContext.close();
     const permanent = await newPage(mode,base);

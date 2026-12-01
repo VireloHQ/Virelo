@@ -4,6 +4,7 @@
 
 - Bundle a patched minimatch version in the self-hosted package.
 - Turn off online metadata for individual libraries. Disabling a library removes its matches and artwork from the catalog, without affecting other libraries, original files, generated thumbnails or personal viewing data.
+- Use compact empty states with plain icons and a clear next action. Align Settings on narrow screens and move source and license links to About. Keyboard focus in desktop navigation uses an underline.
 
 ## 0.8.0
 

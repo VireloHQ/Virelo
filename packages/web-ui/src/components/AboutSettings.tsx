@@ -1,0 +1,24 @@
+import { t } from '@edition/i18n';
+import { ArrowUpRight, FileText, GithubLogo } from '@phosphor-icons/react';
+import './AboutSettings.css';
+
+export function AboutSettings() {
+  return <section id="settings-panel-about" className="settings-card settings-section" aria-labelledby="settings-title-about">
+    <div className="settings-about-intro">
+      <img src="/virelo-icon-180.png?v=ribbon-1" alt="" width="72" height="72" decoding="async"/>
+      <div>
+        <h2 id="settings-title-about" tabIndex={-1}>{t("About")}</h2>
+        <p className="settings-about-name">Virelo</p>
+      </div>
+    </div>
+    <nav className="settings-about-links" aria-label={t("Source and license")}>
+      <a href="https://github.com/VireloHQ/Virelo" target="_blank" rel="noreferrer">
+        <GithubLogo aria-hidden="true"/><span>{t("Source code")}</span><ArrowUpRight aria-hidden="true"/>
+      </a>
+      <a href="/LICENSE.txt" target="_blank" rel="noreferrer">
+        <FileText aria-hidden="true"/><span>{t("AGPL-3.0-only")}</span><ArrowUpRight aria-hidden="true"/>
+      </a>
+    </nav>
+    <p className="settings-about-notice">{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</p>
+  </section>;
+}

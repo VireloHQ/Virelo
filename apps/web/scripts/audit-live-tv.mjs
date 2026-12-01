@@ -37,7 +37,7 @@ try {
     });
   }
   browser=await chromium.launch({headless:true,executablePath:process.env.VIRELO_TEST_CHROMIUM});
-  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce'});
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block',reducedMotion:'reduce',colorScheme:'light'});
   // Use the same HLS.js path in every Chromium build; native HLS can report no DVR window.
   await context.addInitScript(()=>{
     const canPlayType=HTMLMediaElement.prototype.canPlayType;
@@ -81,7 +81,32 @@ try {
   }));
   const nav=await page.locator('.topbar').elementHandle();
   const tv=page.locator('main').getByRole('link',{name:'Live TV',exact:true});
-  const [document]=await Promise.all([page.waitForResponse(response=>response.url()===base+'/media/iptv/'&&response.request().isNavigationRequest()),tv.click()]);
+  let releaseFrameAssets;
+  const frameAssetsReady=new Promise(resolve=>{releaseFrameAssets=resolve;});
+  const frameAssets=base+'/assets/**';
+  const delayFrameAssets=async route=>{
+    if(route.request().frame().parentFrame())await frameAssetsReady;
+    await route.fallback();
+  };
+  await page.route(frameAssets,delayFrameAssets);
+  const embeddedFrame=page.locator('.live-tv-frame');
+  let document;
+  try {
+    [document]=await Promise.all([page.waitForResponse(response=>response.url()===base+'/media/iptv/'&&response.request().isNavigationRequest()),tv.click()]);
+    await page.waitForFunction(()=>!!window.document.querySelector('.live-tv-frame')?.contentDocument?.getElementById('root'));
+    const png=(await embeddedFrame.screenshot()).toString('base64');
+    const background=await page.evaluate(async png=>{
+      const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(png),byte=>byte.charCodeAt(0))],{type:'image/png'}));
+      const sample=new OffscreenCanvas(1,1).getContext('2d');
+      sample.drawImage(bitmap,Math.floor(bitmap.width/2),Math.floor(bitmap.height/2),1,1,0,0,1,1);
+      bitmap.close();
+      return Array.from(sample.getImageData(0,0,1,1).data).slice(0,3);
+    },png);
+    assert.ok(background.every(channel=>channel<40),'Live TV stays dark while the embedded styles and scripts are delayed: '+background);
+  } finally {
+    releaseFrameAssets();
+    await page.unroute(frameAssets,delayFrameAssets);
+  }
   assert.equal(document.status(),200);
   assert.match(document.headers()['content-security-policy'],/connect-src 'self' blob: https:;/);
   assert.match(document.headers()['content-security-policy'],/frame-ancestors 'self';/);
