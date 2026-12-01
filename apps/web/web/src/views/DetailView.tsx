@@ -8,6 +8,7 @@ import { Button } from '@heroui/react';
 import { ArrowLeft, Play } from '@phosphor-icons/react';
 import { api, artwork } from '../api';
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
+import { DetailThumbnail } from '@virelo/web-ui/components/DetailThumbnail.tsx';
 import { SavePlaylist } from '@virelo/web-ui/components/SavePlaylist.tsx';
 import { ShareButton } from '@virelo/web-ui/components/ShareButton.tsx';
 import { MediaRow } from '@virelo/web-ui/components/MediaRow.tsx';
@@ -40,18 +41,21 @@ export function DetailView() {
   const fromTmdb = item.external_id?.startsWith('tmdb:');
   const landscapeThumb = !isPortrait && !(item.external_id && item.poster_path);
   const resolved={...item,thumbnail_path:thumbnail.data===undefined?item.thumbnail_path:thumbnail.data};
+  const localDetail = !item.poster_path && !item.backdrop_path;
+  const thumbnailSrc = resolved.thumbnail_path || null;
   const backdrop=artwork(resolved,item.backdrop_path?'backdrop':'thumbnail');
   const poster=artwork(resolved,item.poster_path?'poster':'thumbnail');
   const episodes = isSeries ? sortSeriesEpisodes(seriesEpisodes.data ?? [], item.series_title!, item.library_id) : [];
-  return <article className="detail-view">
-    <div className="detail-backdrop"><img key={backdrop} src={backdrop} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/><div/></div>
+  return <article className={localDetail ? 'detail-view local-detail' : 'detail-view'}>
+    {!localDetail && <div className="detail-backdrop"><img key={backdrop} src={backdrop} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/><div/></div>}
     <div className="detail-wrap">
       <Button isIconOnly variant="secondary" aria-label={t("Back")} onPress={()=>history.back()} className="detail-back"><ArrowLeft/></Button>
       <div className="detail-main">
-        <div className={`detail-poster ${landscapeThumb?'landscape-thumb':''}`}><img key={poster} src={poster} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/></div>
+        {localDetail ? <DetailThumbnail key={thumbnailSrc} src={thumbnailSrc} portrait={isPortrait}/> :
+          <div className={`detail-poster ${landscapeThumb?'landscape-thumb':''}`}><img key={poster} src={poster} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/></div>}
         <div className="detail-copy">
           <h1>{item.title}</h1>
-          <div className="detail-meta"><span>{item.year || '—'}</span>{item.height && <span><Trans message="{value0}p" values={{value0:item.height}}/></span>}{item.video_codec && <span>{item.video_codec.toUpperCase()}</span>}{item.duration && <span>{formatDuration(item.duration)}</span>}</div>
+          <div className="detail-meta">{(item.year || !localDetail) ? <span>{item.year || '—'}</span> : null}{item.height && <span><Trans message="{value0}p" values={{value0:item.height}}/></span>}{item.video_codec && <span>{item.video_codec.toUpperCase()}</span>}{item.duration && <span>{formatDuration(item.duration)}</span>}</div>
           {item.overview && <p>{item.overview}</p>}
           {fromTmdb&&<span className="title-metadata-source">{t("Title information from TMDB")}</span>}
           {item.genres && <div className="genre-line">{item.genres.split(',').map(g=><span key={g}>{g.trim()}</span>)}</div>}

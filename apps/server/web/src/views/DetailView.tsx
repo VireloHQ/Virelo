@@ -8,6 +8,7 @@ import { Button } from '@heroui/react';
 import { ArrowLeft, ArrowsClockwise, Play } from '@phosphor-icons/react';
 import { api, artwork } from '../api';
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
+import { DetailThumbnail } from '@virelo/web-ui/components/DetailThumbnail.tsx';
 import { SavePlaylist } from '@virelo/web-ui/components/SavePlaylist.tsx';
 import { ShareButton } from '@virelo/web-ui/components/ShareButton.tsx';
 import { MediaRow } from '@virelo/web-ui/components/MediaRow.tsx';
@@ -43,17 +44,20 @@ export function DetailView() {
   if (isLoading || !item) return <PageSkeleton kind="detail" />;
   const isPortrait = Boolean(item.width && item.height && item.height > item.width);
   const landscapeThumb = !isPortrait && !item.poster_path;
+  const localDetail = !item.poster_path && !item.backdrop_path;
+  const thumbnailSrc = item.thumbnail_path ? artwork(item) : null;
   const episodes = isSeries ? sortSeriesEpisodes(seriesEpisodes.data ?? [], item.series_title!, item.library_id) : [];
-  return <article className="detail-view">
-    <div className="detail-backdrop"><img key={item.metadata_revision ?? 0} src={artwork(item,item.backdrop_path?'backdrop':item.poster_path?'poster':'thumbnail')} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/><div/></div>
+  return <article className={localDetail ? 'detail-view local-detail' : 'detail-view'}>
+    {!localDetail && <div className="detail-backdrop"><img key={item.metadata_revision ?? 0} src={artwork(item,item.backdrop_path?'backdrop':item.poster_path?'poster':'thumbnail')} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/><div/></div>}
     <div className="detail-wrap">
       <Button isIconOnly variant="secondary" aria-label={t("Back")} onPress={()=>history.back()} className="detail-back"><ArrowLeft/></Button>
       <div className="detail-main">
-        <div className={`detail-poster ${landscapeThumb?'landscape-thumb':''}`}><img key={item.metadata_revision ?? 0} src={artwork(item,item.poster_path?'poster':'thumbnail')} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/></div>
+        {localDetail ? <DetailThumbnail key={thumbnailSrc} src={thumbnailSrc} portrait={isPortrait}/> :
+          <div className={`detail-poster ${landscapeThumb?'landscape-thumb':''}`}><img key={item.metadata_revision ?? 0} src={artwork(item,item.poster_path?'poster':'thumbnail')} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/></div>}
         <div className="detail-copy">
           <h1>{item.title}</h1>
-          <div className="detail-meta"><span>{item.year || '—'}</span>{item.height && <span><Trans message="{value0}p" values={{value0:item.height}}/></span>}{item.video_codec && <span>{item.video_codec.toUpperCase()}</span>}{item.duration && <span>{formatDuration(item.duration)}</span>}</div>
-          <p>{item.overview || t("No description available.")}</p>
+          <div className="detail-meta">{(item.year || !localDetail) ? <span>{item.year || '—'}</span> : null}{item.height && <span><Trans message="{value0}p" values={{value0:item.height}}/></span>}{item.video_codec && <span>{item.video_codec.toUpperCase()}</span>}{item.duration && <span>{formatDuration(item.duration)}</span>}</div>
+          {(item.overview || !localDetail) && <p>{item.overview || t("No description available.")}</p>}
           {item.genres && <div className="genre-line">{item.genres.split(',').map(g=><span key={g}>{g.trim()}</span>)}</div>}
           <div className="detail-actions"><Button size="lg" isDisabled={account?.permissions.play===false} onPress={()=>void navigate({to:'/watch/$mediaId',params:{mediaId}})}><Play weight="fill"/> {canResume(item) ? t("Resume {value0}", { value0: formatTime(item.progress_position || 0) }) : t("Play")}</Button><FavoriteButton item={item} />{isSeries && <Button size="lg" variant="secondary" isDisabled={!episodes.length || account?.permissions.play===false} onPress={()=>{const first=episodes[0];if(first)void navigate({to:'/watch/$mediaId',params:{mediaId:String(first.id)},search:{queue:true,seriesTitle:item.series_title!,libraryId:item.library_id}});}}><Play weight="fill"/> {t("Play all")}</Button>}{settings?.externalMetadataEnabled && item.libraryMetadataEnabled!==false && account?.permissions.manageMetadata && <Button size="lg" variant="secondary" isPending={refresh.isPending} onPress={()=>refresh.mutate()}><ArrowsClockwise/> {t("Fetch metadata")}</Button>}</div>
           <div className="playlist-watch-actions"><SavePlaylist mediaIds={[item.id]}/><ShareButton label={t("Share video")} path={'/title/'+item.id} addresses={api.shareAddresses}/><DownloadOriginal id={item.id}/></div>
