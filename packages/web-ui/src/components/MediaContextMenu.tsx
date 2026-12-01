@@ -114,7 +114,7 @@ export function MediaContextMenu({
       className="media-context-menu context-popover"
       data-side={placement.side} data-animate={placement.animate}
       data-playlist-side={playlistPlacement.side} data-playlist-motion={playlistMotion}
-      style={placement.style}
+      style={{ ...placement.style, '--media-context-top': placement.top + 'px' } as CSSProperties}
       onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
       onClick={(event) => event.stopPropagation()}
       onDoubleClick={(event) => event.stopPropagation()}

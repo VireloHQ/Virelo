@@ -65,6 +65,10 @@
 }
 .media-context-menu-item[aria-expanded="true"] { background:rgba(255,255,255,.09); }
 .media-context-menu[data-playlist-side="left"] [aria-expanded] .media-context-menu-end { transform:rotate(180deg); }
+.media-context-menu[data-playlist-side="bottom"] {
+  /* Keep rows that load after opening inside the viewport even before the next placement measurement. */
+  translate:0 min(0px,calc(100dvh - 16px - var(--media-context-top) - 100%));
+}
 .media-context-menu[data-playlist-side="bottom"] [aria-expanded] .media-context-menu-end { transform:rotate(90deg); }
 .media-context-menu[data-playlist-side="bottom"] [aria-expanded="true"] .media-context-menu-end { transform:rotate(-90deg); }
 .context-playlist-panel { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; transform-origin:top; }
