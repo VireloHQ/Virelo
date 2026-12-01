@@ -18,7 +18,7 @@ try {
   await context.route(/https:\/\/(?:app\.virelo\.dev|virelo\.riyo\.me)\//, async route => {
     const url = new URL(route.request().url());
     if(url.pathname==='/__fixture.mp4') return route.fulfill({body:clip,contentType:'video/mp4'});
-    const response = await route.fetch({url:base+url.pathname+url.search});
+    const response = await route.fetch({url:base+url.pathname+url.search,maxRetries:2});
     await route.fulfill({response});
   });
   const page = await context.newPage(); page.on('pageerror',error=>errors.push(error.message)); page.setDefaultTimeout(15000);
@@ -149,7 +149,7 @@ try {
   assert.equal(new URL(mobile.url()).pathname,'/watch/'+reconnectId,'successful reconnect stays on the same video');
 
   const empty=await browser.newContext({serviceWorkers:'block'});
-  await empty.route(/https:\/\/(?:app\.virelo\.dev|virelo\.riyo\.me)\//,async route=>{const url=new URL(route.request().url());await route.fulfill({response:await route.fetch({url:base+url.pathname+url.search})});});
+  await empty.route(/https:\/\/(?:app\.virelo\.dev|virelo\.riyo\.me)\//,async route=>{const url=new URL(route.request().url());await route.fulfill({response:await route.fetch({url:base+url.pathname+url.search,maxRetries:2})});});
   const newcomer=await empty.newPage();
   await newcomer.goto('https://virelo.riyo.me/app/library?search=test');
   await newcomer.waitForURL(url=>url.origin==='https://app.virelo.dev'&&url.pathname==='/library');
