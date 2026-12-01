@@ -837,6 +837,8 @@
   "Remove this announcement from every inbox. Users may already have read or copied it.": "すべての受信トレイからこのお知らせを削除します。ユーザーがすでに読んだりコピーしたりしている可能性があります。",
   "Remove this command?": "このコマンドを削除しますか？",
   "Remove {value0}": "{value0}を削除",
+  "Remove from Virelo": "Vireloから外す",
+  "This removes the folder from Virelo. Your video files will not be deleted.": "このフォルダーをVireloから外します。元の動画ファイルは削除されません。",
   "Removed a library": "ライブラリを削除",
   "Reorder {value0}": "{value0}を並べ替え",
   "Reordering cancelled.": "並べ替えをキャンセルしました。",
