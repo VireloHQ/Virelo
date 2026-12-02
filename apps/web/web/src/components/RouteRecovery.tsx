@@ -3,7 +3,7 @@ import { Suspense, createElement, useCallback, useRef, useState, type ComponentT
 import { useBlocker, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { ArrowClockwise, X } from '@phosphor-icons/react';
 import { PageSkeleton, type SkeletonKind } from '@virelo/web-ui/components/PageSkeleton.tsx';
-import { createRouteLoader, RouteLoadError } from '@virelo/web-ui/utils/route-loading.ts';
+import { checkAppUpdate, createRouteLoader, RouteLoadError } from '@virelo/web-ui/utils/route-loading.ts';
 import './RouteRecovery.css';
 
 export type RouteView = FunctionComponent & { preload: () => Promise<void>; pending: FunctionComponent };
@@ -58,7 +58,7 @@ export function RouteNavigationGuard({ viewForPath }: { viewForPath: (pathname: 
   useLocale();
   const router = useRouter();
   const sequence = useRef(0);
-  const [notice, setNotice] = useState<{ retry: () => void } | null>(null);
+  const [notice, setNotice] = useState<{ reloadTo: string } | { retry: () => void } | null>(null);
   const shouldBlock = useCallback(async ({ next }: { next: { pathname: string; search: unknown } }) => {
     const attempt = ++sequence.current;
     const view = viewForPath(next.pathname);
@@ -69,10 +69,17 @@ export function RouteNavigationGuard({ viewForPath }: { viewForPath: (pathname: 
       setNotice(null);
       return false;
     } catch (error) {
+      if (attempt !== sequence.current) return true;
+      const destination = { to: next.pathname, search: () => next.search as never };
+      const { publicHref } = router.buildLocation(destination);
+      const updated = error instanceof RouteLoadError && await checkAppUpdate(publicHref) === 'available';
+      if (attempt !== sequence.current) return true;
+      if (updated) {
+        setNotice({ reloadTo: publicHref });
+        return true;
+      }
       console.warn('Virelo kept the current page after a route download failed.', error);
-      if (attempt === sequence.current) setNotice({ retry: () => {
-        void router.navigate({ to: next.pathname, search: () => next.search as never });
-      } });
+      setNotice({ retry: () => { void router.navigate(destination); } });
       return true;
     }
   }, [router, viewForPath]);
@@ -80,11 +87,12 @@ export function RouteNavigationGuard({ viewForPath }: { viewForPath: (pathname: 
   // Download the destination before committing navigation. The existing Player
   // stays mounted, with its current source/time/volume, if the download fails.
   useBlocker({ shouldBlockFn: shouldBlock, enableBeforeUnload: false });
+  const reloadTo = notice && 'reloadTo' in notice ? notice.reloadTo : undefined;
   return notice ? <aside className="route-recovery-notice" role="status" aria-live="polite">
-    <div><strong>{t("Couldn’t open that page")}</strong><p>{t("Your current screen is still available. Try again, or reload when you’re ready.")}</p></div>
+    <div><strong>{reloadTo ? t("Virelo was updated") : t("Couldn’t open that page")}</strong><p>{reloadTo ? t("Reload to open the page you selected.") : t("Your current screen is still available. Try again, or reload when you’re ready.")}</p></div>
     <div className="route-recovery-actions">
-      <button onClick={notice.retry}><ArrowClockwise aria-hidden="true" />{t("Try again")}</button>
-      <button className="route-recovery-secondary" onClick={() => window.location.reload()}>{t("Reload app")}</button>
+      {'retry' in notice && <button onClick={notice.retry}><ArrowClockwise aria-hidden="true" />{t("Try again")}</button>}
+      <button className={reloadTo ? undefined : "route-recovery-secondary"} onClick={() => reloadTo ? window.location.assign(reloadTo) : window.location.reload()}>{t("Reload app")}</button>
     </div>
     <button className="route-recovery-dismiss" aria-label={t("Dismiss message")} onClick={() => setNotice(null)}><X aria-hidden="true" /></button>
   </aside> : null;

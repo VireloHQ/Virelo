@@ -11,8 +11,11 @@ import './styles.css';
 import './streaming-ui.css';
 import '@virelo/web-ui/ui-motion.css';
 import { APP_ORIGIN, LEGACY_HOST } from './utils/app-location';
+import { captureInstallPrompt } from './utils/install-app';
 const LegacyMigration = React.lazy(() => import('./components/LegacyMigration').then(module => ({ default: module.LegacyMigration })));
 const legacyVisit = window.location.hostname === LEGACY_HOST && new URLSearchParams(window.location.search).get('legacy') !== '1';
+
+if (!legacyVisit) captureInstallPrompt();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

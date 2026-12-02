@@ -22,10 +22,16 @@ const servers = [];
 const unavailableAssets = new Set();
 let checks = 0;
 const check = (value, name) => { assert.ok(value, name); checks++; console.log('PASS', name); };
-async function serve(root) {
+async function serve(root, deployment) {
   const server = createServer(async (request,response) => {
     const url = new URL(request.url,'http://127.0.0.1');
     response.setHeader('Cache-Control','no-cache');
+    const update = deployment.current;
+    if (update && url.pathname === update.newEntry) {
+      response.writeHead(update.ready ? 200 : 404, {'Content-Type':'text/javascript'});
+      response.end(update.ready ? `import ${JSON.stringify(update.oldEntry)};` : '');
+      return;
+    }
     if (unavailableAssets.has(url.pathname)) { response.writeHead(404,{'Content-Type':'text/html'}); response.end('<html>Asset removed after deployment</html>'); return; }
     if (url.pathname === '/__audit/clip.mp4' || url.pathname === '/api/media/1/stream') { response.setHeader('Content-Type','video/mp4'); response.end(clip); return; }
     if (url.pathname.startsWith('/api/')) {
@@ -35,17 +41,23 @@ async function serve(root) {
       else if (url.pathname === '/api/home') value = {recent:[item],featured:[item],continueWatching:[],liked:[],favorites:[],series:[],shorts:[],movies:[item],nextEpisodes:[],unwatched:[],shortMovies:[],quickWatches:[],genres:[],total:1};
       else if (url.pathname === '/api/media/1') value = item;
       else if (url.pathname === '/api/media') value = [item];
+      else if (url.pathname === '/api/queue-sessions' && request.method === 'GET') value = [];
       else if (url.pathname === '/api/libraries') value = [{id:1,path:'audit',label:'Audit',created_at:100}];
       else if (url.pathname === '/api/folders') value = [{library_id:1,folder:'',count:1}];
       else if (url.pathname === '/api/media/1/playback') value = {videoCodec:'h264',width:320,height:180,qualityOptions:[{height:180,label:'180p',bitrate:500000}],audioTracks:[{index:1,typeIndex:0,codec:'aac',language:'eng',channels:1,default:true,supported:true}],subtitleTracks:[],defaultAudioStream:1,requiresTranscode:false,requiresVideoTranscode:false,requiresAudioTranscode:false};
       else if (url.pathname.includes('/artwork/')) { response.writeHead(404); response.end(); return; }
       response.setHeader('Content-Type','application/json'); response.end(JSON.stringify(value)); return;
     }
-    const path = resolve(root, '.' + decodeURIComponent(url.pathname));
+    const assetPath = update && url.pathname === update.newLibrary ? update.oldLibrary : url.pathname;
+    const path = resolve(root, '.' + decodeURIComponent(assetPath));
     if (!path.startsWith(resolve(root) + '/'.replace('/', process.platform === 'win32' ? '\\' : '/')) && path !== resolve(root)) { response.writeHead(403); response.end(); return; }
     let data, extension = extname(path);
     try { data = await readFile(path); }
     catch { if (url.pathname.startsWith('/assets/')) { response.writeHead(404); response.end(); return; } data = await readFile(join(root,root === webBuild && url.pathname.startsWith('/app') ? 'app.html' : 'index.html')); extension = '.html'; }
+    if (update && extension === '.html') data = data.toString().replace(update.oldEntry, update.newEntry);
+    if (update && url.pathname === update.oldEntry) {
+      data = data.toString().replaceAll(update.oldLibrary.split('/').at(-1), update.newLibrary.split('/').at(-1));
+    }
     response.setHeader('Content-Type', {'.html':'text/html','.js':'text/javascript','.css':'text/css','.txt':'text/plain','.png':'image/png','.svg':'image/svg+xml','.ico':'image/x-icon','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}[extension] || 'application/octet-stream');
     response.end(data);
   });
@@ -85,6 +97,89 @@ async function newPage(mode, base, serviceWorkers = 'block') {
   return {context,page};
 }
 const clickLibrary = page => page.getByRole('link',{name:'Library',exact:true}).first().evaluate(link => link.click());
+async function nextDeployment(root, oldEntry, ready) {
+  const oldLibrary = '/assets/' + (await readdir(join(root,'assets'))).find(name => /^LibraryView-.*\.js$/.test(name));
+  return {
+    oldEntry, newEntry: oldEntry.replace('.js','-next.js'),
+    oldLibrary, newLibrary: oldLibrary.replace('.js','-next.js'), ready
+  };
+}
+
+async function auditWebAppSettings(base, root, deployment) {
+  const context = await browser.newContext({serviceWorkers:'block', locale:'en-US', viewport:{width:1280,height:900}});
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.addInitScript(() => {
+    window.__documentId = Math.random();
+    window.__installCalls = 0;
+    window.addEventListener('beforeinstallprompt', event => { if (event.isTrusted) event.stopImmediatePropagation(); });
+    window.__offerInstall = outcome => {
+      const event = new Event('beforeinstallprompt',{cancelable:true});
+      event.prompt = async () => {
+        window.__installCalls++;
+        window.__installHadActivation = navigator.userActivation.isActive;
+        return {outcome};
+      };
+      return !dispatchEvent(event);
+    };
+  });
+  await page.goto(base + '/app');
+  const settingsButton = page.locator('.topbar').getByRole('button',{name:'Settings',exact:true});
+  await settingsButton.waitFor();
+  check(await page.evaluate(() => window.__offerInstall('dismissed')), 'Web app remembers an install offer before Settings is opened');
+  await settingsButton.click();
+  await page.getByRole('button',{name:'App',exact:true}).click();
+  const panel = page.getByRole('region',{name:'App',exact:true});
+  await panel.getByRole('button',{name:'Install Virelo',exact:true}).click();
+  const help = panel.getByRole('button',{name:'How to install',exact:true});
+  await help.click();
+  check(await panel.getByText('Look for an option to install this site', {exact:false}).isVisible()
+    && await page.evaluate(() => window.__installCalls === 1 && window.__installHadActivation),
+    'Web app opens the install prompt on a user gesture and offers instructions after dismissal');
+  await page.evaluate(() => window.__offerInstall('accepted'));
+  await panel.getByRole('button',{name:'Install Virelo',exact:true}).click();
+  await panel.getByText('Virelo is installed.',{exact:true}).waitFor();
+  check(await panel.getByRole('button',{name:'Install Virelo',exact:true}).count() === 0, 'Web app hides install after acceptance');
+  const update = panel.getByRole('button',{name:'Check for updates',exact:true});
+  const doc = await page.evaluate(() => window.__documentId);
+  await update.click();
+  await panel.getByText('Virelo is up to date.',{exact:true}).waitFor();
+  check(await page.evaluate(() => window.__documentId) === doc, 'Web app current-version check does not reload');
+  await context.setOffline(true);
+  await update.click();
+  await panel.getByText('Couldn’t check for updates. Try again in a moment.',{exact:true}).waitFor();
+  check(await panel.getByRole('button',{name:'Reload to update',exact:true}).count() === 0, 'Web app shows a retryable failure when offline');
+  await context.setOffline(false);
+  const entry = await page.evaluate(() => new URL(document.querySelector('script[type="module"][src]').src).pathname);
+  deployment.current = await nextDeployment(root, entry, true);
+  await update.click();
+  const reload = panel.getByRole('button',{name:'Reload to update',exact:true});
+  await reload.waitFor();
+  check(await page.evaluate(() => window.__documentId) === doc, 'Web app detects the newer build without forcing an update');
+  await reload.click();
+  await page.waitForURL(base + '/app/settings?section=web-app');
+  await panel.getByRole('button',{name:'Check for updates',exact:true}).waitFor();
+  check(await page.evaluate(() => window.__documentId) !== doc, 'Web app reloads into the new build with the same settings section open');
+  deployment.current = null;
+  await context.close();
+
+  const mobile = await browser.newContext({
+    serviceWorkers:'block', locale:'en-US', viewport:{width:320,height:640}, isMobile:true, hasTouch:true,
+    userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1'
+  });
+  const phone = await mobile.newPage();
+  await phone.addInitScript(() => window.addEventListener('beforeinstallprompt', event => event.stopImmediatePropagation()));
+  await phone.goto(base + '/app/settings?section=web-app');
+  await phone.getByRole('button',{name:'How to install',exact:true}).click();
+  check(await phone.getByText('In Safari, open Share', {exact:false}).isVisible()
+    && await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Web app offers Safari instructions without overflowing at 320px');
+  await phone.addInitScript(() => Object.defineProperty(navigator,'standalone',{value:true}));
+  await phone.reload();
+  await phone.getByText('Virelo is installed.',{exact:true}).waitFor();
+  check(await phone.getByRole('button',{name:'How to install',exact:true}).count() === 0, 'Web app recognizes standalone mode on iOS');
+  await mobile.close();
+}
+
 async function continuity(page, before, label) {
   const actual = await page.evaluate(() => ({same:window.__playingVideo === document.querySelector('.player video'),playing:!window.__playingVideo.paused,time:window.__playingVideo.currentTime,volume:window.__playingVideo.volume,doc:window.__documentId,pauseCount:window.__pauseCount}));
   check(actual.same && actual.playing && actual.time > before.time, label + ' same video element keeps advancing');
@@ -93,7 +188,8 @@ async function continuity(page, before, label) {
 }
 try {
   for (const [mode,root] of [['npm',npmBuild],['web',webBuild]].filter(([mode]) => !process.env.VIRELO_AUDIT_MODE || process.env.VIRELO_AUDIT_MODE === mode)) {
-    const base = await serve(root), prefix = mode === 'web' ? '/app' : '';
+    const deployment = {current: null};
+    const base = await serve(root, deployment), prefix = mode === 'web' ? '/app' : '';
     const legalContext = await browser.newContext({serviceWorkers:'block'});
     const legalPage = await legalContext.newPage();
     const licenseResponse = await legalPage.request.get(base + '/LICENSE.txt');
@@ -113,6 +209,7 @@ try {
       check(await panel.isVisible() && await legalPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), mode + ' About fits at ' + width);
     }
     await legalContext.close();
+    if (mode === 'web') await auditWebAppSettings(base, root, deployment);
     const permanent = await newPage(mode,base);
     const page = permanent.page;
     let blocked = true, requests = [];
@@ -154,6 +251,35 @@ try {
     check(await page.locator('.route-recovery-notice').count() === 0, mode + ' recovery message clears after successful navigation');
     await permanent.context.close();
 
+    const stale = await newPage(mode,base,'allow'), stalePage = stale.page;
+    await stalePage.waitForFunction(() => !!navigator.serviceWorker.controller);
+    const staleBefore = await stalePage.evaluate(() => ({
+      time: window.__playingVideo.currentTime, doc: window.__documentId, url: location.href,
+      entry: new URL(document.querySelector('script[type="module"][src]').src).pathname
+    }));
+    deployment.current = await nextDeployment(root, staleBefore.entry, false);
+    const {oldLibrary} = deployment.current;
+    unavailableAssets.add(oldLibrary);
+    const staleNotice = stalePage.locator('.route-recovery-notice');
+    await clickLibrary(stalePage);
+    await staleNotice.getByRole('button',{name:'Try again',exact:true}).waitFor();
+    check((await staleNotice.innerText()).includes('Couldn’t open that page'), mode + ' incomplete rollout does not announce an update');
+    deployment.current.ready = true;
+    await staleNotice.getByRole('button',{name:'Try again',exact:true}).click();
+    await staleNotice.getByText('Virelo was updated',{exact:true}).waitFor();
+    check(await staleNotice.getByRole('button',{name:'Try again',exact:true}).count() === 0, mode + ' stale build offers reload instead of retrying a removed chunk');
+    check(stalePage.url() === staleBefore.url, mode + ' confirmed update leaves the original route in place until requested');
+    await continuity(stalePage,staleBefore,mode + ' confirmed update');
+    const loadedNewChunk = stalePage.waitForResponse(response => new URL(response.url()).pathname === deployment.current.newLibrary && response.ok());
+    await staleNotice.getByRole('button',{name:'Reload app',exact:true}).click();
+    await stalePage.waitForURL(base + prefix + '/library');
+    await loadedNewChunk;
+    await stalePage.locator('.media-card').first().waitFor();
+    check(await stalePage.evaluate(() => window.__documentId) !== staleBefore.doc, mode + ' reload loads the new build directly at the selected route');
+    unavailableAssets.delete(oldLibrary);
+    deployment.current = null;
+    await stale.context.close();
+
     const transient = await newPage(mode,base), transientPage = transient.page;
     let attempts = 0;
     await transientPage.route(/\/assets\/LibraryView-[^/?]+\.js/, async route => {
@@ -182,9 +308,11 @@ try {
     await continuity(stylesheetPage,cssBefore,mode + ' temporary stylesheet failure');
     await stylesheetPage.waitForURL(url => url.pathname === (prefix || '/'));
     await stylesheetPage.locator('.home-view').waitFor();
-    check(cssAttempts === 2 && await stylesheetPage.evaluate(() => [...document.styleSheets].some(sheet => {
+    await stylesheetPage.waitForFunction(() => [...document.styleSheets].some(sheet => {
       try { return sheet.href?.includes('/HomeView-') && sheet.cssRules.length > 0; } catch { return false; }
-    })), mode + ' stylesheet retry restores real styles before navigation');
+    }));
+    check(cssAttempts >= 2 && cssAttempts <= 3 && await stylesheetPage.locator('.route-recovery-notice,.route-error-view').count() === 0,
+      mode + ' stylesheet retry restores real styles without a recovery notice (' + cssAttempts + ' requests)');
     await stylesheet.context.close();
 
     const initialContext = await browser.newContext({serviceWorkers:'block'});

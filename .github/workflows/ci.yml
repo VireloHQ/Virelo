@@ -87,6 +87,9 @@ jobs:
       - run: node scripts/audit-queue.mjs
       - run: node scripts/audit-playlists.mjs
       - run: node scripts/audit-library-explorer.mjs
+      - run: node ../web/scripts/audit-route-recovery.mjs
+        env:
+          VIRELO_AUDIT_MODE: npm
   web-build:
     strategy:
       fail-fast: false
@@ -146,6 +149,9 @@ jobs:
       - run: node scripts/audit-library-explorer.mjs
       - run: node scripts/audit-browser-streaming.mjs
       - run: npm run build
+      - run: node scripts/audit-route-recovery.mjs
+        env:
+          VIRELO_AUDIT_MODE: web
       - run: node scripts/audit-avi.mjs
       - run: node scripts/audit-live-tv.mjs
       - run: node ../../scripts/audit-live-tv-reconnect.mjs web

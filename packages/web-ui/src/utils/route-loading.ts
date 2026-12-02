@@ -14,6 +14,39 @@ export function isImportFailure(error: unknown): boolean {
   return /failed to fetch dynamically imported module|error loading dynamically imported module|importing a module script failed|failed to load module script|loading chunk .* failed|unable to preload css|disallowed mime type/i.test(message);
 }
 
+function appEntry(root: ParentNode, origin: string): string | undefined {
+  for (const script of root.querySelectorAll('script[type="module"][src]')) {
+    const url = new URL(script.getAttribute('src')!, origin);
+    if (url.origin === origin && /^\/assets\/(?:app|index)-[\w-]+\.js$/.test(url.pathname)) return url.pathname;
+  }
+}
+
+export type AppUpdateStatus = 'available' | 'current' | 'unavailable';
+
+// Compare the entry in the running document with what a new navigation would load.
+export async function checkAppUpdate(destination: string): Promise<AppUpdateStatus> {
+  if (!navigator.onLine) return 'unavailable';
+  try {
+    const target = new URL(destination, location.origin);
+    if (target.origin !== location.origin) return 'unavailable';
+    const current = appEntry(document, target.origin);
+    if (!current) return 'unavailable'; // Skip the unbundled dev server.
+    const options = { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(2500) } as const;
+    const response = await fetch(target, { ...options, headers: { Accept: 'text/html' } });
+    if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) return 'unavailable';
+    const shell = document.createElement('template');
+    shell.innerHTML = await response.text();
+    const latest = appEntry(shell.content, target.origin);
+    if (!latest) return 'unavailable';
+    if (latest === current) return 'current';
+    // During rollout even a fresh shell may briefly point at unavailable code.
+    const entry = await fetch(latest, { ...options, method: 'HEAD' });
+    return entry.ok && /(?:java|ecma)script/i.test(entry.headers.get('Content-Type') ?? '') ? 'available' : 'unavailable';
+  } catch {
+    return 'unavailable';
+  }
+}
+
 // Browsers can remember a failed module URL. Retry the same build's entry URL,
 // never substitute a newer build (which could load a second React runtime).
 export function retryModuleUrl(error: unknown, origin: string, attempt: number): string | null {
