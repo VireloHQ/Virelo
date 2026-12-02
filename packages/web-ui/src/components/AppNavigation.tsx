@@ -16,18 +16,33 @@ const savedItems:HeaderItemId[] = ['favorites','playlists'];
 function HeaderMenu({icons,active,children}:{icons:boolean;active:boolean;children:(close:()=>void)=>ReactNode}) {
   const label=t("More");
   const [open,setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(()=>{
     if (!open) return;
     const mobile = window.matchMedia('(max-width: 900px)');
     const closeOnMobile = () => { if (mobile.matches) setOpen(false); };
+    // Non-modal popovers do not dismiss on pointer presses on non-focusable content.
+    const closeOutside = ({target}:PointerEvent) => {
+      if (target instanceof Node && !triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
+    };
     mobile.addEventListener('change',closeOnMobile);
-    return ()=>mobile.removeEventListener('change',closeOnMobile);
+    document.addEventListener('pointerdown',closeOutside,true);
+    return ()=>{
+      mobile.removeEventListener('change',closeOnMobile);
+      document.removeEventListener('pointerdown',closeOutside,true);
+    };
   },[open]);
   return <Popover isOpen={open} onOpenChange={setOpen}>
-    <Button variant="ghost" className={active?'header-saved-trigger active':'header-saved-trigger'}>
+    <Button ref={triggerRef} variant="ghost" className={active?'header-saved-trigger active':'header-saved-trigger'} onKeyDown={event=>{
+      if (open && event.key==='Escape' && !event.nativeEvent.isComposing) {
+        event.preventDefault(); event.stopPropagation(); setOpen(false);
+      }
+    }}>
       <span>{label}</span><CaretDown size={14} aria-hidden="true"/>
     </Button>
-    <Popover.Content className="header-saved-popover" placement="bottom start" offset={4} crossOffset={-8} isNonModal>
+    <Popover.Content ref={panelRef} className="header-saved-popover" placement="bottom start" offset={4} crossOffset={-8} isNonModal
+      shouldCloseOnInteractOutside={target=>!triggerRef.current?.contains(target)}>
       <Popover.Dialog className="header-saved-links" data-icons={icons} aria-label={label}>
         {children(()=>setOpen(false))}
       </Popover.Dialog>

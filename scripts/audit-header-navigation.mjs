@@ -36,6 +36,23 @@ export async function auditHeaderNavigation(page) {
   await more.and(page.locator(':focus')).waitFor();
 
   await more.click();
+  await panel.and(page.locator(':focus-within')).waitFor();
+  await more.locator('svg').click();
+  await more.and(page.locator('[aria-expanded="false"]')).waitFor({timeout:3000});
+  await panel.waitFor({state:'hidden'});
+
+  await more.click();
+  await panel.waitFor();
+  await page.locator('.topbar-inner').click({position:{x:6,y:20}});
+  await panel.waitFor({state:'hidden'});
+
+  await more.press('Space');
+  await panel.waitFor();
+  await more.focus();
+  await more.press('Escape');
+  await panel.waitFor({state:'hidden'});
+
+  await more.click();
   await panel.waitFor();
   await page.setViewportSize({width:390,height:844});
   await panel.waitFor({state:'hidden'});
