@@ -13,6 +13,7 @@ import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
+import { AppSettings } from '../components/AppSettings';
 import { HomeVisibilitySwitch } from '@virelo/web-ui/components/HomeVisibilitySwitch.tsx';
 import { LibrarySettingsItem, LibrarySettingsList, RemoveLibraryButton } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
@@ -23,7 +24,7 @@ import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
 import { QrCode } from '@phosphor-icons/react';
 import type { QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
-import { Database } from '@phosphor-icons/react';
+import { AppWindow, Database } from '@phosphor-icons/react';
 
 const settingsSections = [
   { id:'libraries', label:'Libraries', description:'Folders and browser access', icon:Folders },
@@ -34,6 +35,7 @@ const settingsSections = [
   { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile },
   { id:'backup', label:'Export / Import', description:'Settings and library backups', icon:Database },
   { id:'privacy', label:'Privacy', description:'Your files stay on your device', icon:ShieldCheck },
+  { id:'web-app', label:'App', description:'Updates and installation', icon:AppWindow },
   { id:'about', label:'About', description:'Source and license', icon:Info }
 ] as const;
 
@@ -105,6 +107,7 @@ export function SettingsView() {
         {activeSection==='appearance'&&<AppearanceSettings/>}
         {activeSection === 'sharing' && <SharingSettings webOnly/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}
+        {activeSection === 'web-app' && <AppSettings/>}
         {activeSection === 'about' && <AboutSettings/>}
         {activeSection === 'libraries' && <section id="settings-panel-libraries" className="settings-card settings-section" aria-labelledby="settings-title-libraries">
           <div className="settings-card-head">

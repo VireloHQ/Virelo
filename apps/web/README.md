@@ -36,7 +36,7 @@ Video files are read through browser file APIs. They are not copied to Virelo, u
 - Local AC-3/E-AC-3 to AAC audio conversion when the browser cannot decode the selected track.
 - Local AVI playback and thumbnails, including Xvid/DivX, with on-demand AVC/AAC conversion, selectable audio, quality changes and seeking. Original video files are never rewritten.
 - Responsive Home, Library, Favorites, Details, Player, and Shorts views.
-- Installable PWA shell.
+- In **Settings → App**, install Virelo as a web app or follow your browser's install instructions. **Check for updates** leaves the current tab running; choose **Reload to update** when you're ready to stop playback and switch to the new version.
 - No accounts, analytics, advertising, or video uploads. Online metadata is off until you enable it for a library.
 
 In **Settings → Libraries**, turn on **Online metadata** for the folders you want to match. Review the notice before enabling each library. Virelo uses titles derived from filenames to match movies and series on TMDB without uploading video or folder paths. Matches start from the existing index and run again for eligible files after a scan. The local scan and playback do not wait for TMDB. If several results fit, the local listing stays unchanged.
