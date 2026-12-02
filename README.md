@@ -14,25 +14,12 @@
     <a href="https://virelo.dev/setup"><img src="docs/images/readme/self-host.svg" alt="Set up your own Virelo server" width="158" height="46" /></a>
   </p>
   <p><a href="https://virelo.dev/">Website</a> &nbsp;·&nbsp; <a href="https://virelo.dev/blog">What's new</a> &nbsp;·&nbsp; <a href="https://github.com/VireloHQ/Virelo/issues">Feedback</a></p>
+  <p><strong>English</strong> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/ru.md">Русский</a></p>
 </div>
 
 <a href="https://app.virelo.dev/"><img src="docs/images/readme/library.webp" alt="Virelo self-hosted library with movie artwork and a Continue Watching row" width="1440" /></a>
 
 <p align="center">Self-hosted demo library. Videos are not included. <a href="docs/images/readme/README.md">Media credits</a></p>
-
-## Less searching. More watching.
-
-- **Pick up where you left off.** Continue a video, queue or playlist without rebuilding your session.
-- **Make it your collection.** Search folders, save favorites, arrange playlists and shuffle the queue.
-- **A feed of your own.** Swipe through portrait clips in Shorts, using files already on your device.
-- **Playback that fits.** Subtitles, audio tracks, speed controls and optional volume leveling, where supported.
-- **Keep watching while you browse.** The in-app miniplayer keeps your video or Shorts playing as you move around Virelo. Drag it to a corner and hover or tap to show the controls.
-
-Available in English, Japanese, Simplified Chinese, Korean and Russian. [Localization details](docs/LOCALIZATION.md).
-
-<img src="docs/images/readme/player.webp" alt="Virelo playing Sintel with a seek bar, queue controls, volume and fullscreen controls" width="1440" />
-
-<p align="center">Player demo: <a href="https://durian.blender.org/">Sintel</a>, © Blender Foundation · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></p>
 
 ## Two ways to start
 
@@ -51,11 +38,11 @@ No installation or account required.
 2. Choose your video folder and grant read access.
 3. Browse, play, and build your first playlist.
 
-Your files stay on your device. Folder access and supported formats depend on your browser; this mode does not share your folder with other devices.
+Your files stay on your device. Folder access and supported formats depend on your browser; this mode does not share your folder with other devices. The public browser app uses local thumbnails; online title and artwork matching requires a configured Web deployment.
 
 ### On your own server
 
-Open a terminal in your video folder:
+You'll need Node.js 22.23.4+, 24.22.1+, or 26.12.1+ within one of those release lines. Open a terminal in your video folder and run:
 
 ```sh
 npx virelo --here
@@ -66,6 +53,20 @@ Create the first administrator account from localhost on the server device. The 
 Already have saved libraries? Run `npx virelo` without `--here`.
 
 [Self-hosting guide](https://virelo.dev/setup) · [Server and CLI reference](apps/server/README.md) · [Browser player docs](apps/web/README.md)
+
+## What you can do
+
+- Resume a video or pick up a queue or playlist where you stopped.
+- Search your library, save favorites, create playlists and shuffle your queue.
+- Swipe through your own vertical clips in Shorts.
+- Switch subtitles and audio tracks, adjust playback speed, and turn on volume leveling where supported.
+- Keep a video or Shorts playing while you browse. Drag the miniplayer to a corner, then hover or tap to show the controls.
+
+Change the app language under **Settings → Appearance → Language**. [Supported languages and localization details](docs/LOCALIZATION.md).
+
+<img src="docs/images/readme/player.webp" alt="Virelo playing Sintel with a seek bar, queue controls, volume and fullscreen controls" width="1440" />
+
+<p align="center">Player demo: <a href="https://durian.blender.org/">Sintel</a>, © Blender Foundation · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a></p>
 
 ## Help shape Virelo
 

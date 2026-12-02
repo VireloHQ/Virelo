@@ -51,3 +51,34 @@ test('README action images have rounded backgrounds and no active or remote cont
     assert.doesNotMatch(svg, /<script|foreignObject|<image|\bon\w+=|\bhref=/i);
   }
 });
+
+test('README translations link to every language and retain the shared assets and setup steps', async () => {
+  const editions = {
+    en: ['README.md', 'English'],
+    ja: ['docs/readme/ja.md', '日本語'],
+    'zh-CN': ['docs/readme/zh-CN.md', '简体中文'],
+    ko: ['docs/readme/ko.md', '한국어'],
+    ru: ['docs/readme/ru.md', 'Русский'],
+  };
+  for (const [locale, [path, name]] of Object.entries(editions)) {
+    const url = new URL(path, root);
+    const markdown = await readFile(url, 'utf8');
+    const header = markdown.split('</div>')[0];
+    const links = [...markdown.matchAll(/\b(?:href|src)="([^"]+)"|\]\(([^)\s]+)\)/g)].map(([,html,md]) => html ?? md);
+    assert.ok(header.includes(`<strong>${name}</strong>`), path + ': current language');
+    for (const [other, [target, label]] of Object.entries(editions)) {
+      if (locale === other) continue;
+      assert.ok([...header.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)]
+        .some(([,link,text]) => text === label && new URL(link, url).href === new URL(target, root).href), path + ': link to ' + label);
+    }
+    const site = 'https://virelo.dev/' + (locale === 'en' ? '' : locale + '/');
+    for (const target of ['https://app.virelo.dev/', site + 'setup', site + 'blog']) assert.ok(links.includes(target), target);
+    for (const link of links.filter(link => !link.startsWith('https://'))) await access(new URL(link, url));
+    for (const name of ['library.webp', 'player.webp']) {
+      assert.ok(links.some(link => new URL(link, url).href === new URL(`docs/images/readme/${name}`, root).href), path + ': ' + name);
+    }
+    assert.match(markdown, /\bnpx virelo --here\b/);
+    assert.match(markdown, /\blocalhost\b/);
+    assert.ok(markdown.indexOf('npx virelo --here') < markdown.indexOf('player.webp'), path + ': setup before the second screenshot');
+  }
+});
