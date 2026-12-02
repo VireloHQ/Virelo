@@ -5,9 +5,23 @@
   padding: 28px 16px;
   text-align: center;
 }
-.page-shell > .media-empty,
-.playback-dock:not([data-minimized]) > .media-empty {
-  min-block-size: clamp(260px, 46svh, 420px);
+/* Fill the page body, but leave embedded states (such as the queue editor) compact. */
+.app-shell .page-shell:where(:has(.media-empty[data-fill])) {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100dvh;
+  padding-block-end: var(--mobile-dock-offset, 0px);
+}
+.app-shell .content-view:has(> .media-empty[data-fill]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding-block-end: 0;
+}
+.media-empty[data-fill] {
+  flex: 1 0 auto;
+  min-block-size: 0;
+  padding-block: clamp(12px, 4dvh, 28px);
 }
 .media-empty__body {
   display: grid;

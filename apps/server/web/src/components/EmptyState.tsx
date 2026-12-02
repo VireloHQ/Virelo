@@ -19,7 +19,7 @@ export function EmptyState() {
   const firstFolder = canManage && libraries.data?.length===0;
   const addFolder = () => void navigate({to:'/settings',hash:'libraries'});
   const startScan = async () => { await api.startScan(); await scan.refetch(); };
-  return <MediaEmptyState kind="folder" heading="h1" title={t(firstFolder?"Choose your video folder":"No videos found")}>
+  return <MediaEmptyState fill kind="folder" heading="h1" title={t(firstFolder?"Choose your video folder":"No videos found")}>
     {scan.data?.running && !firstFolder ? <ScanProgress status={scan.data}/> :
       !canManage && <p>{t("No videos are available for this account. Ask an administrator to grant library access.")}</p>}
     {(canManage || account?.permissions.scanLibraries) && <div className="media-empty__actions">

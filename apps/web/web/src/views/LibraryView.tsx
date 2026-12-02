@@ -88,13 +88,14 @@ export function LibraryView() {
     }});
   };
 
-  const emptyLibrary = !searching && librariesQ.isSuccess && libraries.length === 0;
+  const noLibraries = librariesQ.isSuccess && libraries.length === 0;
+  const emptyLibrary = !searching && noLibraries;
   const emptyFolder = !searching && foldersQ.isSuccess && (!explorer || activeLibraryId !== null) && !childFolders.length;
   const videos=<>
     {mediaQ.isError&&!mediaQ.data?<div className="search-empty" role="alert"><h2>{t('Could not load videos')}</h2><p>{t(mediaQ.error.message)}</p><Button onPress={()=>void mediaQ.refetch()}>{t('Try again')}</Button></div>:
       mediaQ.isLoading ? <div className="media-grid" role="status" aria-label={t("Loading videos")} aria-busy="true">{Array.from({length:12},(_,i)=><div className="skeleton grid-skeleton" key={i}/>)}</div> :
       media.length ? <div className="media-grid">{media.map(item=><MediaCard key={item.id} item={item}/>)}</div> :
-      (searching || emptyLibrary || emptyFolder) && <MediaEmptyState kind={searching?'search':'folder'} title={t(searching?"No matches":"No videos found")}>
+      (searching || emptyLibrary || emptyFolder) && <MediaEmptyState fill={!explorer || noLibraries} kind={searching?'search':'folder'} title={t(searching?"No matches":"No videos found")}>
         {searching ? <Button variant="secondary" onPress={()=>clearSearch('')}>{t("Clear search")}</Button> :
           emptyLibrary && <>
             <p>{t("Videos will appear here after you add a folder.")}</p>
@@ -117,7 +118,7 @@ export function LibraryView() {
     </header>
 
     {(librariesQ.isError||foldersQ.isError)&&<div className="error-copy" role="alert"><p>{librariesQ.error?t('Could not load libraries. {value0}',{value0:t(librariesQ.error.message)}):t('Could not load folders. {value0}',{value0:t(foldersQ.error!.message)})}</p><Button variant="secondary" onPress={()=>void Promise.all([librariesQ.refetch(),foldersQ.refetch()])}>{t('Try again')}</Button></div>}
-    {explorer?<LibraryExplorer roots={tree.roots} nodes={tree.nodes} location={{libraryId:activeLibraryId,folder}} canRename={canRename} searching={searching}
+    {explorer&&!noLibraries?<LibraryExplorer roots={tree.roots} nodes={tree.nodes} location={{libraryId:activeLibraryId,folder}} canRename={canRename} searching={searching}
       canBack={history.index>0} canForward={history.index<history.items.length-1}
       onBack={()=>setHistory(current=>({...current,index:Math.max(0,current.index-1)}))}
       onForward={()=>setHistory(current=>({...current,index:Math.min(current.items.length-1,current.index+1)}))}

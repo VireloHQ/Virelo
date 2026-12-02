@@ -1,4 +1,10 @@
 .live-tv { container-type:inline-size; }
+.app-shell .live-tv:has(.media-empty[data-fill]) {
+  display:flex; flex:1; flex-direction:column; padding-block-end:0;
+}
+.live-tv:where(:has(.media-empty[data-fill])) :is(.live-tv-body,.live-tv-content) {
+  display:flex; flex:1; flex-direction:column;
+}
 .live-tv .content-heading { flex-wrap:wrap; gap:12px; }
 .live-tv-grid { display:grid; grid-template-columns:minmax(260px,28%) minmax(0,1fr); gap:clamp(18px,2.5vw,36px); align-items:start; }
 .live-tv-directory { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); }

@@ -404,6 +404,12 @@ try {
   await page.setViewportSize({width:1440,height:900});
   const desktop=page.getByRole('navigation',{name:'Main navigation'});
   assert.equal(await desktop.getByRole('link',{name:'Live TV',exact:true}).getAttribute('aria-current'),'page');
+  const more=desktop.getByRole('button',{name:'More',exact:true});
+  const moreMenu=page.getByRole('dialog',{name:'More',exact:true});
+  await more.click();
+  await moreMenu.waitFor();
+  await frame.getByRole('heading',{name:'Live TV',exact:true}).click();
+  await moreMenu.waitFor({state:'hidden'});
   const guidePanel=frame.locator('.live-tv-directory');
   await add.scrollIntoViewIfNeeded();
   const guideBefore=await guidePanel.boundingBox();

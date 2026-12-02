@@ -33,21 +33,27 @@ try{
   if(mode==='npm')await page.route('**/api/**',route=>{
    const path=new URL(route.request().url()).pathname;
    const shorts=empty?[]:fixtures.filter(i=>i.id===400||(includeLandscapes&&i.id===2));
-   const body=path==='/api/auth/status'?authStatus:path==='/api/home'?buildHome(empty?[]:fixtures,86400000):path==='/api/shorts'?{total:shorts.length,items:shorts}:['/api/libraries','/api/folders','/api/media','/api/playlists','/api/queue-sessions'].includes(path)?[]:path==='/api/settings'?{shortsIncludeLandscapes:includeLandscapes}:path==='/api/scan/status'?{running:false}:{};
+   const body=path==='/api/auth/status'?authStatus:path==='/api/home'?buildHome(empty?[]:fixtures,86400000):path==='/api/shorts'?{total:shorts.length,items:shorts}:['/api/libraries','/api/folders','/api/media','/api/playlists','/api/queue-sessions','/api/iptv/sources'].includes(path)?[]:path==='/api/settings'?{shortsIncludeLandscapes:includeLandscapes}:path==='/api/scan/status'?{running:false}:{};
    if(path.includes('/artwork'))return route.fulfill(art?{body:art,contentType:'image/webp'}:{body:'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700"><rect width="1200" height="700" fill="#324c65"/></svg>',contentType:'image/svg+xml'});
    return route.fulfill({json:body});
   });
   const emptyState=async(kind,title)=>{
-   const state=page.locator('.media-empty[data-empty-kind="'+kind+'"]');
+   const scope = kind==='live-tv' && mode==='web' ? page.frameLocator('.live-tv-frame[data-empty]') : page;
+   const state=scope.locator('.media-empty[data-empty-kind="'+kind+'"][data-fill]');
    await state.getByRole('heading',{name:title,exact:true}).waitFor();
    await page.locator('.splash-screen').waitFor({state:'hidden'});
-   check(await state.evaluate(section=>{
-    const visual=section.querySelector('.media-empty__icon');
-    const frame=section.getBoundingClientRect(), mark=visual.getBoundingClientRect();
-    return mark.width>=32&&mark.width<=54&&frame.height<=420&&!section.querySelector('img')
-      && Math.abs((mark.left+mark.right-frame.left-frame.right)/2)<2 &&
-      document.documentElement.scrollWidth<=innerWidth+1;
-   }),mode+' compact '+kind+' icon fits without overflow');
+   await state.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const viewport = page.viewportSize(), main = await page.locator('.page-shell').boundingBox();
+   const dock = await page.locator('.mobile-nav').boundingBox();
+   const region = await state.boundingBox(), body = await state.locator('.media-empty__body').boundingBox();
+   const mark = await state.locator('.media-empty__icon').boundingBox();
+   assert.ok(main&&region&&body&&mark,mode+' '+kind+' is fully rendered');
+   check(mark.width>=32&&mark.width<=54&&await state.locator('img').count()===0,mode+' '+kind+' keeps the plain icon');
+   check(Math.abs((body.x+body.width/2)-(main.x+main.width/2))<2,mode+' '+kind+' centers horizontally');
+   check(Math.abs((body.y+body.height/2)-(region.y+region.height/2))<2
+    && Math.abs(region.y+region.height-(dock?.y??viewport.height))<3
+    && await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),
+   mode+' '+kind+' centers in the remaining page without crossing the dock');
    return state;
   };
   for(const [width,height] of [[1440,900],[320,720]]){
@@ -57,10 +63,16 @@ try{
     ['/favorites','favorites','No favorites yet'],
     ['/playlists','playlists','No playlists yet'],
     ['/shorts','shorts','No Shorts yet'],
-    ['/library','folder','No videos found']
+    ['/library','folder','No videos found'],
+    ['/live-tv','live-tv','No playlists yet']
    ]){
     await page.goto(base+prefix+path);
     const state=await emptyState(kind,title);
+    if(path==='/playlists')check(await state.getByRole('textbox',{name:'New playlist name'}).isVisible(),mode+' empty playlists groups the creation form with the message');
+    if(path==='/live-tv'){
+     const scope=mode==='web'?page.frameLocator('.live-tv-frame'):page;
+     check(await scope.getByRole('button',{name:'Add playlist',exact:true}).isVisible(),mode+' empty Live TV keeps the import action');
+    }
     if(path==='/favorites')check(await page.getByRole('button',{name:'Sort favorites'}).count()===0,mode+' empty favorites has no sort control');
     if(path==='/library'){
      check(await state.getByText('Videos will appear here after you add a folder.').isVisible(),mode+' empty library explains how to add videos');
@@ -87,6 +99,8 @@ try{
     }
     if(path!=='/library')await page.screenshot({path:join(screenshots,mode+'-empty-'+kind+'-'+width+'.png')});
    }
+   await page.goto(base+prefix+'/library');
+   await emptyState('folder','No videos found');
    await page.getByRole('button',{name:'Search',exact:true}).first().click();
    const input=page.getByRole('textbox',{name:'Search library'});
    await input.fill('no such film');

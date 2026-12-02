@@ -24,19 +24,23 @@ export function PlaylistsView() {
     mutationFn: () => api.createPlaylist({ name: playlistName(name), mediaIds: [] }),
     onSuccess: async playlist => { await client.invalidateQueries({ queryKey: ['playlists'] }); void navigate({ to: '/playlists/$playlistId', params: { playlistId: String(playlist.id) } }); }
   });
-  return <div className="content-view playlists-view">
-    <header className="content-heading"><div><h1>{t("Playlists")}</h1></div><Link to="/library">{t("Browse library")}</Link></header>
+  const empty = query.isSuccess && query.data.length === 0;
+  const form = <>
     <form className="playlist-create" onSubmit={event => { event.preventDefault(); if (!create.isPending) create.mutate(); }}>
       <label className="playlist-field"><span>{t("New playlist")}</span><Input aria-label={t("New playlist name")} maxLength={100} placeholder={t("Playlist name")} value={name} onChange={event => setName(event.target.value)}/></label>
       <Button type="submit" isPending={create.isPending} isDisabled={create.isPending || !name.trim()}>{t("Create playlist")}</Button>
     </form>
     {create.error && <p className="error-copy" role="alert">{t(create.error.message)}</p>}
+  </>;
+  return <div className="content-view playlists-view">
+    <header className="content-heading"><div><h1>{t("Playlists")}</h1></div><Link to="/library">{t("Browse library")}</Link></header>
+    {!empty && form}
     {query.isPending ? <p role="status">{t("Loading playlists…")}</p> : query.isError ? <div className="playlist-feedback" role="alert"><p>{t(query.error.message)}</p><Button variant="secondary" onPress={() => void query.refetch()}>{t("Try again")}</Button></div>
       : query.data.length ? <ul className="playlist-collection" aria-label={t("Saved playlists")}>{query.data.map(playlist => <li key={playlist.id}>
         <Link to="/playlists/$playlistId" params={{ playlistId: String(playlist.id) }}>
           <PlaylistArtwork playlist={playlist}/><div><h2 title={playlist.name}>{playlist.name}</h2><p>{t('{count} videos',{count:playlist.itemCount})}{playlist.unavailableCount ? ' · '+t('{count} unavailable videos',{count:playlist.unavailableCount}) : ''}</p></div><span>{t("Open")}</span>
         </Link>
-      </li>)}</ul> : <MediaEmptyState kind="playlists" title={t("No playlists yet")}/>}
+      </li>)}</ul> : <MediaEmptyState fill kind="playlists" title={t("No playlists yet")}>{form}</MediaEmptyState>}
   </div>;
 }
 
