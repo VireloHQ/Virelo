@@ -1,13 +1,35 @@
 import { t, useLocale } from '@edition/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
-import { Button, Input } from '@heroui/react';
-import { MagnifyingGlass, Gear, X } from '@phosphor-icons/react';
+import { Button, Input, Popover } from '@heroui/react';
+import { CaretDown, MagnifyingGlass, Gear, X } from '@phosphor-icons/react';
 import { useUIStore } from '../store';
 import { HeaderNavLabel } from './HeaderNavLabel';
 
 import { useNavigationLayout } from '../hooks/useNavigationLayout';
 import '../navigation-layout.css';
+
+function SavedNavigation({base,active}:{base:''|'/app';active:boolean}) {
+  const [open,setOpen] = useState(false);
+  useEffect(()=>{
+    if (!open) return;
+    const mobile = window.matchMedia('(max-width: 900px)');
+    const closeOnMobile = () => { if (mobile.matches) setOpen(false); };
+    mobile.addEventListener('change',closeOnMobile);
+    return ()=>mobile.removeEventListener('change',closeOnMobile);
+  },[open]);
+  return <Popover isOpen={open} onOpenChange={setOpen}>
+    <Button variant="ghost" className={active?'header-saved-trigger active':'header-saved-trigger'}>
+      <span>{t("Saved items")}</span><CaretDown size={14} aria-hidden="true"/>
+    </Button>
+    <Popover.Content className="header-saved-popover" placement="bottom end" offset={6} isNonModal>
+      <Popover.Dialog className="header-saved-links" aria-label={t("Saved items")}>
+        <Link to={base+'/favorites'} onClick={()=>setOpen(false)}><HeaderNavLabel section="favorites">{t("Favorites")}</HeaderNavLabel></Link>
+        <Link to={base+'/playlists'} onClick={()=>setOpen(false)}><HeaderNavLabel section="playlists">{t("Playlists")}</HeaderNavLabel></Link>
+      </Popover.Dialog>
+    </Popover.Content>
+  </Popover>;
+}
 
 export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app';notifications?:ReactNode;account?:ReactNode;liveTv?:ReactNode}) {
   useLocale();
@@ -16,6 +38,8 @@ export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app
   const home: string = base || '/';
   const isHome = pathname === home || pathname === base+'/';
   const isFavorites = pathname === base+'/favorites';
+  const playlistsPath = base+'/playlists';
+  const isSaved = isFavorites || pathname===playlistsPath || pathname.startsWith(playlistsPath+'/');
   const searchDestination = base+(isFavorites?'/favorites':'/library');
   const layout = useNavigationLayout(s=>s.layout);
   const homeFilter = useUIStore(s=>s.homeFilter);
@@ -60,11 +84,11 @@ export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app
             <Link to={base+'/shorts'} search={{}} activeProps={{className:'active'}}><HeaderNavLabel section="shorts">{t("Shorts")}</HeaderNavLabel></Link>
             {liveTv}
           </div>
-          <div className="navigation-group" role="group" aria-label={t("Saved items")}>
+          {layout==='sidebar'?<div className="navigation-group" role="group" aria-label={t("Saved items")}>
             <span className="navigation-group-label" aria-hidden="true">{t("Saved items")}</span>
             <Link to={base+'/favorites'} activeProps={{className:'active'}}><HeaderNavLabel section="favorites">{t("Favorites")}</HeaderNavLabel></Link>
             <Link to={base+'/playlists'} activeProps={{className:'active'}}><HeaderNavLabel section="playlists">{t("Playlists")}</HeaderNavLabel></Link>
-          </div>
+          </div>:<SavedNavigation base={base} active={isSaved}/>}
         </nav>
         <div className="topbar-actions">
           {notifications}

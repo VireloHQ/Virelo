@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {auditHeaderNavigation} from '../../../scripts/audit-header-navigation.mjs';
 import {auditDropdownJoin,auditExplorerLayout} from './helpers/compact-library-audit.mjs';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
@@ -116,35 +117,15 @@ try {
   await input.waitFor();await page.locator('.splash-screen').waitFor({state:'hidden'});
   if(width===1440){
     const headerNav=page.locator('.desktop-nav');
-    for(const [section,label] of [['link','Home'],['button','Movies'],['button','Series'],['link','Library'],['link','Shorts'],['link','Favorites'],['link','Playlists']]){
-      const item=headerNav.getByRole(section,{name:label,exact:true});
-      const icon=item.locator('svg.header-nav-icon[aria-hidden="true"]'),text=item.locator('span');
-      check(await icon.count()===1,label+' has a decorative header icon');
-      const iconBox=await icon.boundingBox(),textBox=await text.boundingBox();
-      check(Boolean(iconBox&&textBox&&iconBox.x+iconBox.width<=textBox.x+1),label+' icon is to the left of its label');
-    }
-    const headerSpacing=()=>headerNav.evaluate(nav=>{
-      const link=nav.querySelector('a');
-      return {items:parseFloat(getComputedStyle(nav).columnGap),label:parseFloat(getComputedStyle(link).columnGap)};
-    });
-    const wideSpacing=await headerSpacing();
-    check(wideSpacing.items===18&&wideSpacing.label===8,label+' desktop header uses balanced item and icon gaps');
-    for(const viewportWidth of [1040,920]){
-      await page.setViewportSize({width:viewportWidth,height:900});
-      await page.waitForFunction(width=>window.innerWidth===width,viewportWidth);
-      // Viewport metrics can change before media-query styles reach the next frame.
-      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-      const compactSpacing=await headerSpacing();
-      check(compactSpacing.items===12&&compactSpacing.label===6,label+' compact header uses consistent gaps at '+viewportWidth+' (observed '+JSON.stringify(compactSpacing)+')');
-      const navBox=await headerNav.boundingBox(),actionsBox=await page.locator('.topbar-actions').boundingBox();
-      check(Boolean(navBox&&actionsBox&&navBox.x+navBox.width<=actionsBox.x+1),label+' navigation and header actions do not overlap at '+viewportWidth);
-      check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),label+' no horizontal overflow at '+viewportWidth);
-    }
-    await page.setViewportSize({width,height:900});
+    await auditHeaderNavigation(page);
     for(const [section,category] of [['library','Movies'],['favorites','Series']]){
       const sectionLabel=section==='library'?'Library':'Favorites';
-      await headerNav.getByRole('link',{name:sectionLabel,exact:true}).click();
+      const saved=headerNav.getByRole('button',{name:'Saved items',exact:true});
+      if(section==='favorites')await saved.click();
+      const navigation=section==='favorites'?page.getByRole('dialog',{name:'Saved items',exact:true}):headerNav;
+      await navigation.getByRole('link',{name:sectionLabel,exact:true}).click();
       await page.waitForURL(base+prefix+'/'+section);
+      if(section==='favorites')check(await saved.evaluate(el=>el.classList.contains('active')),label+' Favorites highlights Saved items');
       const movies=headerNav.getByRole('button',{name:'Movies',exact:true});
       const series=headerNav.getByRole('button',{name:'Series',exact:true});
       check(await movies.isVisible()&&await series.isVisible(),label+' '+section+' keeps Home categories visible');

@@ -104,7 +104,8 @@ try {
   assert.equal(await page.evaluate(()=>window.library.listStoredMedia().then(rows=>rows.length)),1);
   await page.getByRole('link',{name:'Library',exact:true}).first().click();
   await page.waitForURL('https://app.virelo.dev/library');
-  await page.getByRole('link',{name:'Playlists',exact:true}).first().click();
+  await page.getByRole('button',{name:'Saved items',exact:true}).click();
+  await page.getByRole('dialog',{name:'Saved items',exact:true}).getByRole('link',{name:'Playlists',exact:true}).click();
   await page.waitForURL('https://app.virelo.dev/playlists');
 
   await page.goto('https://app.virelo.dev/settings?section=backup&lang=ja');
