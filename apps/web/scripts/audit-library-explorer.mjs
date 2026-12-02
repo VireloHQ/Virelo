@@ -77,8 +77,13 @@ try {
   for(const item of items){const {id,source_path,added_at,updated_at,liked,progress_position,...record}=item;server.db.upsertMedia(record);}
   await server.app.listen({host:'127.0.0.1',port:0});modes.push(['npm','http://127.0.0.1:'+server.app.server.address().port]);
  }
+ const runningWeb=process.env.VIRELO_TEST_WEB_URL;
  const web=process.env.VIRELO_TEST_WEB_REPO||(!modes.length?repo:null);
- if(web)modes.push(['web',await serveWeb(resolve(web))]);
+ if(runningWeb){
+  const origin=new URL(runningWeb);
+  assert.equal(origin.hostname,'127.0.0.1','Use an isolated loopback Web preview');
+  modes.push(['web',origin.origin]);
+ }else if(web)modes.push(['web',await serveWeb(resolve(web))]);
  browser=await chromium.launch({headless:true,executablePath:process.env.VIRELO_TEST_CHROMIUM,args:['--autoplay-policy=no-user-gesture-required']});
  for(const [mode,base] of modes)for(const width of [1440,390,320]){
   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block',locale:'en-US',reducedMotion:width===390?'no-preference':'reduce',isMobile:width<760,hasTouch:width<760});

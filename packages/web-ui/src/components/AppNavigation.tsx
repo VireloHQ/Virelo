@@ -7,9 +7,13 @@ import { useUIStore } from '../store';
 import { HeaderNavLabel } from './HeaderNavLabel';
 
 import { useNavigationLayout } from '../hooks/useNavigationLayout';
+import { HEADER_ITEM_LABELS, type HeaderItemId } from '../utils/header-navigation';
 import '../navigation-layout.css';
 
-function SavedNavigation({base,active}:{base:''|'/app';active:boolean}) {
+const browseItems:HeaderItemId[] = ['movies','series','library','shorts','live-tv'];
+const savedItems:HeaderItemId[] = ['favorites','playlists'];
+
+function HeaderMenu({label,icons,active,children}:{label:string;icons:boolean;active:boolean;children:(close:()=>void)=>ReactNode}) {
   const [open,setOpen] = useState(false);
   useEffect(()=>{
     if (!open) return;
@@ -20,28 +24,26 @@ function SavedNavigation({base,active}:{base:''|'/app';active:boolean}) {
   },[open]);
   return <Popover isOpen={open} onOpenChange={setOpen}>
     <Button variant="ghost" className={active?'header-saved-trigger active':'header-saved-trigger'}>
-      <span>{t("Saved items")}</span><CaretDown size={14} aria-hidden="true"/>
+      <span>{label}</span><CaretDown size={14} aria-hidden="true"/>
     </Button>
-    <Popover.Content className="header-saved-popover" placement="bottom end" offset={6} isNonModal>
-      <Popover.Dialog className="header-saved-links" aria-label={t("Saved items")}>
-        <Link to={base+'/favorites'} onClick={()=>setOpen(false)}><HeaderNavLabel section="favorites">{t("Favorites")}</HeaderNavLabel></Link>
-        <Link to={base+'/playlists'} onClick={()=>setOpen(false)}><HeaderNavLabel section="playlists">{t("Playlists")}</HeaderNavLabel></Link>
+    <Popover.Content className="header-saved-popover" placement="bottom start" offset={4} crossOffset={-8} isNonModal>
+      <Popover.Dialog className="header-saved-links" data-icons={icons} aria-label={label}>
+        {children(()=>setOpen(false))}
       </Popover.Dialog>
     </Popover.Content>
   </Popover>;
 }
 
-export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app';notifications?:ReactNode;account?:ReactNode;liveTv?:ReactNode}) {
+export function AppNavigation({base,notifications,account}:{base:''|'/app';notifications?:ReactNode;account?:ReactNode}) {
   useLocale();
   const navigate = useNavigate();
   const pathname = useLocation({select:location=>location.pathname});
   const home: string = base || '/';
   const isHome = pathname === home || pathname === base+'/';
   const isFavorites = pathname === base+'/favorites';
-  const playlistsPath = base+'/playlists';
-  const isSaved = isFavorites || pathname===playlistsPath || pathname.startsWith(playlistsPath+'/');
   const searchDestination = base+(isFavorites?'/favorites':'/library');
   const layout = useNavigationLayout(s=>s.layout);
+  const header = useNavigationLayout(s=>s.header);
   const homeFilter = useUIStore(s=>s.homeFilter);
   const setHomeFilter = useUIStore(s=>s.setHomeFilter);
   const search = useUIStore((s)=>s.search);
@@ -61,6 +63,17 @@ export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app
     setHomeFilter(category);
     if (!isHome) void navigate({to:home});
   };
+  const activeItem = (id:HeaderItemId) => id==='movies'||id==='series'
+    ? isHome&&homeFilter===(id==='movies'?'movie':'series')
+    : pathname===base+'/'+id||pathname.startsWith(base+'/'+id+'/');
+  const navItem = (id:HeaderItemId,onSelect?:()=>void) => {
+    const label=<HeaderNavLabel section={id}>{t(HEADER_ITEM_LABELS[id])}</HeaderNavLabel>;
+    if (id==='movies'||id==='series') return <button type="button" key={id} className="home-header-category"
+      aria-pressed={activeItem(id)} onClick={()=>{selectHomeCategory(id==='movies'?'movie':'series');onSelect?.();}}>{label}</button>;
+    return <Link key={id} to={base+'/'+id} search={id==='shorts'?{}:undefined}
+      activeProps={{className:'active'}} onClick={onSelect}>{label}</Link>;
+  };
+  const menu = header.items.filter(item=>item.placement==='menu');
   const toggleSearch = () => {
     const nextOpen = !searchOpen;
     setMobileSearchOpen(nextOpen);
@@ -74,21 +87,24 @@ export function AppNavigation({base,notifications,account,liveTv}:{base:''|'/app
           <span className="brand-mark"><img src="/virelo-icon-180.png?v=ribbon-1" alt="" width="42" height="42" decoding="async" /></span>
           <span className="brand-name">{t("Virelo")}</span>
         </Link>
-        <nav className="desktop-nav" aria-label={t("Main navigation")}>
+        <nav className="desktop-nav" data-icons={header.icons} aria-label={t("Main navigation")}>
           <Link to={home} activeOptions={{exact:true}} activeProps={homeFilter==='all'?{className:'active'}:{'aria-current':false}} onClick={()=>setHomeFilter('all')}><HeaderNavLabel section="home">{t("Home")}</HeaderNavLabel></Link>
-          <div className="navigation-group" role="group" aria-label={t("Browse videos")}>
-            <span className="navigation-group-label" aria-hidden="true">{t("Browse videos")}</span>
-            <button className="home-header-category" aria-pressed={isHome&&homeFilter==='movie'} onClick={()=>selectHomeCategory('movie')}><HeaderNavLabel section="movies">{t("Movies")}</HeaderNavLabel></button>
-            <button className="home-header-category" aria-pressed={isHome&&homeFilter==='series'} onClick={()=>selectHomeCategory('series')}><HeaderNavLabel section="series">{t("Series")}</HeaderNavLabel></button>
-            <Link to={base+'/library'} activeProps={{className:'active'}}><HeaderNavLabel section="library">{t("Library")}</HeaderNavLabel></Link>
-            <Link to={base+'/shorts'} search={{}} activeProps={{className:'active'}}><HeaderNavLabel section="shorts">{t("Shorts")}</HeaderNavLabel></Link>
-            {liveTv}
-          </div>
-          {layout==='sidebar'?<div className="navigation-group" role="group" aria-label={t("Saved items")}>
-            <span className="navigation-group-label" aria-hidden="true">{t("Saved items")}</span>
-            <Link to={base+'/favorites'} activeProps={{className:'active'}}><HeaderNavLabel section="favorites">{t("Favorites")}</HeaderNavLabel></Link>
-            <Link to={base+'/playlists'} activeProps={{className:'active'}}><HeaderNavLabel section="playlists">{t("Playlists")}</HeaderNavLabel></Link>
-          </div>:<SavedNavigation base={base} active={isSaved}/>}
+          {layout==='sidebar'?<>
+            <div className="navigation-group" role="group" aria-label={t("Browse videos")}>
+              <span className="navigation-group-label" aria-hidden="true">{t("Browse videos")}</span>
+              {browseItems.map(id=>navItem(id))}
+            </div>
+            <div className="navigation-group" role="group" aria-label={t("Saved items")}>
+              <span className="navigation-group-label" aria-hidden="true">{t("Saved items")}</span>
+              {savedItems.map(id=>navItem(id))}
+            </div>
+          </>:<>
+            {header.items.map(item=>item.placement==='header'?navItem(item.id):null)}
+            {menu.length>0&&<HeaderMenu label={menu.every(item=>savedItems.includes(item.id))?t("Saved items"):t("More")}
+              icons={header.icons} active={menu.some(item=>activeItem(item.id))}>
+              {close=>menu.map(item=>navItem(item.id,close))}
+            </HeaderMenu>}
+          </>}
         </nav>
         <div className="topbar-actions">
           {notifications}
