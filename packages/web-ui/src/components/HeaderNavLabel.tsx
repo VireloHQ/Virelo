@@ -15,7 +15,7 @@ const icons: Record<HeaderNavSection, Icon> = {
   'live-tv': Broadcast,
 };
 
-export function HeaderNavLabel({ section, children }: { section: HeaderNavSection; children: ReactNode }) {
+export function HeaderNavLabel({ section, children, showIcon=true }: { section: HeaderNavSection; children: ReactNode; showIcon?:boolean }) {
   const Icon = icons[section];
-  return <><Icon className="header-nav-icon" aria-hidden="true" /><span>{children}</span></>;
+  return <>{showIcon&&<Icon className="header-nav-icon" aria-hidden="true" />}<span>{children}</span></>;
 }

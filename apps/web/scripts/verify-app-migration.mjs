@@ -25,7 +25,8 @@ try {
   const manifest=await(await page.request.get('https://app.virelo.dev/manifest.webmanifest')).json();
   assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
   await page.getByRole('link',{name:'Library',exact:true}).first().click();await page.waitForURL('https://app.virelo.dev/library');
-  await page.getByRole('link',{name:'Playlists',exact:true}).first().click();await page.waitForURL('https://app.virelo.dev/playlists');
+  await page.getByRole('button',{name:'More',exact:true}).click();
+  await page.getByRole('dialog',{name:'More',exact:true}).getByRole('link',{name:'Playlists',exact:true}).click();await page.waitForURL('https://app.virelo.dev/playlists');
   await page.goto('https://app.virelo.dev/settings?section=backup');await page.locator('#settings-title-backup').waitFor();
   await page.evaluate(()=>navigator.serviceWorker.ready);
   await page.reload();await page.locator('#settings-title-backup').waitFor();
