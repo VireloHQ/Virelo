@@ -73,7 +73,7 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
     return <Link key={id} to={base+'/'+id} search={id==='shorts'?{}:undefined}
       activeProps={{className:'active'}} onClick={onSelect}>{label}</Link>;
   };
-  const menu = header.items.filter(item=>item.placement==='menu');
+  const menu = header.items.filter(item=>item.visible&&item.inMenu);
   const toggleSearch = () => {
     const nextOpen = !searchOpen;
     setMobileSearchOpen(nextOpen);
@@ -99,7 +99,7 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
               {savedItems.map(id=>navItem(id))}
             </div>
           </>:<>
-            {header.items.map(item=>item.placement==='header'?navItem(item.id):null)}
+            {header.items.map(item=>item.visible&&!item.inMenu?navItem(item.id):null)}
             {menu.length>0&&<HeaderMenu label={menu.every(item=>savedItems.includes(item.id))?t("Saved items"):t("More")}
               icons={header.icons} active={menu.some(item=>activeItem(item.id))}>
               {close=>menu.map(item=>navItem(item.id,close))}

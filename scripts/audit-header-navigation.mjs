@@ -51,22 +51,52 @@ export async function auditHeaderNavigation(page) {
   const customize=page.getByRole('button',{name:'Customize',exact:true});
   await customize.click();
   const items=page.getByRole('list',{name:'Header items',exact:true});
-  const place=async(name,placement)=>{
-    await items.getByRole('button',{name,exact:true}).click();
-    await page.getByRole('option',{name:placement,exact:true}).click();
-    await page.getByRole('listbox',{name,exact:true}).waitFor({state:'hidden'});
-  };
-  await place('Movies','Menu');
-  await place('Shorts','Hidden');
-  await place('Favorites','Header');
-  const move=items.getByRole('button',{name:'Move Series down',exact:true});
-  await move.focus();await move.press('Enter');
+  const row=id=>items.locator('[data-header-item="'+id+'"]');
+  const show=name=>items.getByRole('switch',{name:'Show '+name,exact:true});
+  const inMenu=name=>items.getByRole('checkbox',{name:'Put '+name+' in the menu',exact:true});
+  assert.equal(await row('movies').locator('.header-nav-icon').count(),0);
+  const checkBox=await row('movies').locator('.checkbox__control').boundingBox();
+  assert.ok(checkBox&&checkBox.width>=16&&checkBox.height>=16,'Menu checkbox has a visible control');
+  await row('movies').locator('.checkbox__content').click();
+  assert.equal(await inMenu('Movies').isChecked(),true);
+  await show('Movies').press('Space');
+  assert.equal(await inMenu('Movies').isDisabled(),true);
+  const disabledBox=await row('movies').locator('.checkbox__content').boundingBox();
+  assert.ok(disabledBox);
+  await page.mouse.click(disabledBox.x+disabledBox.width/2,disabledBox.y+disabledBox.height/2);
+  assert.equal(await inMenu('Movies').isChecked(),true,'Hiding retains Menu without allowing edits');
+  await show('Movies').press('Space');
+  assert.equal(await inMenu('Movies').isDisabled(),false);
+  assert.equal(await inMenu('Movies').isChecked(),true);
+  await show('Shorts').press('Space');
+  assert.equal(await inMenu('Shorts').isDisabled(),true);
+  await inMenu('Favorites').press('Space');
+
+  const grip=items.getByRole('button',{name:'Reorder Favorites',exact:true});
+  await row('playlists').scrollIntoViewIfNeeded();await grip.scrollIntoViewIfNeeded();
+  const start=await grip.boundingBox(),end=await row('playlists').boundingBox();
+  assert.ok(start&&end);
+  const x=start.x+start.width/2;
+  await page.mouse.move(x,start.y+start.height/2);await page.mouse.down();
+  await page.mouse.move(x,end.y+end.height/2,{steps:10});await page.mouse.up();
+  await items.locator('li:last-child[data-header-item="favorites"]').waitFor();
+
+  const move=items.getByRole('button',{name:'Reorder Series',exact:true});
+  await move.focus();await page.keyboard.press('Space');
+  await row('series').and(page.locator('[data-dragging="true"]')).waitFor();
+  // The keyboard sensor subscribes to subsequent key presses after starting the drag.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.keyboard.press('ArrowDown');
+  await page.getByText('Position 3 of 7.',{exact:true}).waitFor({state:'attached'});
+  await page.keyboard.press('Space');
+  await items.locator('li:nth-child(3)[data-header-item="series"]').waitFor();
   await move.and(page.locator(':focus')).waitFor();
   assert.deepEqual(await nav.getByRole('link').allTextContents(),['Home','Library','Live TV','Favorites']);
   assert.deepEqual(await nav.getByRole('button').allTextContents(),['Series','More']);
   assert.deepEqual(await nav.locator('a,button').allTextContents(),['Home','Library','Series','Live TV','Favorites','More']);
   const icons=page.getByRole('switch',{name:'Show navigation icons',exact:true});
   await icons.press('Space');
+  await row('movies').locator('.header-nav-icon').waitFor();
   await nav.getByRole('link',{name:'Favorites',exact:true}).locator('.header-nav-icon').waitFor();
   await page.reload();
   const more=nav.getByRole('button',{name:'More',exact:true});
@@ -87,5 +117,6 @@ export async function auditHeaderNavigation(page) {
   await page.getByRole('button',{name:'Reset header',exact:true}).click();
   await saved.waitFor();
   assert.equal(await icons.isChecked(),false);
+  assert.equal(await row('movies').locator('.header-nav-icon').count(),0);
   await page.goto(original);
 }

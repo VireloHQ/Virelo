@@ -20,7 +20,7 @@ test('scoped HeroUI styles cover every imported component and shared foundations
   assert.doesNotMatch(styles, /@import ["']@heroui\/styles["']/);
   for (const foundation of ['base','themes/default','utilities','variants'])
     assert.ok(css.includes('"@heroui/styles/' + foundation + '"'), foundation);
-  const components = {Button:'button',buttonVariants:'button',Input:'input',TextArea:'textarea',Switch:'switch',Modal:'modal',Popover:'popover'};
+  const components = {Button:'button',buttonVariants:'button',Checkbox:'checkbox',Input:'input',TextArea:'textarea',Switch:'switch',Modal:'modal',Popover:'popover'};
   for (const file of [...await sources(new URL('web/src/', root)), ...await sources(new URL('../../packages/web-ui/src/', root))]) {
     const source = await readFile(file, 'utf8');
     for (const match of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"]@heroui\/react['"]/g)) {
@@ -42,7 +42,7 @@ test('production CSS retains controls without shipping unused calendar and color
   const paths = [...html.matchAll(/<link\b[^>]*href="([^"?]+\.css)(?:\?[^" ]*)?"/g)].map(match=>match[1]);
   assert.ok(paths.length, 'built HTML references CSS');
   const css = (await Promise.all(paths.map(path=>readFile(new URL(path.replace(/^\//,''), output),'utf8')))).join('\n');
-  for (const component of ['button','input','switch__thumb','modal__dialog','popover__dialog','close-button'])
+  for (const component of ['button','input','switch__thumb','checkbox__control','modal__dialog','popover__dialog','close-button'])
     assert.ok(css.includes('.' + component), component + ' styles remain available');
   assert.doesNotMatch(css, /\.(?:calendar|date-picker|color-picker|input-otp)(?:__|--|[\s{:.])/);
 });

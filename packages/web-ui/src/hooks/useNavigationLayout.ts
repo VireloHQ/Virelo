@@ -3,7 +3,7 @@ import { DEFAULT_HEADER, parseHeaderPreferences, type HeaderPreferences } from '
 
 type NavigationLayout = 'header' | 'sidebar';
 const storageKey='virelo.navigation-layout';
-const headerKey='virelo.header-navigation.v1';
+const headerKey='virelo.header-navigation.v2';
 
 function readLayout():NavigationLayout {
   try { return localStorage.getItem(storageKey)==='sidebar'?'sidebar':'header'; }
@@ -11,7 +11,7 @@ function readLayout():NavigationLayout {
 }
 
 function readHeader():HeaderPreferences {
-  try { return parseHeaderPreferences(localStorage.getItem(headerKey)); }
+  try { return parseHeaderPreferences(localStorage.getItem(headerKey)??localStorage.getItem('virelo.header-navigation.v1')); }
   catch { return DEFAULT_HEADER; }
 }
 
