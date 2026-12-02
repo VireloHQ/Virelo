@@ -15,7 +15,7 @@ export function EmptyState() {
   const libraries = useQuery({ queryKey:['libraries'], queryFn:api.libraries });
   const add = useAddVideoFolder();
 
-  return <MediaEmptyState kind="folder" heading="h1" title={t(libraries.data?.length ? "No videos found" : "Choose your video folder")}>
+  return <MediaEmptyState fill kind="folder" heading="h1" title={t(libraries.data?.length ? "No videos found" : "Choose your video folder")}>
     {scan.data?.running && <ScanProgress status={scan.data}/>}
     <div className="media-empty__actions">
       <Button isPending={add.isPending || scan.data?.running} onPress={()=>add.mutate()}><FolderOpen/> {t("Choose folder")}</Button>

@@ -1,5 +1,7 @@
 .playlists-view,.playlist-editor { width:min(1180px,100%); }
 .playlist-create { display:flex; align-items:flex-end; gap:14px; margin:24px 0 32px; max-width:720px; }
+.playlists-view .media-empty__body { inline-size:min(100%,28rem); }
+.media-empty .playlist-create { width:100%; margin:6px 0 0; text-align:start; }
 .playlist-field { display:flex; flex:1; min-width:0; flex-direction:column; gap:8px; font-size:.875rem; font-weight:600; }
 .playlist-field>.input { min-height:44px; border:0; border-radius:6px; box-shadow:none; }
 .playlist-create>.button { height:44px; min-height:44px; }
@@ -162,6 +164,7 @@
 .playlist-watch-actions { margin-top:20px; }
 @media(max-width:600px) {
   .playlist-create { flex-direction:column; align-items:stretch; }
+  .media-empty .playlist-create>.button { inline-size:100%; }
   .playlist-collection a { gap:16px; padding-inline:4px; }
   .playlist-collection a > span:not(.playlist-artwork) { display:none; }
   .playlist-artwork { width:84px; }

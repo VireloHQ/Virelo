@@ -26,7 +26,7 @@ export function LiveTvView() {
     return () => window.removeEventListener('message',onFrameMessage);
   },[playback]);
 
-  return <div className="content-view">
+  return <div className="content-view live-tv-host">
     {failed ? <>
       <p role="alert">{t("The page could not be displayed. You can try opening it again.")}</p>
       <Button variant="secondary" onPress={() => setFailed(false)}>{t("Try again")}</Button>
@@ -51,6 +51,15 @@ export function LiveTvView() {
         };
         // Keep scrolling in the app; only the frame's document can connect to stream providers.
         const resize = () => {
+          const empty = Boolean(root.querySelector('.media-empty[data-fill]'));
+          frame.toggleAttribute('data-empty',empty);
+          if (empty) {
+            // Reserve the same visible page area without sizing the frame from its own viewport.
+            const top = frame.getBoundingClientRect().top + window.scrollY;
+            const dockHeight = dock?.getBoundingClientRect().height ?? 0;
+            const height = Math.max(0, (viewport?.height ?? window.innerHeight) - top - dockHeight);
+            doc.documentElement.style.setProperty('--live-tv-page-height',`${height}px`);
+          } else doc.documentElement.style.removeProperty('--live-tv-page-height');
           const height = Math.ceil(root.getBoundingClientRect().height);
           if (height > 0) frame.style.height = height + 'px';
           position();
@@ -58,14 +67,14 @@ export function LiveTvView() {
         const observer = new ResizeObserver(resize);
         observer.observe(root);
         window.addEventListener('scroll', position, { passive: true });
-        window.addEventListener('resize', position);
-        viewport?.addEventListener('resize', position);
+        window.addEventListener('resize', resize);
+        viewport?.addEventListener('resize', resize);
         viewport?.addEventListener('scroll', position);
         cleanupFrame.current = () => {
           observer.disconnect();
           window.removeEventListener('scroll', position);
-          window.removeEventListener('resize', position);
-          viewport?.removeEventListener('resize', position);
+          window.removeEventListener('resize', resize);
+          viewport?.removeEventListener('resize', resize);
           viewport?.removeEventListener('scroll', position);
         };
         resize();

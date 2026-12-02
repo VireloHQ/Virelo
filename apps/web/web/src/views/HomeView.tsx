@@ -48,7 +48,7 @@ function FilteredHome({filter}:{filter:HomeFilter}) {
   const pick=(items:MediaItem[]|undefined)=>(items??[]).filter(item=>filter==='all'||item.kind===filter);
   if(home.isLoading)return <PageSkeleton kind="home" />;
   if(home.isError&&!data)return <div className="home-load-error"><h1>{t("Couldn’t load your library")}</h1><p>{t("Try again to reconnect to your videos.")}</p><Button onPress={()=>void home.refetch()}>{t("Try again")}</Button></div>;
-  if(data?.total===0&&data.hiddenLibraryIds?.length)return <MediaEmptyState kind="home" heading="h1" title={t("Nothing to show on Home")}>
+  if(data?.total===0&&data.hiddenLibraryIds?.length)return <MediaEmptyState fill kind="home" heading="h1" title={t("Nothing to show on Home")}>
     <Link to="/app/settings" search={{section:"libraries"}} className={buttonVariants({variant:'secondary'})}>{t("Library settings")}</Link>
   </MediaEmptyState>;
   if(!data||data.total===0)return <EmptyState/>;

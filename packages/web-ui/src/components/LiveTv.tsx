@@ -7,6 +7,7 @@ import { t, useLocale } from '@edition/i18n';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { Select } from './Select';
 import { LiveTvPlayback } from './LiveTvPlayback';
+import { MediaEmptyState } from './MediaEmptyState';
 import { usePlaybackDock } from './PlaybackDock';
 import { useIptvChecks } from '../hooks/useIptvChecks';
 import { useCompactDialog } from '../hooks/useCompactDialog';
@@ -173,7 +174,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     {admin}
     {sources.isPending && <p role="status" className="live-tv-message">{t("Loading…")}</p>}
     {sources.isError && <div className="live-tv-notice" role="alert"><p>{t(sources.error.message)}</p><Button variant="secondary" onPress={() => void sources.refetch()}>{t("Try again")}</Button></div>}
-    {canAdd && !source && <p className="live-tv-message">{t("No playlists yet")}</p>}
+    {canAdd && !source && <MediaEmptyState fill kind="live-tv" title={t("No playlists yet")}/>}
     </>}
     {source && <div className="live-tv-grid">
       {!minimized && <section className="live-tv-directory" aria-labelledby={id+'-channels'}>

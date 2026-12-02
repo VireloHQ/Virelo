@@ -49,7 +49,7 @@ export function FavoritesView() {
     </div>}
     {items.length > 0 ? <div className="media-grid">{items.map(item => <MediaCard key={item.id} item={item}
       layout="landscape" short={Boolean(item.width && item.height && item.height > item.width)} />)}</div>
-      : !query.isError && <MediaEmptyState kind={search ? 'search' : 'favorites'} title={search ? t("No matching favorites") : t("No favorites yet")}>
+      : !query.isError && <MediaEmptyState fill kind={search ? 'search' : 'favorites'} title={search ? t("No matching favorites") : t("No favorites yet")}>
         {search
           ? <Button variant="secondary" onPress={() => clearSearch('')}>{t("Clear search")}</Button>
           : <Link to="/app/library" className={buttonVariants({variant:'secondary'})}>{t("Browse library")}</Link>}

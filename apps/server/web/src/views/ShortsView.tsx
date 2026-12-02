@@ -97,7 +97,7 @@ function ShortsFeedView({ startId }: { startId?: number }) {
       <button onClick={() => history.back()}>{t("Back")}</button></div>;
   }
   if (!query.isFetching && total === 0 && items.length === 0) {
-    return <MediaEmptyState kind="shorts" heading="h1" title={t("No Shorts yet")}>
+    return <MediaEmptyState fill kind="shorts" heading="h1" title={t("No Shorts yet")}>
       <Link to="/library" className={buttonVariants({variant:'secondary'})}>{t("Browse library")}</Link>
     </MediaEmptyState>;
   }
