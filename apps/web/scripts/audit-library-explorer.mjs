@@ -124,12 +124,12 @@ try {
     await auditHeaderNavigation(page);
     for(const [section,category] of [['library','Movies'],['favorites','Series']]){
       const sectionLabel=section==='library'?'Library':'Favorites';
-      const saved=headerNav.getByRole('button',{name:'Saved items',exact:true});
-      if(section==='favorites')await saved.click();
-      const navigation=section==='favorites'?page.getByRole('dialog',{name:'Saved items',exact:true}):headerNav;
+      const more=headerNav.getByRole('button',{name:'More',exact:true});
+      if(section==='favorites')await more.click();
+      const navigation=section==='favorites'?page.getByRole('dialog',{name:'More',exact:true}):headerNav;
       await navigation.getByRole('link',{name:sectionLabel,exact:true}).click();
       await page.waitForURL(base+prefix+'/'+section);
-      if(section==='favorites')check(await saved.evaluate(el=>el.classList.contains('active')),label+' Favorites highlights Saved items');
+      if(section==='favorites')check(await more.evaluate(el=>el.classList.contains('active')),label+' Favorites highlights More');
       const movies=headerNav.getByRole('button',{name:'Movies',exact:true});
       const series=headerNav.getByRole('button',{name:'Series',exact:true});
       check(await movies.isVisible()&&await series.isVisible(),label+' '+section+' keeps Home categories visible');

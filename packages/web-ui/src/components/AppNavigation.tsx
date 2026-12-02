@@ -13,7 +13,8 @@ import '../navigation-layout.css';
 const browseItems:HeaderItemId[] = ['movies','series','library','shorts','live-tv'];
 const savedItems:HeaderItemId[] = ['favorites','playlists'];
 
-function HeaderMenu({label,icons,active,children}:{label:string;icons:boolean;active:boolean;children:(close:()=>void)=>ReactNode}) {
+function HeaderMenu({icons,active,children}:{icons:boolean;active:boolean;children:(close:()=>void)=>ReactNode}) {
+  const label=t("More");
   const [open,setOpen] = useState(false);
   useEffect(()=>{
     if (!open) return;
@@ -100,8 +101,7 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
             </div>
           </>:<>
             {header.items.map(item=>item.visible&&!item.inMenu?navItem(item.id):null)}
-            {menu.length>0&&<HeaderMenu label={menu.every(item=>savedItems.includes(item.id))?t("Saved items"):t("More")}
-              icons={header.icons} active={menu.some(item=>activeItem(item.id))}>
+            {menu.length>0&&<HeaderMenu icons={header.icons} active={menu.some(item=>activeItem(item.id))}>
               {close=>menu.map(item=>navItem(item.id,close))}
             </HeaderMenu>}
           </>}
