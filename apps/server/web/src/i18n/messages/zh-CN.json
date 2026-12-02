@@ -837,6 +837,8 @@
   "Remove this announcement from every inbox. Users may already have read or copied it.": "从所有收件箱中移除此公告。用户可能已经阅读或复制了公告内容。",
   "Remove this command?": "移除此命令？",
   "Remove {value0}": "移除{value0}",
+  "Remove from Virelo": "从 Virelo 移除",
+  "This removes the folder from Virelo. Your video files will not be deleted.": "此操作会从 Virelo 移除此文件夹，不会删除原始视频文件。",
   "Removed a library": "移除了媒体库",
   "Reorder {value0}": "调整{value0}的顺序",
   "Reordering cancelled.": "已取消排序。",

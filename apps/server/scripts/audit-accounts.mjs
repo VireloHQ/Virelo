@@ -156,7 +156,7 @@ try {
   await page.locator('.splash-screen').waitFor({state:'hidden'});
   assert.equal(await page.locator('.library-scan .loading-spinner').count(),1,'scan uses one loading indicator');
   assert.equal(await page.locator('.library-scan').getByText('Restoring thumbnail · Shared.mp4',{exact:true}).count(),1,'scan message is not duplicated');
-  for(const [selector,expected] of [['.library-previous summary','none'],['.scan-strip button','none'],['#library-folder-path','text'],['.library-list span','text']]) {
+  for(const [selector,expected] of [['.library-previous summary','none'],['.scan-strip button','none'],['#library-folder-path','text'],['.library-settings-item-path','text']]) {
     assert.equal(await page.locator(selector).first().evaluate(element=>getComputedStyle(element).userSelect),expected,selector+' selection behavior');
   }
   assert.equal(await page.locator('.loading-spinner').evaluate(element=>getComputedStyle(element).animationName),'none','reduced motion stops spinner rotation');
@@ -166,6 +166,13 @@ try {
   await page.emulateMedia({reducedMotion:'reduce'});
   const sharedLibrary = page.locator('.library-settings-item').filter({has:page.getByRole('switch',{name:'Online metadata for Shared',exact:true})});
   await auditLibrarySettingsRow(sharedLibrary,false);
+  const removeShared=sharedLibrary.getByRole('button',{name:'Remove Shared',exact:true});
+  await removeShared.click();
+  const removeDialog=page.getByRole('alertdialog',{name:'Remove Shared',exact:true});
+  assert.match(await removeDialog.innerText(),/video files will not be deleted/);
+  await removeDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await removeDialog.waitFor({state:'hidden'});
+  await removeShared.and(page.locator(':focus')).waitFor();
   await page.screenshot({path:join(repo,'node_modules/.cache/libraries-ui-desktop.png')});
   if (process.env.VIRELO_LIBRARY_UI_SNAPSHOTS) await sharedLibrary.screenshot({path:join(repo,'node_modules/.cache/npm-library-row-desktop.png')});
   await page.locator('.library-scan').screenshot({path:join(repo,'node_modules/.cache/libraries-scan-ui.png')});
@@ -313,7 +320,7 @@ try {
   assert.equal(pickCalls,3,'remote path entry never invokes the native chooser');
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'folder entry fits a mobile screen');
-  assert.equal(await page.locator('.library-list .button').evaluateAll(buttons=>buttons.every(button=>button.getBoundingClientRect().right<=innerWidth)),true,'library actions stay inside the mobile viewport');
+  assert.equal(await page.locator('.library-settings-item .button,.library-previous .library-list .button').evaluateAll(buttons=>buttons.every(button=>button.getBoundingClientRect().right<=innerWidth)),true,'library actions stay inside the mobile viewport');
   await page.screenshot({path:join(repo,'node_modules/.cache/accounts-library-remote.png')});
   await page.setViewportSize({width:1440,height:1000});
   await owner.unroute('**/api/auth/status');await page.reload();await section(page,'Libraries');

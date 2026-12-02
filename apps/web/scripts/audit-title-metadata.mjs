@@ -201,6 +201,27 @@ try {
       await row.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
       await row.screenshot({path:join(snapshots,`web-library-${width}.png`)});
     }
+    const privateRow=page.locator('.library-settings-item').filter({has:privateSetting});
+    const removePrivate=privateRow.locator('.library-settings-item-actions').getByRole('button');
+    await removePrivate.click();
+    const removeDialog=page.getByRole('alertdialog');
+    await removeDialog.getByText(locale==='ja-JP'
+      ? 'このフォルダーの視聴履歴とお気に入りは、このブラウザーから消去されます。'
+      : 'Watch progress and favorites for this folder will be cleared in this browser.',{exact:true}).waitFor();
+    await removeDialog.getByRole('button',{name:copy[3],exact:true}).click();
+    await removeDialog.waitFor({state:'hidden'});
+    await removePrivate.and(page.locator(':focus')).waitFor();
+    assert.equal(await privateRow.count(),1,'cancel does not remove the library');
+    await removePrivate.click();
+    await removeDialog.getByRole('button',{name:locale==='ja-JP'?'Vireloから外す':'Remove from Virelo',exact:true}).click();
+    await privateRow.waitFor({state:'detached'});
+    await page.locator('#settings-title-libraries:focus').waitFor();
+    const originalBytes=await page.evaluate(async()=>{
+      const storage=await navigator.storage.getDirectory();
+      const folder=await storage.getDirectoryHandle('Private collection');
+      return (await (await folder.getFileHandle('Never Send This.mp4')).getFile()).size;
+    });
+    assert.equal(originalBytes,clip.length,'removing a folder leaves its source video intact');
     assert.deepEqual(errors,[]);
     await context.close();
   }

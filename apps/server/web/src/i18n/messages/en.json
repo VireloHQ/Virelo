@@ -840,6 +840,8 @@
   "Remove this announcement from every inbox. Users may already have read or copied it.": "Remove this announcement from every inbox. Users may already have read or copied it.",
   "Remove this command?": "Remove this command?",
   "Remove {value0}": "Remove {value0}",
+  "Remove from Virelo": "Remove from Virelo",
+  "This removes the folder from Virelo. Your video files will not be deleted.": "This removes the folder from Virelo. Your video files will not be deleted.",
   "Removed a library": "Removed a library",
   "Reorder {value0}": "Reorder {value0}",
   "Reordering cancelled.": "Reordering cancelled.",

@@ -4,7 +4,7 @@ import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Switch } from '@heroui/react';
-import { ArrowLeft, ArrowsClockwise, CheckCircle, DeviceMobile, FolderPlus, Folders, HardDrives, ImageSquare, Info, PlayCircle, ShieldCheck, Trash, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowsClockwise, CheckCircle, DeviceMobile, FolderPlus, Folders, HardDrives, ImageSquare, Info, PlayCircle, ShieldCheck, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { ScanProgress } from '@virelo/web-ui/components/ScanProgress.tsx';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
@@ -14,7 +14,7 @@ import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
 import { HomeVisibilitySwitch } from '@virelo/web-ui/components/HomeVisibilitySwitch.tsx';
-import { LibrarySettingsItem } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { LibrarySettingsItem, LibrarySettingsList, RemoveLibraryButton } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
@@ -114,29 +114,29 @@ export function SettingsView() {
           {!capabilities.data?.secureContext && <p className="browser-warning"><WarningCircle/> {t("Folder access requires HTTPS or localhost.")}</p>}
           {capabilities.data && !capabilities.data.directoryPicker && <p className="browser-warning"><WarningCircle/> {t("This browser can use selected files for the current session, but may ask for the folder again after a reload.")}</p>}
           {libraryError&&<p className="error-copy" role="alert">{t(libraryError.message)}</p>}
-          {!!libraries.data?.length&&<p id="library-metadata-help" className="settings-empty-copy">{t("Online metadata is off by default. Turn it on only for libraries you want to match. Turning it off removes those matches.")}</p>}
-
-          <div className="library-list library-settings-list">
-            {libraries.data?.map((library) => <LibrarySettingsItem key={library.id} label={library.label}
+          {libraries.data?.length ? <LibrarySettingsList>
+            {libraries.data.map((library) => <LibrarySettingsItem key={library.id} label={library.label}
               details={<span className={library.connected ? 'library-connected' : 'library-disconnected'}>
                 {library.connected ? <CheckCircle aria-hidden="true"/> : <WarningCircle aria-hidden="true"/>}
                 {library.connected ? t("Connected") : t("Reconnect required")}{!library.persistent && <> · {t("Temporary")}</>}
               </span>}
-              actions={<>
-                {!library.connected && <Button size="sm" variant="secondary" isPending={reconnect.isPending} onPress={()=>reconnect.mutate(library.id)}>{t("Reconnect")}</Button>}
-                <Button className="library-settings-remove" isIconOnly variant="ghost" aria-label={t("Remove {value0}", { value0: library.label })} onPress={()=>remove.mutate(library.id)}><Trash aria-hidden="true"/></Button>
-              </>}>
+              recovery={!library.connected && <Button size="sm" variant="secondary" isPending={reconnect.isPending&&reconnect.variables===library.id} isDisabled={reconnect.isPending} onPress={()=>reconnect.mutate(library.id)}>{t("Reconnect")}</Button>}
+              actions={<RemoveLibraryButton label={library.label} onRemove={()=>remove.mutateAsync(library.id)}
+                note={t("Watch progress and favorites for this folder will be cleared in this browser.")}/>}>
               <HomeVisibilitySwitch library={library} save={api.setHomeLibraryHidden}/>
               <LibraryMetadataSwitch library={library}/>
             </LibrarySettingsItem>)}
-            {libraries.data?.length === 0 && <p className="settings-empty-copy">{t("No folders selected.")}</p>}
-          </div>
+          </LibrarySettingsList> : libraries.data?.length === 0 ? <p className="settings-empty-copy">{t("No folders selected.")}</p> : null}
+          {!!libraries.data?.length&&<p id="library-metadata-help" className="settings-library-note">{t("Online metadata is off by default. Turn it on only for libraries you want to match. Turning it off removes those matches.")}</p>}
 
-          <SettingSwitch checked={save.isPending&&save.variables.audioAnalysisEnabled!==undefined?save.variables.audioAnalysisEnabled:form.audioAnalysisEnabled} onChange={(value)=>save.mutate({audioAnalysisEnabled:value})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>
-          <div className="scan-strip">
-            {scan.data?.running ? <ScanProgress status={scan.data} compact/> : <div><CheckCircle/><span><strong>{t(scan.data?.message || 'Ready')}</strong></span></div>}
-            <Button variant="secondary" isDisabled={scan.data?.running || !libraries.data?.length} onPress={()=>void startScan()}><ArrowsClockwise/> {t("Scan now")}</Button>
-          </div>
+          <section className="library-scan-settings" aria-labelledby="library-scan-title">
+            <h3 id="library-scan-title">{t("Scan")}</h3>
+            <SettingSwitch checked={save.isPending&&save.variables.audioAnalysisEnabled!==undefined?save.variables.audioAnalysisEnabled:form.audioAnalysisEnabled} onChange={(value)=>save.mutate({audioAnalysisEnabled:value})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>
+            <div className="scan-strip">
+              {scan.data?.running ? <ScanProgress status={scan.data} compact/> : <div><CheckCircle/><span><strong>{t(scan.data?.message || 'Ready')}</strong></span></div>}
+              <Button variant="secondary" isDisabled={scan.data?.running || !libraries.data?.length} onPress={()=>void startScan()}><ArrowsClockwise/> {t("Scan now")}</Button>
+            </div>
+          </section>
         </section>}
 
         {activeSection === 'metadata' && <section id="settings-panel-metadata" className="settings-card settings-section" aria-labelledby="settings-title-metadata">

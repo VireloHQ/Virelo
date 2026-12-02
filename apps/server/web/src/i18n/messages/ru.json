@@ -842,6 +842,8 @@
   "Remove this announcement from every inbox. Users may already have read or copied it.": "Удалить это объявление из входящих у всех пользователей. Пользователи уже могли прочитать или скопировать его.",
   "Remove this command?": "Удалить эту команду?",
   "Remove {value0}": "Удалить: {value0}",
+  "Remove from Virelo": "Убрать из Virelo",
+  "This removes the folder from Virelo. Your video files will not be deleted.": "Папка будет убрана из Virelo. Исходные видеофайлы не будут удалены.",
   "Removed a library": "Удаление медиатеки",
   "Reorder {value0}": "Изменить позицию: {value0}",
   "Reordering cancelled.": "Изменение порядка отменено.",

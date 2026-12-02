@@ -101,7 +101,7 @@ try {
   await page.waitForFunction(()=>window.cancelledPicker);
   await page.evaluate(()=>{window.showDirectoryPicker=undefined;});
   const chooser=page.waitForEvent('filechooser');
-  await page.locator('.library-list>div').filter({has:page.getByText('Custom fallback name',{exact:true})}).getByRole('button',{name:'Reconnect',exact:true}).click();
+  await page.locator('.library-settings-item').filter({has:page.getByText('Custom fallback name',{exact:true})}).getByRole('button',{name:'Reconnect',exact:true}).click();
   await(await chooser).setFiles(join(root,'OtherFallback'));
   await page.getByRole('alert').filter({hasText:'already registered'}).waitFor();
   const count=await page.evaluate(async id=>{await window.library.removeLocalLibrary(id);const a=await window.directory('A'),file=await(await a.getFileHandle('clip.mp4')).getFile();return file.size;},original.id);
