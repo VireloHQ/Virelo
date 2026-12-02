@@ -26,11 +26,15 @@ function HeaderMenu({icons,active,children}:{icons:boolean;active:boolean;childr
     const closeOutside = ({target}:PointerEvent) => {
       if (target instanceof Node && !triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
     };
+    // A click in the Live TV frame moves focus without a parent pointer event.
+    const closeOnFrameFocus = () => { if (document.activeElement instanceof HTMLIFrameElement) setOpen(false); };
     mobile.addEventListener('change',closeOnMobile);
     document.addEventListener('pointerdown',closeOutside,true);
+    window.addEventListener('blur',closeOnFrameFocus);
     return ()=>{
       mobile.removeEventListener('change',closeOnMobile);
       document.removeEventListener('pointerdown',closeOutside,true);
+      window.removeEventListener('blur',closeOnFrameFocus);
     };
   },[open]);
   return <Popover isOpen={open} onOpenChange={setOpen}>
