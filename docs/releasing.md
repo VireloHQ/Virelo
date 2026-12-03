@@ -21,7 +21,7 @@ the package maintainer publishes it separately after approving the release.
 
    The package audit checks known dependency advisories, installs the actual
    archive in temporary storage and verifies the CLI, HTTP assets and initial
-   administrator setup. It also checks that upgrading from 0.6.0, 0.6.1, and 0.7.0 retains an
+   administrator setup. It also checks that upgrading from 0.6.0, 0.6.1, 0.7.0, and 0.8.0 retains an
    administrator and saved library. It never uses personal libraries or publishes anything.
 
    Installed production dependencies must have zero findings. The source audit

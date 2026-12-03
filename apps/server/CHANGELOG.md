@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
-- Bundle a patched minimatch version in the self-hosted package.
-- Turn off online metadata for individual libraries. Disabling a library removes its matches and artwork from the catalog, without affecting other libraries, original files, generated thumbnails or personal viewing data.
-- Use compact empty states with plain icons and a clear next action. Align Settings on narrow screens and move source and license links to About. Keyboard focus in desktop navigation uses an underline.
+- Choose which libraries use online title and artwork matching. Turning it off for a library removes its matches and artwork from the catalog without changing other libraries, source videos, generated thumbnails, or personal viewing data.
+- In **Settings → Appearance → Header items**, reorder desktop navigation, hide items, or put them under **More**. Navigation icons are optional.
+- Live TV tries to reconnect after a temporary stream failure. Changing video quality restores the playback position, play or pause state, and selected audio.
+- When a newer build is available and an open tab cannot download a page, reload directly into the page you selected. Playback is not interrupted until you choose to reload.
+- Center empty screens, reorganize library settings for narrow layouts, and give videos without online artwork a larger detail preview. Move the source and license links to **Settings → About**.
+- Update dependencies, including the patched versions of glob and minimatch bundled in the npm package.
+
+Stop the old server and start 0.9.0 with the same data directory to keep your accounts and libraries.
 
 ## 0.8.0
 
