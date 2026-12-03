@@ -6,12 +6,26 @@ labels:
 body:
   - type: markdown
     attributes:
-      value: Do not include API keys, private paths, or copyrighted media. Report security issues privately as described in SECURITY.md.
+      value: |
+        If you suspect a vulnerability, [report it privately](https://github.com/VireloHQ/Virelo/security/advisories/new) instead of filing a public issue.
+        Do not include API keys, private paths, personal information, or copyrighted media.
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Virelo edition
+      options:
+        - Browser app (app.virelo.dev or a Web build)
+        - Self-hosted server (npm or a source build)
+        - Both or not sure
+    validations:
+      required: true
   - type: input
     id: version
     attributes:
-      label: Virelo version
-      placeholder: Output of virelo --version
+      label: Browser or server version
+      description: >-
+        Browser app: include your browser name and full version. Self-hosted server: include the output of `virelo --version`.
+        If a self-hosted problem happens in the player, include your browser version as well.
     validations:
       required: true
   - type: dropdown
@@ -22,6 +36,8 @@ body:
         - Windows
         - macOS
         - Linux
+        - Android
+        - iOS or iPadOS
         - Other
     validations:
       required: true
