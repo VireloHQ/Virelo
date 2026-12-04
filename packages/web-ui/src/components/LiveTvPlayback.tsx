@@ -198,7 +198,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     {opening && <div className="player-status" role="status"><LoadingSpinner/><strong>{reconnecting?t("Reconnecting to the stream…"):t("Opening video…")}</strong></div>}
     {failure ? <div className="player-status error" role="alert"><strong>{t("Playback unavailable")}</strong><span>{t(failure)}</span>
       <Button variant="secondary" onPress={() => { containerRef.current?.focus(); retries.current = 0; wantsPlayback.current = true; setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
-    </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
+    </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} visible={controlsVisible} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
       onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} onFullscreen={fullscreen} onPip={togglePip}/>}
     {minimized && <MiniplayerControls title={title} paused={paused} onToggle={toggle} timeline={{...timeline,onSeek:seek}}/>}
     {!minimized && menu && <PlayerActionMenu label={t("Video actions")} position={menu} returnFocus={containerRef.current} onClose={() => setMenu(null)}

@@ -2,6 +2,8 @@
 
 ## 0.9.1
 
+- The player volume panel now matches the playback settings menu, closes on outside presses, and disappears with the controls.
+
 - Use **Add videos** in an open playlist to search your library and add several videos without leaving the editor.
 - **Analyze audio during scans** and **Watch local folders** save immediately. You can start a manual scan once the save finishes.
 - Keep Library shortcuts for screens where the main navigation does not already reach Playlists or Live TV. Align the language selector with other Appearance settings and make **Reset to default** easier to spot.
