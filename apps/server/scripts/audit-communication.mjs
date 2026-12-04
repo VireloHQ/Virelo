@@ -74,8 +74,9 @@ const auditSettingsNavigation=async(page,mode)=>{
 const auditSettingsSave=async(page,mode)=>{
   const setSwitch=async(name,value)=>{
     const control=page.getByRole('switch',{name,exact:true});
+    await control.and(page.locator(':enabled')).waitFor();
     if(await control.isChecked()!==value)await control.press('Space');
-    assert.equal(await control.isChecked(),value);
+    await control.and(page.locator(value?':checked':':not(:checked)')).waitFor();
   };
   const waitSaved=(key,value)=>page.waitForFunction(async({mode,key,value})=>{
     const settings=mode==='npm'?await fetch('/api/settings').then(response=>response.json()):await(await import('/src/local-library.ts')).readSettings();
