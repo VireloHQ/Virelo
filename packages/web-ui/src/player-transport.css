@@ -42,7 +42,17 @@
   .player:not(.short-player) :where(.player-controls) :is(.player-transport,.player-tools,.playback-settings,.player-volume)>button:hover:not(:disabled),
   .player-volume-dialog>button:hover { background:rgba(255,255,255,.1); }
 }
-.player-volume-popover { padding:8px 12px; border:1px solid rgba(255,255,255,.06); border-radius:8px; background:#29282d; color:#f4f2f6; box-shadow:0 10px 30px #0005; animation:none!important; transform-origin:var(--trigger-anchor-point,center bottom); }
+:is(.playback-settings-menu,.player-volume-popover) {
+  border:0; border-radius:16px; background:#18181c; box-shadow:0 12px 32px #0005;
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  :is(.playback-settings-menu,.player-volume-popover) { background:rgba(24,24,28,.9); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+}
+.player-volume-popover { z-index:150; padding:8px 12px; overflow:visible; color:#f4f2f6; animation:none!important; transform-origin:var(--trigger-anchor-point,center bottom); }
+.player-volume-arrow { background:inherit; pointer-events:none; }
+.player-volume-arrow>span { display:block; width:22px; height:10px; }
+.player-volume-arrow[data-placement="top"] { clip-path:polygon(0 0,100% 0,50% 100%); }
+.player-volume-arrow[data-placement="bottom"] { clip-path:polygon(50% 0,100% 100%,0 100%); }
 .player-volume-popover [data-slot="popover-dialog"] { padding:0; }
 .player-volume-dialog { display:flex; align-items:center; gap:12px; padding:0; }
 .player-volume-dialog>button { width:32px; min-width:32px; }
@@ -56,6 +66,7 @@
 .player-volume-popover[data-animate="true"] { transition:opacity var(--dur-micro) var(--ease-out),transform var(--dur-micro) var(--ease-out); }
 .player-volume-popover[data-entering][data-animate="true"] { opacity:0; transform:scale(.97); }
 .player-volume-popover[data-animate="false"] { transition:none!important; }
+.player-volume-popover[data-exiting] { pointer-events:none; }
 .player-volume-popover[data-exiting][data-animate="true"] { animation:playerVolumeOut var(--dur-micro) var(--ease-out) forwards!important; }
 @keyframes playerVolumeOut { to { opacity:0; transform:scale(.97); } }
 @media (max-width:1000px) {

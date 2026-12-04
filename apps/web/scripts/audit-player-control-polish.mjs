@@ -26,7 +26,7 @@ try{
     const context=await browser.newContext({viewport:{width:touch?390:1440,height:900},locale:'en-US',hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
     page=await context.newPage();page.setDefaultTimeout(15000);
     const errors=[];page.on('pageerror',error=>errors.push(error.message));
-    await page.route(base+'/__controls-audit',route=>route.fulfill({body:'<!doctype html><body><div id="root"></div></body>',contentType:'text/html'}));
+    await page.route(base+'/__controls-audit',route=>route.fulfill({body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body><div id="root"></div></body>',contentType:'text/html'}));
     await page.goto(base+'/__controls-audit');
     await page.evaluate(async shared=>{
       const refresh=(await import('/@react-refresh')).default;
@@ -52,17 +52,18 @@ try{
       client.setQueryData(['appearance'],window.__appearance);window.__client=client;
       function Fixture(){
         const [repeat,setRepeat]=React.useState('off'),[paused,setPaused]=React.useState(true),[hasQueue,setHasQueue]=React.useState(true);
+        const [visible,setVisible]=React.useState(true),[volume,setVolume]=React.useState(.6),[muted,setMuted]=React.useState(false);
         const [position,setPosition]=React.useState(null),player=React.useRef(null);
         const settings=context=>React.createElement(PlaybackSettingsMenu,{unified:true,context,
           audioTracks:[],subtitleTracks:[],selectedAudio:null,selectedSubtitle:null,selectedQuality:null,qualityPreference:'source',
           qualityOptions:[{height:1080,label:'1080p',bitrate:5000000},{height:720,label:'720p',bitrate:2800000}],
           onSelectAudio:()=>{},onSelectSubtitle:()=>{},onSelectQuality:()=>{window.__qualityChanges=(window.__qualityChanges||0)+1;}});
-        window.__setRepeat=setRepeat;window.__setQueue=setHasQueue;
+        window.__setRepeat=setRepeat;window.__setQueue=setHasQueue;window.__setControlsVisible=setVisible;
         return React.createElement('div',{className:'app-shell'},
-          React.createElement('div',{className:'player controls-visible has-queue',ref:player,tabIndex:0,style:{width:'min(1100px,100%)',margin:'24px auto'},
+          React.createElement('div',{className:'player has-queue'+(visible?' controls-visible':''),ref:player,tabIndex:0,style:{width:'min(1100px,100%)',margin:'24px auto'},
             onContextMenu:event=>{event.preventDefault();setPosition({x:event.clientX,y:event.clientY});}},
-            React.createElement(PlayerControls,{current:10,duration:120,paused,busy:false,volume:.6,muted:false,pip:false,pipSupported:false,canGoPrev:true,canGoNext:true,hasQueue,
-              repeat,onRepeat:setRepeat,onToggle:()=>setPaused(value=>!value),onSeek:()=>{},onSeekBy:()=>{},onPrev:()=>{},onNext:()=>{},onShuffle:()=>{},onVolume:()=>{},onMute:()=>{},onFullscreen:()=>{},onPip:()=>{},favorite:null,settings:settings(false)}),
+            React.createElement(PlayerControls,{current:10,duration:120,paused,busy:false,visible,volume,muted,pip:false,pipSupported:false,canGoPrev:true,canGoNext:true,hasQueue,
+              repeat,onRepeat:setRepeat,onToggle:()=>setPaused(value=>!value),onSeek:()=>{},onSeekBy:()=>{},onPrev:()=>{},onNext:()=>{},onShuffle:()=>{},onVolume:setVolume,onMute:()=>setMuted(value=>!value),onFullscreen:()=>{},onPip:()=>{},favorite:null,settings:settings(false)}),
             position&&React.createElement(PlayerActionMenu,{position,label:'Video actions',returnFocus:player.current,onClose:()=>setPosition(null),
               actions:[{label:'Play',action:()=>{}},{label:'Settings',content:settings(true)}]})),
           React.createElement('div',{className:'playback-queue-nav',style:{margin:'16px'}},React.createElement(RepeatControl,{mode:repeat,hasQueue:true,onChange:setRepeat,queueOnly:true})));
@@ -71,6 +72,61 @@ try{
     }, sharedModuleBase);
     await page.locator('.player-controls').waitFor();
     await page.evaluate(()=>document.fonts.ready);
+    const volumeTrigger=page.getByRole('button',{name:'Volume',exact:true});
+    const volumePanel=page.getByRole('dialog',{name:'Volume',exact:true});
+    const volumeOverlay=page.locator('.player-volume-popover');
+    const press=async(target,position)=>{
+      const box=await target.boundingBox();
+      assert.ok(box,'volume test target must be on screen');
+      const {x,y}=position||{x:box.width/2,y:box.height/2};
+      await (touch?page.touchscreen.tap(box.x+x,box.y+y):page.mouse.click(box.x+x,box.y+y));
+    };
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await press(volumeTrigger);
+    await volumePanel.waitFor();
+    await page.waitForFunction(()=>{
+      const element=document.querySelector('.player-volume-popover[data-placement] .player-volume-arrow');
+      if(!element?.style.left)return false;
+      const parent=element.parentElement,button=document.querySelector('.player-volume-trigger');
+      const tip=element.getBoundingClientRect(),anchor=button.getBoundingClientRect();
+      const style=getComputedStyle(parent),settings=getComputedStyle(document.querySelector('.playback-settings-menu'));
+      return getComputedStyle(element).clipPath!=='none'&&tip.width>20&&Math.abs(tip.x+tip.width/2-anchor.x-anchor.width/2)<2
+        &&style.backgroundColor===settings.backgroundColor&&style.borderRadius===settings.borderRadius;
+    });
+    check(true,'volume bubble matches the settings surface and points to its trigger');
+    if(!touch)await volumePanel.locator('..').screenshot({path:join(artifacts,mode+'-volume.png'),animations:'disabled'});
+    await press(volumeTrigger);
+    await volumeOverlay.waitFor({state:'detached'});
+    check(await volumeTrigger.getAttribute('aria-expanded')==='false','pressing the volume button again closes its bubble');
+    await press(volumeTrigger);
+    await volumePanel.waitFor();
+    await press(volumePanel.getByRole('button',{name:'Mute',exact:true}));
+    await volumePanel.getByRole('button',{name:'Unmute',exact:true}).waitFor();
+    await press(volumePanel.getByRole('button',{name:'Unmute',exact:true}));
+    const slider=volumePanel.getByRole('slider',{name:'Volume'});
+    await slider.press('ArrowRight');
+    check(Number(await slider.inputValue())>.6,'volume slider works without closing its bubble');
+    await press(page.locator('.player'),{x:25,y:62});
+    await volumeOverlay.waitFor({state:'detached'});
+    check(await volumeTrigger.getAttribute('aria-expanded')==='false','pressing the video area closes volume');
+    await press(volumeTrigger);
+    await press(page.locator('.playback-queue-nav'));
+    await volumeOverlay.waitFor({state:'detached'});
+    check(await volumeTrigger.getAttribute('aria-expanded')==='false','pressing outside the player closes volume');
+    await press(volumeTrigger);
+    await page.evaluate(()=>window.__setControlsVisible(false));
+    await volumeOverlay.waitFor({state:'detached'});
+    await page.evaluate(()=>window.__setControlsVisible(true));
+    check(await volumeTrigger.getAttribute('aria-expanded')==='false','volume closes when the toolbar hides and stays closed on reveal');
+    if(!touch){
+      await volumeTrigger.press('Enter');
+      await volumePanel.waitFor();
+      await page.keyboard.press('Escape');
+      await volumeOverlay.waitFor({state:'detached'});
+      await page.waitForFunction(()=>document.activeElement?.classList.contains('player-volume-trigger'));
+      check(true,'Escape closes volume and restores keyboard focus');
+    }
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const queueRepeat=page.locator('.playback-queue-nav .repeat-control>button');
     if(!touch){
       await queueRepeat.hover();
@@ -150,6 +206,17 @@ try{
       await page.waitForFunction(style=>document.querySelector('.player-controls')?.dataset.controllerStyle===style,controllerStyle);
       for(const fullscreen of [false,true]){
         if(fullscreen)await page.locator('.player').evaluate(element=>element.requestFullscreen());
+        if(fullscreen&&controllerStyle==='classic'){
+          await press(volumeTrigger);
+          await volumeOverlay.waitFor();
+          check(await volumeOverlay.evaluate(element=>document.fullscreenElement?.contains(element)),'volume bubble is rendered inside the fullscreen player');
+          if(touch){
+            await page.waitForFunction(()=>document.querySelector('.player-volume-popover')?.dataset.placement==='bottom');
+            check(true,'volume bubble flips down below the top toolbar in mobile fullscreen');
+          }
+          await press(volumeTrigger);
+          await volumeOverlay.waitFor({state:'detached'});
+        }
         await page.locator('.player').click({button:'right',position:{x:45,y:50}});
         const row=page.locator('.player-action-menu .context-playback-settings>button');
         await row.waitFor();

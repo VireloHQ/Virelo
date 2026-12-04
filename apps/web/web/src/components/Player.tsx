@@ -629,7 +629,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       timeline={{current,duration,onSeek:seek}}/>:shorts?<ShortsPlayerControls item={item} current={current} duration={duration} muted={muted} pip={pip}
       pipSupported={pipSupported} onSeek={seek} onMute={toggleMute} onPip={()=>void togglePip()} onNext={shorts.onNext}>
       {playbackSettings()}
-    </ShortsPlayerControls>:<PlayerControls current={current} duration={duration} paused={!pauseAction}
+    </ShortsPlayerControls>:<PlayerControls current={current} duration={duration} paused={!pauseAction} visible={controlsVisible}
       busy={preparing==='audio'||preparing==='quality'}
       volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
       canGoPrev={previousVideoAction(current,Boolean(onPrev&&canGoPrev))!=='none'} canGoNext={canGoNext} hasQueue={Boolean(queue?.length)}

@@ -1,5 +1,5 @@
 import { t, useLocale } from '@edition/i18n';
-import { Fragment, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Popover } from '@heroui/react';
 import { ArrowsOut, Pause, PictureInPicture, Play, Shuffle, SkipBack, SkipForward, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { RepeatControl } from './RepeatControl';
@@ -11,7 +11,7 @@ import forward30 from '../assets/icons/forward-30.svg';
 import '../player-transport.css';
 
 interface TransportProps {
-  paused: boolean; busy: boolean;
+  paused: boolean; busy: boolean; visible: boolean;
   volume: number; muted: boolean; pip: boolean; pipSupported: boolean;
   onToggle: () => void; onVolume: (value: number) => void; onMute: () => void;
   onFullscreen: () => void; onPip: () => void;
@@ -54,7 +54,7 @@ export function PlayerControls(props: PlayerControlsProps) {
       </div>
       <div className="player-tools">
         {!props.live && props.favorite}
-        <PlayerVolume volume={props.volume} muted={props.muted} onVolume={props.onVolume} onMute={props.onMute}/>
+        <PlayerVolume visible={props.visible} volume={props.volume} muted={props.muted} onVolume={props.onVolume} onMute={props.onMute}/>
         <button type="button" aria-label={t("Fullscreen")} onClick={props.onFullscreen}><ArrowsOut/></button>
         {props.pipSupported && <button type="button" aria-label={props.pip ? t("Exit Picture in Picture") : t("Picture in Picture")} aria-pressed={props.pip} onClick={props.onPip}><PictureInPicture/></button>}
         {!props.live && props.settings}
@@ -63,17 +63,31 @@ export function PlayerControls(props: PlayerControlsProps) {
   </div>;
 }
 
-function PlayerVolume({ volume, muted, onVolume, onMute }: { volume: number; muted: boolean; onVolume: (value: number) => void; onMute: () => void }) {
+function PlayerVolume({ visible, volume, muted, onVolume, onMute }: Pick<TransportProps, 'visible' | 'volume' | 'muted' | 'onVolume' | 'onMute'>) {
   useLocale();
   const [open, setOpen] = useState(false), [animate, setAnimate] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!visible) { setOpen(false); return; }
+    if (!open) return;
+    // Keep taps non-modal like playback settings; non-modal popovers do not dismiss outside presses themselves.
+    const dismiss = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    return () => document.removeEventListener('pointerdown', dismiss, true);
+  }, [open, visible]);
   const value = muted ? 0 : volume;
-  return <div className="player-volume"><Popover isOpen={open} onOpenChange={setOpen}>
+  return <div className="player-volume"><Popover isOpen={open && visible} onOpenChange={setOpen}>
     <Button ref={triggerRef} isIconOnly variant="ghost" className="player-volume-trigger" aria-label={t("Volume")}
       onPressStart={event => setAnimate(event.pointerType !== 'keyboard')}>{muted || volume === 0 ? <SpeakerSlash/> : <SpeakerHigh/>}</Button>
-    <Popover.Content className="player-volume-popover" placement="top" offset={12} containerPadding={8} isNonModal data-animate={animate}
+    <Popover.Content ref={panelRef} className="player-volume-popover"
+      placement="top end" offset={14} crossOffset={8} containerPadding={8} arrowBoundaryOffset={13} isNonModal data-animate={animate}
       shouldCloseOnInteractOutside={target => !triggerRef.current?.contains(target)}
       UNSTABLE_portalContainer={document.fullscreenElement instanceof HTMLElement ? document.fullscreenElement : document.body}>
+      <Popover.Arrow className="player-volume-arrow" aria-hidden="true"><span/></Popover.Arrow>
       <Popover.Dialog aria-label={t("Volume")}><div className="player-volume-dialog"
         onKeyDownCapture={event => { if (event.key === 'Escape') setAnimate(false); }}>
         <button type="button" onClick={onMute} aria-label={muted ? t("Unmute") : t("Mute")} aria-pressed={muted}>{muted || volume === 0 ? <SpeakerSlash/> : <SpeakerHigh/>}</button>
