@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.1
+
+- Use **Add videos** in an open playlist to search your library and add several videos without leaving the editor.
+- **Analyze audio during scans** and **Watch local folders** save immediately. You can start a manual scan once the save finishes.
+- Keep Library shortcuts for screens where the main navigation does not already reach Playlists or Live TV. Align the language selector with other Appearance settings and make **Reset to default** easier to spot.
+
+Stop the old server and start 0.9.1 with the same data directory to keep your accounts and libraries.
+
 ## 0.9.0
 
 - Choose which libraries use online title and artwork matching. Turning it off for a library removes its matches and artwork from the catalog without changing other libraries, source videos, generated thumbnails, or personal viewing data.
