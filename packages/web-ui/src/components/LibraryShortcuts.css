@@ -1,0 +1,3 @@
+@media (min-width: 901px) {
+  .library-actions .library-shortcut-mobile { display:none; }
+}

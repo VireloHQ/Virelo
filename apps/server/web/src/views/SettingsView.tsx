@@ -53,7 +53,7 @@ const QUEUE_OPTIONS = [
   { value: 'manual', label: 'Manual next only' }
 ];
 const sectionFields: Record<string, readonly (keyof Settings)[]> = {
-  libraries:['libraryWatchEnabled','audioAnalysisEnabled'], network:['externalMetadataEnabled','externalImagesEnabled'],
+  network:['externalMetadataEnabled','externalImagesEnabled'],
   playback:['queueBehavior','queueResumePosition'], shorts:['shortsIncludeLandscapes']
 };
 export function SettingsView(){
@@ -112,10 +112,13 @@ export function SettingsView(){
         {activeSection==='commands'&&isAdmin&&session?.localAccess&&<CustomCommandSettings/>}
         {activeSection==='libraries'&&<section id="settings-panel-libraries" className="settings-card settings-section" aria-labelledby="settings-title-libraries">
           <div className="settings-card-head"><div><h2 id="settings-title-libraries" tabIndex={-1}>{t("Libraries")}</h2><p>{t("Manage the folders Virelo scans for media.")}</p></div></div>
-          <LibrarySettings/>
-          {isAdmin&&<SettingSwitch checked={form.audioAnalysisEnabled} onChange={v=>setForm({...form,audioAnalysisEnabled:v})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>}
-          {isAdmin&&<SettingSwitch checked={form.libraryWatchEnabled} onChange={(v)=>setForm({...form,libraryWatchEnabled:v})} title={t("Watch local folders")} description={t("Monitor configured folders and scan when files change.")}/>}
-          {saveAction}
+          <LibrarySettings scanSettingsPending={save.isPending}>
+            {isAdmin&&<>
+              <SettingSwitch checked={save.isPending?(save.variables.audioAnalysisEnabled??form.audioAnalysisEnabled):form.audioAnalysisEnabled} disabled={save.isPending} onChange={v=>save.mutate({audioAnalysisEnabled:v})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>
+              <SettingSwitch checked={save.isPending?(save.variables.libraryWatchEnabled??form.libraryWatchEnabled):form.libraryWatchEnabled} disabled={save.isPending} onChange={v=>save.mutate({libraryWatchEnabled:v})} title={t("Watch local folders")} description={t("Monitor configured folders and scan when files change.")}/>
+              {save.error&&('audioAnalysisEnabled' in save.variables||'libraryWatchEnabled' in save.variables)&&<div className="settings-section-actions"><p className="error-copy" role="alert">{t(save.error.message)}</p><Button variant="secondary" onPress={()=>save.mutate(save.variables)}>{t("Try again")}</Button></div>}
+            </>}
+          </LibrarySettings>
         </section>}
 
         {activeSection==='network'&&<section id="settings-panel-network" className="settings-card settings-section" aria-labelledby="settings-title-network">

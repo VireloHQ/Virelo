@@ -74,8 +74,9 @@ const auditSettingsNavigation=async(page,mode)=>{
 const auditSettingsSave=async(page,mode)=>{
   const setSwitch=async(name,value)=>{
     const control=page.getByRole('switch',{name,exact:true});
+    await control.and(page.locator(':enabled')).waitFor();
     if(await control.isChecked()!==value)await control.press('Space');
-    assert.equal(await control.isChecked(),value);
+    await control.and(page.locator(value?':checked':':not(:checked)')).waitFor();
   };
   const waitSaved=(key,value)=>page.waitForFunction(async({mode,key,value})=>{
     const settings=mode==='npm'?await fetch('/api/settings').then(response=>response.json()):await(await import('/src/local-library.ts')).readSettings();
@@ -84,23 +85,39 @@ const auditSettingsSave=async(page,mode)=>{
   check(await page.locator('.settings-heading button').count()===0,mode+' settings header has no misleading global Save button');
   if(mode==='npm'){
     await page.locator('#settings-nav-libraries').click();
-    await setSwitch('Watch local folders',true);
-    await waitSaved('libraryWatchEnabled',false);
+    let releaseSave;
+    const delayed=new Promise(resolve=>{releaseSave=resolve;});
+    const settingsPath='**/api/settings';
+    const delaySettings=async route=>{
+      if(route.request().method()==='POST'&&'audioAnalysisEnabled' in route.request().postDataJSON())await delayed;
+      await route.continue();
+    };
+    await page.route(settingsPath,delaySettings);
+    try{
+      const audioRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/settings'&&request.method()==='POST');
+      await setSwitch('Analyze audio during scans',true);
+      assert.deepEqual((await audioRequest).postDataJSON(),{audioAnalysisEnabled:true});
+      check(await page.getByRole('button',{name:'Scan',exact:true}).isDisabled(),'manual scan waits for the audio setting to save');
+    }finally{releaseSave();}
+    await waitSaved('audioAnalysisEnabled',true);
+    await page.unroute(settingsPath,delaySettings);
+    await page.reload();
+    check(await page.getByRole('switch',{name:'Analyze audio during scans',exact:true}).isChecked(),'npm scan preference autosaves and survives reload');
+    await setSwitch('Analyze audio during scans',false);await waitSaved('audioAnalysisEnabled',false);
+    await setSwitch('Watch local folders',true);await waitSaved('libraryWatchEnabled',true);
+    check(await page.getByRole('button',{name:'Save settings',exact:true}).count()===0,'library switches have no separate Save button');
     await page.locator('#settings-nav-network').click();
     await setSwitch('Fetch online metadata across libraries',true);
     const request=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/settings'&&request.method()==='POST');
     await page.getByRole('button',{name:'Save settings',exact:true}).click();
     assert.deepEqual((await request).postDataJSON(),{externalMetadataEnabled:true});
-    await waitSaved('externalMetadataEnabled',true);await waitSaved('libraryWatchEnabled',false);
-    check(true,'saving metadata submits only its section and leaves the library draft unsaved');
+    await waitSaved('externalMetadataEnabled',true);await waitSaved('libraryWatchEnabled',true);
+    check(true,'saving metadata submits only its own section and preserves saved library preferences');
     await setSwitch('Fetch online metadata across libraries',false);
     await page.getByRole('button',{name:'Save settings',exact:true}).click();await waitSaved('externalMetadataEnabled',false);
     await page.locator('#settings-nav-libraries').click();
-    check(await page.getByRole('switch',{name:'Watch local folders',exact:true}).isChecked(),'another section save preserves the pending library draft');
-    check(await page.locator('#settings-panel-libraries .settings-section-actions').getByRole('button',{name:'Save settings',exact:true}).isEnabled(),'administrator Save belongs to its own settings panel');
-    await page.getByRole('button',{name:'Save settings',exact:true}).click();await waitSaved('libraryWatchEnabled',true);
-    await setSwitch('Watch local folders',false);
-    await page.getByRole('button',{name:'Save settings',exact:true}).click();await waitSaved('libraryWatchEnabled',false);
+    check(await page.getByRole('switch',{name:'Watch local folders',exact:true}).isChecked(),'leaving and reopening Libraries preserves the folder-watch setting');
+    await setSwitch('Watch local folders',false);await waitSaved('libraryWatchEnabled',false);
   }else{
     await page.locator('#settings-nav-playback').click();
     await page.getByRole('button',{name:'Queue advance',exact:true}).click();
@@ -126,6 +143,13 @@ const auditAppearance=async(page,mode)=>{
   for(const width of [1440,390,320]){
     await page.setViewportSize({width,height:900});
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),mode+' appearance fits '+width+'px');
+    check(await page.locator('.appearance-language').evaluate(row=>{
+      const label=row.querySelector('strong').getBoundingClientRect();
+      const picker=row.querySelector('button').getBoundingClientRect();
+      return innerWidth>900
+        ? picker.left>label.right&&Math.abs((label.top+label.bottom)-(picker.top+picker.bottom))<2
+        : picker.top>=label.bottom;
+    }),mode+' Language aligns with the other controls at '+width+'px');
     await page.screenshot({path:join(root,'appearance-'+mode+'-'+width+'.png'),fullPage:true});
   }
   await page.setViewportSize({width:1440,height:1000});
@@ -163,17 +187,19 @@ const auditAppearance=async(page,mode)=>{
     check(await page.getByRole('textbox',{name:'Accent color hex code'}).inputValue()==='#123456','returning to the owner restores only the owner preferences');
   }else{
     await page.evaluate(async()=>{const {router}=await import('/src/router.tsx');await router.navigate({to:'/'});});
-    await page.waitForFunction(()=>location.pathname==='/'&&document.documentElement.style.getPropertyValue('--color-brand')==='');
-    check(true,'Web app accents do not leak into the landing page');
+    await page.waitForFunction(color=>['/app','/app/'].includes(location.pathname)&&getComputedStyle(document.documentElement).getPropertyValue('--color-brand').trim()===color,color);
+    check(true,'the standalone Web root redirects to Home and retains the browser appearance');
     await page.evaluate(async()=>{const {router}=await import('/src/router.tsx');await router.navigate({to:'/app/settings'});});
     await page.locator('#settings-nav-appearance').click();await page.getByRole('radio',{name:/Streamline/}).waitFor();
-    check(await page.getByRole('radio',{name:/Streamline/}).isChecked(),'returning from the landing page restores browser preferences');
+    check(await page.getByRole('radio',{name:/Streamline/}).isChecked(),'returning from Home preserves browser preferences');
   }
   await page.getByRole('textbox',{name:'Accent color hex code'}).fill('bad');
   check(await page.getByRole('textbox',{name:'Accent color hex code'}).getAttribute('aria-invalid')==='true',mode+' invalid color is identified before persistence');
   await page.getByRole('textbox',{name:'Accent color hex code'}).press('Tab');
   check(await page.getByRole('textbox',{name:'Accent color hex code'}).inputValue()==='bad',mode+' invalid color stays visible when leaving the field');
-  await page.getByRole('button',{name:'Reset to default',exact:true}).click();
+  const reset=page.getByRole('button',{name:'Reset to default',exact:true});
+  check(await reset.evaluate(button=>parseFloat(getComputedStyle(button).borderTopWidth)>=1),'Reset to default has a visible button border');
+  await reset.click();
   await page.getByRole('status').filter({hasText:'Saved'}).waitFor();
   if(mode==='npm')await page.route('**/api/account/appearance',async route=>{
     if(route.request().method()==='PUT')await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Could not save appearance. Allow browser storage and try again.'})});
@@ -460,7 +486,7 @@ api.mediaSource=async id=>{if(!auditUrls.has(id))auditUrls.set(id,URL.createObje
     };
     await setFullVolume();
     check(await current.evaluate(()=>window.__contexts.some(context=>context.__sources.includes(document.querySelector('.player audio')))),mode+' selected/external audio is already routed through the same protected graph');
-    const shareLabel=mode==='npm'?'Share video':'Share Virelo';
+    const shareLabel=mode==='npm'?'Share video':'Share page';
     await current.locator('.watch-info-actions').waitFor();
     for(const width of [1440,390]){
       await current.setViewportSize({width,height:1000});
@@ -477,7 +503,9 @@ api.mediaSource=async id=>{if(!auditUrls.has(id))auditUrls.set(id,URL.createObje
     if(mode==='npm')await current.route('**/api/share/addresses',route=>route.fulfill({json:[{url:shareOrigin,name:'Test interface'}]}));
     await current.getByRole('button',{name:shareLabel,exact:true}).click();await current.locator('.share-qr img').waitFor();
     check(await current.locator('.share-qr img').getAttribute('src').then(value=>value.startsWith('data:image/png;base64,')),mode+' branded PNG QR is generated locally');
-    const link=await current.getByLabel('Share link',{exact:true}).inputValue();check(link===shareOrigin+(mode==='web'?'/app':'/watch/'+items[0].id),mode+' share link has the correct scope');
+    const link=await current.getByLabel('Share link',{exact:true}).inputValue();
+    check(link===(mode==='web'?current.url():shareOrigin+'/watch/'+items[0].id),mode+' share link has the correct scope');
+    if(mode==='web')check(await current.getByText('This video link only works in this browser profile.',{exact:false}).isVisible(),'web video link explains the browser-profile limitation');
     await verifyQr(current,link);check(true,mode+' rounded QR and embedded logo decode at three image sizes');
     await current.getByRole('button',{name:'Copy link',exact:true}).click();check(await current.evaluate(()=>window.__copied)===link,mode+' copy action uses the displayed URL');
     await current.keyboard.press('Escape');await current.getByRole('dialog',{name:shareLabel,exact:true}).waitFor({state:'hidden'});

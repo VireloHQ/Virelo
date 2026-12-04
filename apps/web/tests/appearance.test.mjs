@@ -36,14 +36,14 @@ test('custom accents remain readable, including black and saturated colors', () 
 });
 
 test('Appearance settings have a single divider before Library view', async () => {
-  const [languageCss, settingsCss, source] = await Promise.all([
+  const [languageCss, languageComponent, settingsCss, source] = await Promise.all([
     readFile(new URL('../../../packages/web-ui/src/i18n/language.css', import.meta.url), 'utf8'),
+    readFile(new URL('../../../packages/web-ui/src/components/LanguageSettings.tsx', import.meta.url), 'utf8'),
     readFile(new URL('../web/src/styles.css', import.meta.url), 'utf8'),
     readFile(new URL('../web/src/components/AppearanceSettings.tsx', import.meta.url), 'utf8')
   ]);
-  const languageRule = languageCss.match(/\.appearance-language\s*\{([^}]*)\}/)?.[1];
-  assert.ok(languageRule, 'language settings style exists');
-  assert.doesNotMatch(languageRule, /\bborder(?:-bottom)?\s*:/, 'language settings do not draw a second divider');
+  assert.match(languageComponent, /className="setting-row appearance-language"/, 'language uses the same row as the other settings');
+  assert.doesNotMatch(languageCss, /\.appearance-language[^{}]*\{[^}]*\bborder(?:-bottom)?\s*:/, 'language settings do not draw a second divider');
   assert.match(settingsCss, /\.setting-row\s*\{[^}]*border-top:\s*1px solid/, 'the settings row draws one divider');
   assert.match(source, /<LanguageSettings\s*\/>\s*<div className="setting-row">/, 'the divider belongs to the next row');
 });

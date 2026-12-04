@@ -75,7 +75,7 @@ export function AppearanceSettings() {
       </fieldset>
       {saveError && <p className="error-copy" role="alert">{t(saveError.message)}</p>}
       <div className="appearance-actions">
-        <Button type="button" variant="ghost" isDisabled={loading || Boolean(error)} onPress={() => update({ ...DEFAULT_APPEARANCE })}>{t("Reset to default")}</Button>
+        <Button type="button" variant="secondary" className="appearance-reset" isDisabled={loading || Boolean(error)} onPress={() => update({ ...DEFAULT_APPEARANCE })}>{t("Reset to default")}</Button>
         {saveError && <Button variant="secondary" isDisabled={!valid || saving} onPress={() => update({})}>{t("Try again")}</Button>}
         <span role="status">{saving ? t("Saving…") : saved && !changed && !saveError ? t("Saved") : loading ? t("Loading…") : ''}</span></div>
     </div>

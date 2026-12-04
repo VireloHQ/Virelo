@@ -119,11 +119,13 @@ export function SettingsView() {
           {libraryError&&<p className="error-copy" role="alert">{t(libraryError.message)}</p>}
           {libraries.data?.length ? <LibrarySettingsList>
             {libraries.data.map((library) => <LibrarySettingsItem key={library.id} label={library.label}
-              details={<span className={library.connected ? 'library-connected' : 'library-disconnected'}>
-                {library.connected ? <CheckCircle aria-hidden="true"/> : <WarningCircle aria-hidden="true"/>}
-                {library.connected ? t("Connected") : t("Reconnect required")}{!library.persistent && <> · {t("Temporary")}</>}
-              </span>}
-              recovery={!library.connected && <Button size="sm" variant="secondary" isPending={reconnect.isPending&&reconnect.variables===library.id} isDisabled={reconnect.isPending} onPress={()=>reconnect.mutate(library.id)}>{t("Reconnect")}</Button>}
+              details={<div className="library-connection-info">
+                {library.connected ? <span className="library-connected"><CheckCircle aria-hidden="true"/>{t("Connected")}</span>
+                  : <Button size="sm" variant="ghost" className="library-reconnect" aria-label={t("Reconnect {value0}",{value0:library.label})}
+                    isPending={reconnect.isPending&&reconnect.variables===library.id} isDisabled={reconnect.isPending}
+                    onPress={()=>reconnect.mutate(library.id)}><ArrowsClockwise aria-hidden="true"/>{t("Reconnect")}</Button>}
+                {!library.persistent && <span>{t("Temporary")}</span>}
+              </div>}
               actions={<RemoveLibraryButton label={library.label} onRemove={()=>remove.mutateAsync(library.id)}
                 note={t("Watch progress and favorites for this folder will be cleared in this browser.")}/>}>
               <HomeVisibilitySwitch library={library} save={api.setHomeLibraryHidden}/>
@@ -134,17 +136,17 @@ export function SettingsView() {
 
           <section className="library-scan-settings" aria-labelledby="library-scan-title">
             <h3 id="library-scan-title">{t("Scan")}</h3>
-            <SettingSwitch checked={save.isPending&&save.variables.audioAnalysisEnabled!==undefined?save.variables.audioAnalysisEnabled:form.audioAnalysisEnabled} onChange={(value)=>save.mutate({audioAnalysisEnabled:value})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>
+            <SettingSwitch checked={save.isPending&&save.variables.audioAnalysisEnabled!==undefined?save.variables.audioAnalysisEnabled:form.audioAnalysisEnabled} disabled={save.isPending} onChange={(value)=>save.mutate({audioAnalysisEnabled:value})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>
             <div className="scan-strip">
               {scan.data?.running ? <ScanProgress status={scan.data} compact/> : <div><CheckCircle/><span><strong>{t(scan.data?.message || 'Ready')}</strong></span></div>}
-              <Button variant="secondary" isDisabled={scan.data?.running || !libraries.data?.length} onPress={()=>void startScan()}><ArrowsClockwise/> {t("Scan now")}</Button>
+              <Button variant="secondary" isDisabled={save.isPending || scan.data?.running || !libraries.data?.length} onPress={()=>void startScan()}><ArrowsClockwise/> {t("Scan now")}</Button>
             </div>
           </section>
         </section>}
 
         {activeSection === 'metadata' && <section id="settings-panel-metadata" className="settings-card settings-section" aria-labelledby="settings-title-metadata">
           <div className="settings-card-head"><div><h2 id="settings-title-metadata" tabIndex={-1}>{t("Metadata")}</h2><p>{t("Manage titles and artwork stored in this browser.")}</p></div></div>
-          <div className="setting-row settings-action-row"><div className="setting-copy"><div><strong>{t("Clear all metadata")}</strong><p>{t("Reset titles and remove matched descriptions and artwork from every added library. Videos, generated thumbnails, favorites and watch progress stay intact.")}</p></div></div><ConfirmationDialog triggerLabel={t("Clear all metadata")} title={t("Clear all metadata?")} confirmLabel={t("Clear metadata")} onConfirm={()=>clearMetadata.mutateAsync()}><p><Trans message="Clear matched titles, descriptions and artwork from {value0}. Titles will return to filenames." values={{value0:<strong>{t("every added library")}</strong>}}/></p><p>{t("Your videos, generated thumbnails, favorites and watch progress will stay intact.")}</p></ConfirmationDialog></div>
+          <div className="setting-row settings-action-row"><div className="setting-copy"><div><strong>{t("Clear all metadata")}</strong><p>{t("Reset titles and remove matched descriptions and artwork from every added library. Videos, generated thumbnails, favorites and watch progress stay intact.")}</p></div></div><ConfirmationDialog triggerLabel={t("Clear all metadata")} title={t("Clear all metadata?")} confirmLabel={t("Clear metadata")} onConfirm={()=>clearMetadata.mutateAsync()}><p><Trans message="Clear matched titles, descriptions and artwork from {value0}. Titles will return to filenames." values={{value0:<strong>{t("every added library")}</strong>}}/></p><p>{t("Libraries with online metadata enabled can match these videos again on a later scan.")}</p><p>{t("Your videos, generated thumbnails, favorites and watch progress will stay intact.")}</p></ConfirmationDialog></div>
           <div role="status">{clearMetadata.isSuccess&&<p><Trans message="Metadata cleared for {value0} videos." values={{value0:clearMetadata.data.cleared}}/></p>}</div>
         </section>}
 
@@ -184,6 +186,6 @@ export function SettingsView() {
 
 const TMDB_ATTRIBUTION='This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
 
-function SettingSwitch({ checked, onChange, title, description }: { checked:boolean; onChange:(value:boolean)=>void; title:string; description:string }) {
-  return <div className="setting-row"><div className="setting-copy"><div><strong>{title}</strong><p>{description}</p></div></div><Switch isSelected={checked} onChange={onChange} aria-label={title}><Switch.Content><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content></Switch></div>;
+function SettingSwitch({ checked, onChange, title, description, disabled=false }: { checked:boolean; onChange:(value:boolean)=>void; title:string; description:string; disabled?:boolean }) {
+  return <div className="setting-row"><div className="setting-copy"><div><strong>{title}</strong><p>{description}</p></div></div><Switch isSelected={checked} isDisabled={disabled} onChange={onChange} aria-label={title}><Switch.Content><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content></Switch></div>;
 }

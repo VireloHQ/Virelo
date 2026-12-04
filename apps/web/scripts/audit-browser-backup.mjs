@@ -74,12 +74,31 @@ try {
   assert.equal(restored.playlists[0].id,original.playlistId); assert.equal(restored.layout,'vertical');
   assert.match(await page.evaluate(async json=>{try{await window.backup.importBrowserBackup(await window.backup.readBrowserBackup(new Blob([json])));return '';}catch(error){return error.message;}},original.json),/empty browser library/);
 
-  const reconnect = await page.evaluate(async id=>{
+  await page.goto('https://app.virelo.dev/settings?section=libraries');
+  await loadTools(page);
+  const reconnectButton=page.getByRole('button',{name:'Reconnect My collection',exact:true});
+  await reconnectButton.waitFor();
+  const originalViewport=page.viewportSize();
+  for(const width of [1440,320]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await reconnectButton.evaluate(button=>{
+      const bounds=button.getBoundingClientRect(),details=button.closest('.library-settings-item-details');
+      return details&&bounds.height>=32&&bounds.left>=0&&bounds.right<=innerWidth
+        &&button.querySelector('svg')&&document.documentElement.scrollWidth<=innerWidth;
+    }),'the inline reconnect action fits the row on desktop and mobile');
+  }
+  await page.evaluate(async()=>{
     const root=await navigator.storage.getDirectory(),handle=await root.getDirectoryHandle('Migration videos',{create:true});
     const file=await handle.getFileHandle('日本語.mp4',{create:true}),writer=await file.createWritable();
     await writer.write(await(await fetch('/__fixture.mp4')).blob());await writer.close();
     window.showDirectoryPicker=async()=>handle;
-    const lib=await window.library.reconnectLocalLibrary(id);
+  });
+  const row=page.locator('.library-settings-item').filter({hasText:'My collection'});
+  await reconnectButton.press('Enter');
+  await row.getByText('Connected',{exact:true}).waitFor();
+  await page.setViewportSize(originalViewport);
+  const reconnect = await page.evaluate(async id=>{
+    const lib=(await window.library.listLocalLibraries()).find(library=>library.id===id);
     return {lib,media:await window.library.listStoredMedia()};
   }, original.libraryId);
   assert.equal(reconnect.lib.connected,true); assert.equal(reconnect.media[0].id,original.mediaId);

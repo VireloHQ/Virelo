@@ -7,22 +7,24 @@ import { shareLink, shareQr } from '@edition/utils/share';
 import './ConfirmationDialog.css';
 import '@edition/components/Communication.css';
 
-interface ShareProps { webOnly?:boolean; addresses?:()=>Promise<Array<{url:string;name:string}>>; onSetup?:()=>void; label?:string; path?:string; }
+interface ShareProps { webOnly?:boolean; currentPage?:boolean; addresses?:()=>Promise<Array<{url:string;name:string}>>; onSetup?:()=>void; label?:string; path?:string; }
 function localAddress(origin:string) {
   const host=new URL(origin).hostname.toLowerCase();
   return ['localhost','[::1]','[::]','0.0.0.0'].includes(host)||host.endsWith('.localhost')||/^127(?:\.\d+){3}$/.test(host);
 }
-export function ShareButton({webOnly=false,addresses,onSetup,label='Share Virelo',path}:ShareProps) {
+export function ShareButton({webOnly=false,currentPage=false,addresses,onSetup,label,path}:ShareProps) {
   const locale=useLocale();
+  const title=label?t(label):currentPage?t("Share page"):t("Share Virelo");
   const [open,setOpen]=useState(false),[options,setOptions]=useState<Array<{value:string;label:string}>>([]);
   const [origin,setOrigin]=useState(location.origin),[qrImage,setQrImage]=useState({url:'',data:''}),[error,setError]=useState(''),[copied,setCopied]=useState(false);
   const [checking,setChecking]=useState(false);
+  const [pageUrl,setPageUrl]=useState('');
   const pathname=path??window.location.pathname;
   const localOnly=!webOnly&&localAddress(origin);
-  const url=localOnly?'':shareLink(origin,pathname,webOnly);
+  const url=currentPage?pageUrl:localOnly?'':shareLink(origin,pathname,webOnly);
   const qr=qrImage.url===url?qrImage.data:'';
   const changeOpen=(value:boolean)=>{
-    if(value){setOrigin(location.origin);setOptions([]);setError('');setCopied(false);setChecking(Boolean(addresses));}
+    if(value){setPageUrl(currentPage?location.href:'');setOrigin(location.origin);setOptions([]);setError('');setCopied(false);setChecking(Boolean(addresses));}
     setOpen(value);
   };
   useEffect(()=>{
@@ -43,14 +45,14 @@ export function ShareButton({webOnly=false,addresses,onSetup,label='Share Virelo
     return()=>{cancelled=true;};
   },[open,url]);
   return <Modal isOpen={open} onOpenChange={changeOpen}>
-    <Button className="share-trigger" variant="secondary"><ShareNetwork aria-hidden="true"/>{t(label)}</Button>
+    <Button className="share-trigger" variant="secondary"><ShareNetwork aria-hidden="true"/>{title}</Button>
     <Modal.Backdrop className="virelo-confirm-backdrop" isDismissable>
       <Modal.Container className="virelo-confirm-container" placement="center" size="sm" scroll="inside">
-        <Modal.Dialog className="virelo-confirm-dialog" aria-label={t(label)}>
-          <Modal.Header className="virelo-confirm-header communication-heading"><Modal.Heading className="virelo-confirm-title">{t(label)}</Modal.Heading><Button isIconOnly variant="ghost" aria-label={t("Close share")} onPress={()=>setOpen(false)}><X/></Button></Modal.Header>
+        <Modal.Dialog className="virelo-confirm-dialog" aria-label={title}>
+          <Modal.Header className="virelo-confirm-header communication-heading"><Modal.Heading className="virelo-confirm-title">{title}</Modal.Heading><Button isIconOnly variant="ghost" aria-label={t("Close share")} onPress={()=>setOpen(false)}><X/></Button></Modal.Header>
           <Modal.Body className="virelo-confirm-body communication-body">
             {localOnly ? <p>{checking?t("Checking network addresses…"):t("This address only works on this PC. To watch on another device, set up access on your local network.")}</p> : <>
-            <p>{webOnly?t("Share the app. Your videos stay on this device."):t("Sign-in and library access are required.")}</p>
+            <p>{currentPage?t("This video link only works in this browser profile. Other people and devices cannot open the video from it."):webOnly?t("Share the app. Your videos stay on this device."):t("Sign-in and library access are required.")}</p>
             {options.length>1&&<Select label={t("Server address")} value={origin} options={options} onChange={value=>{setOrigin(value);setCopied(false);}}/>}
             <div className="share-qr">{qr?<img src={qr} alt={t("QR code for the share link")} width={256} height={256}/>:<p role="status">{t("Creating QR code…")}</p>}</div>
             <Input aria-label={t("Share link")} value={url} readOnly onFocus={event=>event.currentTarget.select()}/>

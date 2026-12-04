@@ -140,10 +140,11 @@ export async function auditLocalization({page,context,mode,base,items,artifacts,
   await page.evaluate(()=>{const video=document.querySelector('.player video');if(video)video.volume=1;});
   await page.goto(base+prefix+'/settings#appearance');await openAppearance(page);await page.waitForFunction(()=>document.documentElement.lang==='en');
   if(mode==='web'){
-    await page.goto(base+'/');await page.waitForFunction(()=>document.documentElement.lang==='en');
-    const menu=page.locator('.public-language-picker .picker-trigger');await menu.click();
-    await page.getByRole('option',{name:'Русский',exact:true}).click();await page.waitForFunction(()=>document.documentElement.lang==='ru');
-    check(await page.locator('.landing-hero h1').innerText().then(text=>!text.includes('Your collection.')),'landing page uses the same Russian catalog');
+    await choose(page,'ru');
+    await page.goto(base+'/app');
+    await page.waitForFunction(()=>['/app','/app/'].includes(location.pathname)&&document.documentElement.lang==='ru');
+    await page.locator('.desktop-nav').getByRole('link',{name:catalogs.ru.Home,exact:true}).waitFor();
+    check(true,'reopening the standalone Web app keeps the saved Russian language');
     await page.goto(base+'/app/settings#appearance');await openAppearance(page);await page.waitForFunction(()=>document.documentElement.lang==='ru');await choose(page,'en');
   }else{
     const failure=await browser.newContext({serviceWorkers:'block'});

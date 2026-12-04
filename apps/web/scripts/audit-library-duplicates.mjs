@@ -100,9 +100,11 @@ try {
   await page.getByRole('button',{name:'Add folder',exact:true}).click();
   await page.waitForFunction(()=>window.cancelledPicker);
   await page.evaluate(()=>{window.showDirectoryPicker=undefined;});
-  const chooser=page.waitForEvent('filechooser');
-  await page.locator('.library-settings-item').filter({has:page.getByText('Custom fallback name',{exact:true})}).getByRole('button',{name:'Reconnect',exact:true}).click();
-  await(await chooser).setFiles(join(root,'OtherFallback'));
+  const [chooser]=await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByRole('button',{name:'Reconnect Custom fallback name',exact:true}).click()
+  ]);
+  await chooser.setFiles(join(root,'OtherFallback'));
   await page.getByRole('alert').filter({hasText:'already registered'}).waitFor();
   const count=await page.evaluate(async id=>{await window.library.removeLocalLibrary(id);const a=await window.directory('A'),file=await(await a.getFileHandle('clip.mp4')).getFile();return file.size;},original.id);
   assert.equal(count,clip.length,'registration changes never delete original files');assert.deepEqual(errors,[]);

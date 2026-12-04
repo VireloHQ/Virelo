@@ -3,13 +3,13 @@ import { Select } from './Select';
 import { isLocale, languages, loadLocale, setLocale, t, useLocale } from '@edition/i18n';
 import '../i18n/language.css';
 
-export function LanguageSelect({ onSave }: { onSave?: (locale: string) => Promise<unknown> }) {
+export function LanguageSelect({ onSave, settings = false }: { onSave?: (locale: string) => Promise<unknown>; settings?: boolean }) {
   const locale = useLocale();
   const [pending, setPending] = useState(false), [error, setError] = useState('');
   const active=useRef(true);
   useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
-  return <div className="language-select" aria-busy={pending}>
-    <Select label={t('Language')} value={locale} options={[...languages]} onChange={value => {
+  return <div className={settings?'language-select settings-picker':'language-select'} aria-busy={pending}>
+    <Select label={t('Language')} align={settings?'end':'start'} value={locale} options={[...languages]} onChange={value => {
       if (!isLocale(value) || pending) return;
       setPending(true); setError('');
       void (async () => {
@@ -23,5 +23,5 @@ export function LanguageSelect({ onSave }: { onSave?: (locale: string) => Promis
 }
 export function LanguageSettings({ onSave }: { onSave?: (locale: string) => Promise<unknown> }) {
   useLocale();
-  return <div className="appearance-language"><label>{t('Language')}</label><LanguageSelect onSave={onSave}/></div>;
+  return <div className="setting-row appearance-language"><div className="setting-copy"><strong>{t('Language')}</strong></div><LanguageSelect onSave={onSave} settings/></div>;
 }
