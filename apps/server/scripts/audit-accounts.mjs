@@ -305,9 +305,12 @@ try {
   assert.equal(pickCalls,3);
   assert.equal(await addFolder.isEnabled(),true,'a server folder path enables Add folder');
   await addFolder.click();
-  await page.waitForFunction(()=>document.querySelector('.add-library input')?.value==='');
+  await page.waitForFunction(()=>{const input=document.querySelector('.add-library input');return input?.value===''&&!input.disabled;});
   assert.equal(server.db.visibleLibraries().find(l=>l.path===addedFolder)?.persistent,1,'Add folder saves a new library outside the startup path');
-  await page.getByRole('button',{name:'Open library',exact:true}).waitFor();
+  const librariesPanel=page.locator('#settings-panel-libraries');
+  await librariesPanel.getByRole('region',{name:'Saved libraries'}).getByText('Added folder',{exact:true}).waitFor();
+  assert.equal(await librariesPanel.getByRole('button',{name:'Open library',exact:true}).count(),0,'adding a folder keeps Libraries settings free of a redundant shortcut');
+  assert.equal(await page.locator('.desktop-nav').getByRole('link',{name:'Library',exact:true}).isVisible(),true,'the main Library navigation is still available');
   await owner.route('**/api/auth/status',async route=>{
     const response=await route.fetch();await route.fulfill({response,json:{...await response.json(),localAccess:false}});
   });
@@ -333,6 +336,9 @@ try {
   await page.locator('.library-previous').getByRole('button',{name:'Save library',exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector('.library-previous .library-list button'));
   assert.equal(server.db.visibleLibraries().find(l=>l.path===previous).persistent,1);
+  await librariesPanel.getByRole('region',{name:'Saved libraries'}).getByText('Previous',{exact:true}).waitFor();
+  await page.waitForFunction(()=>document.querySelector('.add-library input')?.disabled===false);
+  assert.equal(await librariesPanel.getByRole('button',{name:'Open library',exact:true}).count(),0,'restoring a saved folder does not add the shortcut either');
   await page.screenshot({path:join(repo,'node_modules/.cache/accounts-libraries.png')});
   await section(page,'Account Manager');
   await page.getByRole('button',{name:'Edit Viewer',exact:true}).click();

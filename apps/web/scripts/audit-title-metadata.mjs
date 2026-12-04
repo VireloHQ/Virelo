@@ -196,6 +196,29 @@ try {
     const unavailableCopy = locale==='ja-JP' ? 'このサイトではオンラインメタデータが設定されていません。' : 'Online metadata is not set up on this site.';
     await row.getByRole('status').filter({hasText:unavailableCopy}).waitFor();
     assert.ok(!/try scanning again|あとでもう一度スキャン/.test(await row.innerText()));
+    if(locale==='en-US'){
+      const markedId=await page.evaluate(async()=>{
+        const app=await import('/src/local-library.ts');
+        const late=(await app.listStoredMedia()).find(item=>item.title==='Late Match');
+        await app.clearLocalMetadata(late.id);
+        return late.id;
+      });
+      await page.goto(base+'/app/settings?section=metadata');
+      await page.getByRole('button',{name:'Clear all metadata',exact:true}).click();
+      const clear=page.getByRole('alertdialog',{name:'Clear all metadata?',exact:true});
+      assert.ok(await clear.getByText('Libraries with online metadata enabled can match these videos again on a later scan.').isVisible());
+      await clear.getByRole('button',{name:'Clear metadata',exact:true}).click();
+      await clear.waitFor({state:'hidden'});
+      const state=await page.evaluate(async({id,markedId})=>{
+        const app=await import('/src/local-library.ts');
+        const item=await app.getStoredMedia(id);
+        const marked=await app.getStoredMedia(markedId);
+        const candidates=(await app.libraryMetadataGroups(item.library_id)).flatMap(group=>group.videos.map(video=>video.id));
+        return {candidate:candidates.includes(id),blocked:marked.metadata_blocked,excluded:!candidates.includes(markedId),liked:item.liked};
+      },{id:original.id,markedId});
+      assert.deepEqual(state,{candidate:true,blocked:1,excluded:true,liked:1},'bulk clear does not add exclusions or undo existing per-video choices');
+      await page.goto(base+'/app/settings?section=libraries');
+    }
     await auditLibrarySettingsRow(row,width<500);
     if (snapshots) {
       await row.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));

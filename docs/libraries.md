@@ -39,3 +39,25 @@ files that were actually deleted; incomplete or unavailable-folder scans do not.
 Libraries are shared server configuration, not separate filesystem sandboxes.
 Grant folder-management permission only to trusted users who may access folders
 readable by the server process.
+
+## Browsing and playlists
+
+**Library** shows shortcuts to **Live TV** and **Playlists** only when those
+destinations are absent from the current navigation. In a playlist, use
+**Add videos** to search and select videos without leaving the editor.
+If the editor has unsaved changes, it asks you to save them together with
+the selection.
+
+In the browser edition, **Share page** copies the video's current URL. It
+can be used as a bookmark in the same browser profile; it does not give
+another profile or device access to the video. The self-hosted edition's
+video links still require access to the server and its library.
+
+If the browser loses access to a registered folder, use **Reconnect** beside
+that folder's name in **Settings → Libraries**.
+
+**Analyze audio during scans** saves immediately in both editions. A manual
+scan cannot start from Settings while the preference is being saved. In the
+browser edition, **Clear all metadata** removes saved matches without
+changing which videos can be matched on a later scan. Library opt-ins,
+existing per-video exclusions, and the original files stay unchanged.

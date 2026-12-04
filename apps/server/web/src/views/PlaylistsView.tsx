@@ -1,6 +1,6 @@
 import { t, useLocale } from '../i18n';
 import { useState } from 'react';
-import { Button, Input, buttonVariants } from '@heroui/react';
+import { Button, Input } from '@heroui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { ListPlus, Play, Shuffle } from '@phosphor-icons/react';
@@ -9,9 +9,10 @@ import { api } from '../api';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
 import { PlaybackQueue } from '@virelo/web-ui/components/PlaybackQueue.tsx';
 import { PlaylistArtwork } from '@virelo/web-ui/components/PlaylistArtwork.tsx';
+import { PlaylistVideoPicker } from '@virelo/web-ui/components/PlaylistVideoPicker.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { usePlaybackQueue } from '@virelo/web-ui/hooks/usePlaybackQueue.ts';
-import { playlistName } from '../utils/playlist-values';
+import { MAX_PLAYLIST_ITEMS, playlistName } from '../utils/playlist-values';
 import type { PlaylistDetail } from '../types';
 import '@virelo/web-ui/components/Playlists.css';
 
@@ -58,12 +59,20 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
   useLocale();
   const navigate = useNavigate(), client = useQueryClient();
   const [name, setName] = useState(playlist.name), [notice, setNotice] = useState('');
+  const [adding,setAdding] = useState(false);
   const { queue, items, update } = usePlaybackQueue(playlist.items, playlist.items[0]?.id ?? 0);
   const dirty = name.trim() !== playlist.name || items.length !== playlist.items.length || items.some((item, index) => item.id !== playlist.items[index]?.id);
   const save = useMutation({
-    mutationFn: () => api.updatePlaylist(playlist.id, { revision: playlist.revision, name: playlistName(name), mediaIds: items.map(item => item.id) }),
-    onSuccess: saved => { client.setQueryData(['playlist', playlist.id], saved); void client.invalidateQueries({ queryKey: ['playlists'] }); }
+    mutationFn: (additions?:number[]) => api.updatePlaylist(playlist.id, additions&&!dirty
+      ? { revision:playlist.revision, mediaIds:additions, append:true }
+      : { revision:playlist.revision, name:playlistName(name), mediaIds:[...items.map(item=>item.id),...(additions??[])] }),
+    onSuccess: (saved,additions) => {
+      client.setQueryData(['playlist',playlist.id],saved);
+      void client.invalidateQueries({queryKey:['playlists']});
+      if(additions)requestAnimationFrame(()=>document.getElementById('playlist-add-videos')?.focus({preventScroll:true}));
+    }
   });
+  const closePicker=()=>{setAdding(false);save.reset();document.getElementById('playlist-add-videos')?.focus({preventScroll:true});};
   const play = (index = 0, shuffle = false) => {
     if (dirty) { setNotice('Save your changes before starting playback.'); return; }
     const selected = items[shuffle ? Math.floor(Math.random() * items.length) : index];
@@ -76,13 +85,16 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
     </header>
     <form className="playlist-create" onSubmit={event => { event.preventDefault(); if (dirty && !save.isPending) save.mutate(); }}>
       <label className="playlist-field"><span>{t("Playlist name")}</span><Input aria-label={t("Playlist name")} maxLength={100} value={name} onChange={event => setName(event.target.value)}/></label>
-      <Button type="submit" isPending={save.isPending} isDisabled={!dirty || save.isPending}>{t("Save changes")}</Button>
+      <Button type="submit" isPending={save.isPending&&!adding} isDisabled={!dirty || save.isPending}>{t("Save changes")}</Button>
     </form>
-    {save.error && <div className="playlist-feedback" role="alert"><p>{t(save.error.message)}</p></div>}
+    {save.error && !adding && <div className="playlist-feedback" role="alert"><p>{t(save.error.message)}</p></div>}
     {notice && <p className="playlist-notice" role="status">{t(notice)}</p>}
     {playlist.unavailableCount > 0 && <p className="playlist-notice">{t('{count} videos are unavailable. Check library access.',{count:playlist.unavailableCount})}</p>}
     <PlaybackQueue editing items={items} activeIndex={-1} repeatMode="off" onRepeatChange={() => {}} onSelect={index => play(index)} state={queue} onEdit={update}
-      headerActions={<Link to="/library" className={buttonVariants({variant:'secondary',className:'playlist-add-videos'})}><ListPlus aria-hidden="true"/>{t("Add videos")}</Link>}/>
+      headerActions={<Button id="playlist-add-videos" variant="secondary" className="playlist-add-videos" aria-expanded={adding} aria-controls={adding?'playlist-video-picker':undefined}
+        isDisabled={save.isPending} onPress={()=>adding?closePicker():setAdding(true)}><ListPlus aria-hidden="true"/><span>{t("Add videos")}</span></Button>}
+      feedback={adding&&<PlaylistVideoPicker items={items} capacity={MAX_PLAYLIST_ITEMS-items.length-playlist.unavailableCount} dirty={dirty}
+        pending={save.isPending} error={save.error} onClose={closePicker} onAdd={ids=>save.mutate(ids)}/>}/>
     <footer className="playlist-management">
       <span role="status">{dirty ? t("Unsaved changes") : t("All changes saved")}</span>
       <div><ConfirmationDialog triggerLabel={t("Reload playlist")} title={t("Reload playlist?")} confirmLabel={t("Reload")} onConfirm={reload}><p>{t("Discard unsaved changes and reload?")}</p></ConfirmationDialog>

@@ -1,9 +1,10 @@
 import { t, useLocale } from '../i18n';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { Button, buttonVariants } from '@heroui/react';
-import { Broadcast, CaretRight, FolderSimple, Play, Queue } from '@phosphor-icons/react';
+import { useNavigate } from '@tanstack/react-router';
+import { Button } from '@heroui/react';
+import { FolderSimple, Play } from '@phosphor-icons/react';
+import { LibraryShortcuts } from '@virelo/web-ui/components/LibraryShortcuts.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { api } from '../api';
 import { useAddVideoFolder } from '../hooks/useAddVideoFolder';
@@ -110,8 +111,7 @@ export function LibraryView() {
     <header className="content-heading">
       <div><h1>{searching ? t('Search') : title}</h1><p>{mediaQ.isLoading ? t("Loading…") : t('{count} items',{count:media.length+(!searching&&explorer?(activeLibraryId===null?libraries.length:childFolders.length):0)})}</p></div>
       <div className="heading-controls library-actions">
-        <Link to="/app/playlists" className={buttonVariants({variant:'secondary',className:'library-playlists-link'})}><Queue aria-hidden="true"/><span>{t("Playlists")}</span><CaretRight aria-hidden="true"/></Link>
-        <Link to="/app/live-tv" className={buttonVariants({variant:'secondary',className:'library-playlists-link'})}><Broadcast aria-hidden="true"/><span>{t("Live TV")}</span><CaretRight aria-hidden="true"/></Link>
+        <LibraryShortcuts base="/app"/>
         {(searching || libraries.length > 0) && <Select label={t("Sort")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={(v)=>setSort(v as SortKey)}/>}
         {(searching||explorer||folder !== null) && media.length > 0 && <Button className="play-all-btn" onPress={()=>playAll()}><Play weight="fill"/> {t("Play all")}</Button>}
       </div>

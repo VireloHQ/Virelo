@@ -1,8 +1,7 @@
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
 import { Button, Input } from '@heroui/react';
 import { CheckCircle, FolderOpen, FolderPlus } from '@phosphor-icons/react';
 import { api } from '../api';
@@ -13,10 +12,9 @@ import { LibrarySettingsItem, LibrarySettingsList, LibrarySettingMessage, Librar
 import { scanMessage } from '../i18n/scan-status';
 import type { Library } from '../types';
 
-export function LibrarySettings() {
+export function LibrarySettings({children,scanSettingsPending=false}:{children?:ReactNode;scanSettingsPending?:boolean}) {
   useLocale();
   const session = useAccount(), client = useQueryClient();
-  const navigate = useNavigate();
   const canManage = Boolean(session?.user.permissions.manageLibraries);
   const [path, setPath] = useState('');
   const [showPrevious, setShowPrevious] = useState(false);
@@ -58,7 +56,6 @@ export function LibrarySettings() {
       <p id="library-folder-help" className="account-help">{pick.isPending?t("Choose a folder in the window on this PC."):session?.localAccess?t("Browse for a folder on this PC, or enter its path. Then select Add folder."):t("Browsing is only available on localhost. Enter the folder path on the PC running Virelo, not on this device.")}</p>
     </form>}
     {(pick.error||save.error)&&<p className="error-copy" role="alert">{t(pick.error?.message||save.error?.message||'')}</p>}
-    {save.isSuccess&&<div className="settings-section-actions"><Button onPress={()=>void navigate({to:'/library'})}><FolderOpen aria-hidden="true"/> {t("Open library")}</Button></div>}
     {libraries.isError&&<p className="error-copy" role="alert"><Trans message="Could not load libraries. {value0}" values={{value0:<button onClick={()=>void libraries.refetch()}>{t("Try again")}</button>}}/></p>}
     {temporary.length>0&&<section className="library-group" aria-labelledby="temporary-libraries-title">
       <h3 id="temporary-libraries-title">{t("Temporary folders")}</h3><p>{t("Available for this run only. Save a folder to keep it when Virelo starts elsewhere.")}</p>{list(temporary,true)}
@@ -76,11 +73,12 @@ export function LibrarySettings() {
         <Button variant="secondary" isDisabled={save.isPending} onPress={()=>saveLibrary(library)}>{t("Save library")}</Button></div>)}</div>
       {previous.data?.length===0&&<p>{t("No previous folders.")}</p>}
     </details>}
+    {children}
     <section className="library-scan library-scan-settings" aria-labelledby="library-scan-title">
       <h3 id="library-scan-title">{t("Scan")}</h3>
       <p>{t("Find new videos and restore missing thumbnails.")}</p>
       <div className="scan-strip">{scan.data?.running ? <ScanProgress status={scan.data} compact/> : <div><CheckCircle/><span><strong>{scanMessage(scan.data)}</strong></span></div>}
-        {session?.user.permissions.scanLibraries&&<Button variant="secondary" isDisabled={Boolean(scan.data?.running)||startScan.isPending} onPress={()=>startScan.mutate()}>{t("Scan")}</Button>}
+        {session?.user.permissions.scanLibraries&&<Button variant="secondary" isDisabled={scanSettingsPending||Boolean(scan.data?.running)||startScan.isPending} onPress={()=>startScan.mutate()}>{t("Scan")}</Button>}
       </div>
       {startScan.error&&<p className="error-copy" role="alert">{t(startScan.error.message)}</p>}
     </section>

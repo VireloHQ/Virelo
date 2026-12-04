@@ -1,4 +1,9 @@
 {
+  "Reconnect {value0}": "Reconnect {value0}",
+  "Share page": "Share page",
+  "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "This video link only works in this browser profile. Other people and devices cannot open the video from it.",
+  "Save changes and add videos": "Save changes and add videos",
+  "Libraries with online metadata enabled can match these videos again on a later scan.": "Libraries with online metadata enabled can match these videos again on a later scan.",
   "More": "More",
   "Menu": "Menu",
   "Header items": "Header items",

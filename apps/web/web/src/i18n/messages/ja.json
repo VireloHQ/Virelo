@@ -1,4 +1,9 @@
 {
+  "Reconnect {value0}": "{value0}を再接続",
+  "Share page": "ページを共有",
+  "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "この動画リンクは、同じブラウザープロファイルでのみ使えます。ほかの人や端末では、このリンクから動画を開けません。",
+  "Save changes and add videos": "変更を保存して動画を追加",
+  "Libraries with online metadata enabled can match these videos again on a later scan.": "オンラインメタデータが有効なライブラリでは、次回以降のスキャンで動画が再照合されることがあります。",
   "More": "その他",
   "Menu": "メニュー",
   "Header items": "ヘッダー項目",

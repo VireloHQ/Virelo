@@ -821,7 +821,7 @@ export async function updateStoredMedia(id: number, update: (item: StoredMedia) 
 }
 
 export async function clearLocalMetadata(id: number) {
-  const item = await updateStoredMedia(id, resetMatchedMetadata);
+  const item = await updateStoredMedia(id, video=>{resetMatchedMetadata(video);video.metadata_blocked=1;});
   await deleteStore('titleMetadata', id);
   releaseTitlePoster(id);
   emitMetadataChange(true);
@@ -833,7 +833,7 @@ function resetMatchedMetadata(item: StoredMedia) {
   Object.assign(item, {
     title: parsed.title, sort_title: parsed.title.toLocaleLowerCase(), year: parsed.year,
     overview: null, genres: null, poster_path: null, backdrop_path: null, external_id: null,
-    metadata_blocked: 1, metadata_revision: (item.metadata_revision ?? 0) + 1, updated_at: Date.now()
+    metadata_revision: (item.metadata_revision ?? 0) + 1, updated_at: Date.now()
   });
 }
 

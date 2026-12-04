@@ -348,6 +348,11 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     await page.goto(base+prefix+'/library');
     if(mode==='web') check(await page.evaluate(async()=>{const item=await(await import('/src/local-library.ts')).getStoredMedia(1);return item.liked===1&&item.progress_position===12;}),label+' upgrading browser storage preserves existing favorites and progress');
     const playlistEntry=page.locator('.heading-controls').getByRole('link',{name:'Playlists',exact:true});
+    if(name==='desktop'){
+      await page.locator('.library-actions').waitFor();
+      check(!await playlistEntry.isVisible()&&!await page.locator('.library-actions').getByRole('link',{name:'Live TV',exact:true}).isVisible(),label+' Library does not repeat links available in desktop navigation');
+      await page.setViewportSize({width:900,height});
+    }
     await playlistEntry.waitFor();await page.evaluate(()=>document.fonts.ready);
     const entryStyle=await playlistEntry.evaluate(element=>{
       const style=getComputedStyle(element),rect=element.getBoundingClientRect();
@@ -363,7 +368,8 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     check(true,label+' playlist navigation works with the keyboard');
     await page.goBack();await playlistEntry.waitFor();await playlistEntry.click();
     await page.getByRole('heading',{name:'Playlists',exact:true}).waitFor();
-    check(true,label+' playlists are reachable from mobile and desktop libraries');
+    if(name==='desktop')await page.setViewportSize({width,height});
+    check(true,label+' playlists remain reachable from Library when desktop navigation is unavailable');
     await auditPlaylistField(page,page.getByRole('textbox',{name:'New playlist name',exact:true}),label+' create',check);
     const fieldBox=await page.getByRole('textbox',{name:'New playlist name',exact:true}).boundingBox(),createBox=await page.getByRole('button',{name:'Create playlist',exact:true}).boundingBox();
     check(Math.abs(fieldBox.height-createBox.height)<1,label+' create button and name field have the same height');
@@ -387,8 +393,30 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     await addFromDetails(page,base,prefix,title,1,label);
     let stored=await call(page,mode,'playlist',id);
     check(stored.itemCount===1,label+' adds a video through the real save dialog');
-    stored=await call(page,mode,'updatePlaylist',id,{revision:stored.revision,append:true,mediaIds:[1,2,3]});
     await page.goto(base+prefix+'/playlists/'+id);await page.reload();
+    const picker=page.getByRole('region',{name:'Add videos',exact:true});
+    const search=picker.getByRole('textbox',{name:'Search library',exact:true});
+    const openPicker=page.getByRole('button',{name:'Add videos',exact:true});
+    await openPicker.click();
+    check(await picker.getByRole('checkbox',{name:'Clip 1',exact:true}).isDisabled(),label+' picker disables videos already in this playlist');
+    if(name!=='desktop')check(await picker.evaluate(element=>element.getBoundingClientRect().bottom<=document.querySelector('.mobile-nav').getBoundingClientRect().top),
+      label+' the open picker keeps its actions above the navigation dock');
+    await auditPlaylistField(page,search,label+' add videos search',check);
+    await search.fill('Clip 4');
+    await picker.getByRole('checkbox',{name:'Clip 4',exact:true}).check();
+    check(!await picker.getByRole('checkbox',{name:'Clip 1',exact:true}).isVisible(),label+' picker searches the library without leaving the playlist');
+    await picker.getByRole('button',{name:'Add to playlist',exact:true}).click();
+    await page.getByRole('button',{name:'Reorder Clip 4',exact:true}).waitFor();
+    check(new URL(page.url()).pathname===prefix+'/playlists/'+id,label+' Add videos appends to this playlist without navigating away');
+    await page.getByRole('textbox',{name:'Playlist name',exact:true}).fill(title+' draft');
+    await openPicker.click();await search.fill('Clip 2');
+    await picker.getByRole('checkbox',{name:'Clip 2',exact:true}).check();
+    await picker.getByRole('button',{name:'Save changes and add videos',exact:true}).click();
+    await page.getByRole('heading',{name:title+' draft',exact:true}).waitFor();
+    stored=await call(page,mode,'playlist',id);
+    check(JSON.stringify(stored.items.map(item=>item.id))==='[1,4,2]',label+' explicit combined save keeps both the name and the added video');
+    await call(page,mode,'updatePlaylist',id,{revision:stored.revision,name:title,mediaIds:[1,2,3]});
+    await page.reload();
     await page.getByRole('button',{name:'Reorder Clip 1',exact:true}).waitFor();
     const ids=()=>page.locator('.playback-queue-tile').evaluateAll(rows=>rows.map(row=>Number(row.dataset.queueId)));
     check(JSON.stringify(await ids())==='[1,2,3]',label+' reopening and reloading retain order without duplicates');
@@ -400,7 +428,10 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     check(await panel.getByRole('heading',{name:'Playlist videos',exact:true}).isVisible(),label+' the list has its own visible heading');
     check(await panel.locator('.playback-queue-tile').evaluateAll(rows=>rows.every(row=>{const style=getComputedStyle(row);return parseFloat(style.borderTopWidth)===0&&parseFloat(style.borderBottomWidth)===0&&parseFloat(style.paddingTop)===0&&parseFloat(style.paddingBottom)===0;})),label+' video rows are compact without separator lines');
     check(await reset.isDisabled()&&await panel.getByRole('button',{name:'Playlist options',exact:true}).count()===0,label+' whole-list reset is explicit, disabled when unchanged, and not another ellipsis');
-    check(await panel.getByRole('link',{name:'Add videos',exact:true}).getAttribute('href')===prefix+'/library',label+' add videos is a visible library action inside the list header');
+    check(await panel.getByRole('button',{name:'Add videos',exact:true}).evaluate(button=>{
+      const bounds=button.getBoundingClientRect(), icon=button.querySelector('svg').getBoundingClientRect(), text=button.querySelector('span').getBoundingClientRect();
+      return text.left>=icon.right&&text.right<=bounds.right&&text.top>=bounds.top&&text.bottom<=bounds.bottom;
+    }),label+' Add videos keeps its icon and label in one button without clipping');
     check(await panel.locator('.queue-item-menu').evaluateAll(buttons=>buttons.length===3&&buttons.every(button=>{const rect=button.getBoundingClientRect();return rect.width>=44&&rect.height>=44;})),label+' each video retains its own touch-sized options button');
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' playlist header and rows fit without horizontal page overflow');
     await page.locator('.splash-screen').waitFor({state:'hidden'});

@@ -1,4 +1,9 @@
 {
+  "Reconnect {value0}": "Подключить повторно: {value0}",
+  "Share page": "Поделиться страницей",
+  "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "Эта ссылка на видео работает только в текущем профиле браузера. Другие люди не смогут открыть видео по ссылке, и на другом устройстве она тоже не сработает.",
+  "Save changes and add videos": "Сохранить изменения и добавить видео",
+  "Libraries with online metadata enabled can match these videos again on a later scan.": "Если в библиотеке включены сетевые метаданные, при следующем сканировании сведения об этих видео могут быть найдены снова.",
   "More": "Ещё",
   "Menu": "Меню",
   "Header items": "Элементы шапки",

@@ -61,7 +61,7 @@ export function DetailView() {
           {item.genres && <div className="genre-line">{item.genres.split(',').map(g=><span key={g}>{g.trim()}</span>)}</div>}
           <div className="detail-actions"><Button size="lg" onPress={()=>void navigate({to:'/app/watch/$mediaId',params:{mediaId}})}><Play weight="fill"/> {canResume(item) ? t("Resume {value0}", { value0: formatTime(item.progress_position || 0) }) : t("Play")}</Button><FavoriteButton item={item} />{isSeries && <Button size="lg" variant="secondary" isDisabled={!episodes.length} onPress={()=>{const first=episodes[0];if(first)void navigate({to:'/app/watch/$mediaId',params:{mediaId:String(first.id)},search:{queue:true,seriesTitle:item.series_title!,libraryId:item.library_id}});}}><Play weight="fill"/> {t("Play all")}</Button>}</div>
           <dl className="tech-meta"><div><dt>{t("File")}</dt><dd>{item.filename}</dd></div><div><dt>{t("Container")}</dt><dd>{item.container?.toUpperCase() || t("Unknown")}</dd></div><div><dt>{t("Size")}</dt><dd>{formatSize(item.size)}</dd></div></dl>
-          <div className="playlist-watch-actions"><SavePlaylist mediaIds={[item.id]}/><ShareButton webOnly/></div>
+          <div className="playlist-watch-actions"><SavePlaylist mediaIds={[item.id]}/><ShareButton webOnly currentPage/></div>
         </div>
       </div>
       {isSeries ? (episodes.length > 1 && <MediaRow title={t("More episodes")} items={episodes.filter(x=>x.id!==item.id).slice(0,20)}/>) : (related.data && <MediaRow title={t("More in your library")} items={related.data.filter(x=>x.id!==item.id).slice(0,20)}/>)}
