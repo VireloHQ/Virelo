@@ -49,8 +49,15 @@ try {
       queueMicrotask(()=>{
         if(animation.id==='virelo-playback-mode'){
           const {duration,easing}=animation.effect.getTiming();
-          const {transform,opacity}=animation.effect.getKeyframes()[0];
-          window.__playerModeMotion.push({transform,opacity:Number(opacity),duration,easing});
+          const frames=animation.effect.getKeyframes();
+          const first=frames[0],last=frames.at(-1);
+          const time=animation.currentTime;
+          animation.currentTime=duration/2;
+          const {clipPath,transform}=getComputedStyle(this);
+          animation.currentTime=time??0;
+          window.__playerModeMotion.push({
+            first,last,middle:{clipPath,transform},duration,easing,width:this.offsetWidth,height:this.offsetHeight
+          });
         }
       });
       return animation;
@@ -276,26 +283,46 @@ try {
   await page.emulateMedia({reducedMotion:'no-preference'});
   const fullscreen=liveTransport.getByRole('button',{name:'Fullscreen',exact:true});
   const fullscreenVideo=await video.elementHandle();
+  const windowedSize=await video.evaluate(element=>{
+    const {width,height}=element.closest('.player').getBoundingClientRect();return {width,height};
+  });
   await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   assert.ok(await seek.isVisible());
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
-  const timing={duration:360,easing:'cubic-bezier(0.37, 0, 0.63, 1)'};
-  const fullscreenMotion={transform:'scale(0.98)',opacity:.92,...timing};
-  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion),[fullscreenMotion,fullscreenMotion],'fullscreen uses gentler timing and opacity in both directions');
+  const checkTiming=({duration,easing})=>{
+    assert.equal(duration,360);
+    assert.equal(easing,'cubic-bezier(0.37, 0, 0.63, 1)');
+  };
+  const [enterFrame,enterPicture,leaveFrame,leavePicture]=await player.evaluate(()=>window.__playerModeMotion);
+  for (const motion of [enterFrame,enterPicture,leaveFrame,leavePicture]) checkTiming(motion);
+  const clipSize=(motion,clip)=>{
+    const values=clip.slice(6).split(' round')[0].split(/\s+/).map(parseFloat);
+    const [top,right=top,bottom=top,left=right]=values;
+    return [motion.width-right-left,motion.height-top-bottom];
+  };
+  const [startWidth,startHeight]=clipSize(enterFrame,enterFrame.first.clipPath);
+  assert.ok(Math.abs(startWidth-windowedSize.width)<3&&Math.abs(startHeight-windowedSize.height)<3,
+    'fullscreen starts with the old visible frame dimensions');
+  assert.deepEqual(clipSize(enterFrame,enterFrame.last.clipPath),[enterFrame.width,enterFrame.height]);
+  const [,midHeight]=clipSize(enterFrame,enterFrame.middle.clipPath);
+  assert.ok(startHeight<midHeight&&midHeight<enterFrame.height,'the visible fullscreen frame grows at the midpoint');
+  assert.equal(leaveFrame.last.clipPath,enterFrame.first.clipPath,'closing fullscreen shrinks back to the windowed frame');
+  assert.notEqual(enterPicture.first.transform,'none','the live picture scales with the expanding frame');
+  assert.notEqual(leavePicture.last.transform,'none','the live picture scales down on close');
   assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>!document.fullscreenElement);
-  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'keyboard fullscreen stays immediate');
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),4,'keyboard fullscreen stays immediate');
   await page.emulateMedia({reducedMotion:'reduce'});
   await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
-  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'reduced motion skips fullscreen animation');
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),4,'reduced motion skips fullscreen animation');
   await play.click();await pause.waitFor();
   await second.click();
   await player.waitForFunction(()=>document.querySelector('video[aria-label="Studio Two"]')?.videoWidth===160);
@@ -337,15 +364,24 @@ try {
   await video.hover({position:{x:12,y:20}});await play.click();
   await player.waitForFunction(()=>{const v=document.querySelector('video');return !v.paused&&v.currentTime>4;});
   await page.emulateMedia({reducedMotion:'no-preference'});
+  const beforeDock=await frame.locator('.live-tv-player').boundingBox();
   await page.goBack();
   assert.equal(new URL(page.url()).pathname,'/app/library');
   assert.ok(await page.locator('.topbar').evaluate((current,previous)=>current===previous,nav));
   const mini=frame.getByRole('group',{name:'Miniplayer',exact:true});
   await mini.waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.__playerModeMotion),[
-    {transform:'translateY(12px) scale(0.97)',opacity:.85,...timing}
-  ],'the outer Live TV dock uses the same timing');
-  await page.locator('.playback-dock[data-minimized="true"]').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  await page.waitForFunction(()=>window.__playerModeMotion.length===1);
+  const [dockMotion]=await page.evaluate(()=>window.__playerModeMotion);
+  checkTiming(dockMotion);
+  const miniDock=page.locator('.playback-dock[data-minimized="true"]');
+  const dockBounds=await miniDock.evaluate(async (node,motion)=>{
+    await Promise.all(node.getAnimations().map(animation=>animation.finished));
+    const to=node.getBoundingClientRect(), from=new DOMMatrix(motion.first.transform), mid=new DOMMatrix(motion.middle.transform);
+    return {x:to.x+from.e,y:to.y+from.f,width:to.width*from.a,height:to.height*from.d,midY:to.y+mid.f,endY:to.y};
+  },dockMotion);
+  for(const field of ['x','y','width','height'])assert.ok(Math.abs(dockBounds[field]-beforeDock[field])<3,'the dock starts at the old frame '+field);
+  assert.ok(Math.abs(dockBounds.y-dockBounds.endY)>20,'the dock travels to the edge rather than fading in there');
+  assert.ok((dockBounds.midY-dockBounds.y)*(dockBounds.endY-dockBounds.midY)>0,'the dock passes through an intermediate position');
   assert.equal(await mini.getAttribute('data-controller-style'),'theater');
   assert.ok(await mini.getByRole('slider',{name:'Seek',exact:true}).isEnabled());
   await player.waitForFunction(()=>{
@@ -367,15 +403,19 @@ try {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL('**/app/live-tv');
   await first.waitFor();
-  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion.at(-1)),
-    {transform:'translateY(4px)',opacity:.92,...timing},'restoring uses the same timing inside the frame');
+  await page.waitForFunction(()=>window.__playerModeMotion.length===2);
+  const restoreMotion=await page.evaluate(()=>window.__playerModeMotion.at(-1));
+  checkTiming(restoreMotion);
+  assert.notEqual(restoreMotion.first.transform,'none','the old mini picture moves back into the guide');
+  assert.notEqual(restoreMotion.first.clipPath,restoreMotion.last.clipPath,'the guide is not visible inside the moving player frame');
+  await page.locator('.live-tv-frame').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.ok(await video.evaluate((current,previous)=>current===previous,videoNode),'expanding keeps the same HLS player');
   await video.hover({position:{x:12,y:20}});
   assert.equal(await liveTransport.getByRole('button',{name:'Minimize player',exact:true}).count(),0,'Live TV has no manual minimize button');
   await page.goBack();
   await mini.waitFor();
-  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),1,'reduced motion skips docking animation');
+  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),2,'reduced motion skips docking animation');
   await mini.press('ArrowRight');
   await mini.getByRole('button',{name:'Close miniplayer',exact:true}).click();
   await page.locator('.live-tv-frame').waitFor({state:'detached'});

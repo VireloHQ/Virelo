@@ -65,6 +65,8 @@ export async function auditMiniplayer(page, label) {
   assert.equal(await page.getByRole('button',{name:'Minimize player',exact:true}).count(),0,label+' has no manual minimize button');
   await page.getByRole('link',{name:'Library',exact:true}).first().click();
   await mini.waitFor();
+  await page.locator('.playback-dock[data-minimized="true"]').evaluate(node=>
+    Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
   await assertSameVideo();
   const time=await player.evaluate(video=>video.currentTime);
   await page.waitForFunction(({original,time})=>!original.paused&&original.currentTime>time+.12,{original,time});
@@ -133,6 +135,8 @@ export async function auditMiniplayer(page, label) {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL(origin);
   await mini.waitFor({state:'hidden'});
+  await player.evaluate(video=>
+    Promise.allSettled(video.closest('.player').getAnimations().map(animation=>animation.finished)));
   await assertSameVideo();
   console.log('PASS',label+' playback survives navigation, pause, resume and restore without PiP');
 }
