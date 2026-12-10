@@ -9,7 +9,7 @@ import { createVireloServer } from '../dist/server.js';
 
 const root=await mkdtemp(join(tmpdir(),'virelo-download-audit-'));
 const clip=execFileSync(process.env.FFMPEG_PATH||'ffmpeg',[
-  '-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=s=160x90:r=20:d=1',
+  '-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=s=228x194:r=20:d=1',
   '-c:v','libx264','-pix_fmt','yuv420p','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'
 ],{windowsHide:true,timeout:20000});
 let browser,server;
@@ -23,7 +23,7 @@ try {
   server.db.updateSettings({externalMetadataEnabled:false,libraryWatchEnabled:false});
   const library=server.db.addLibrary(media,'Fixture');
   const item=server.db.upsertMedia({library_id:library.id,path:file,filename,title:'Download fixture',sort_title:'download fixture',
-    kind:'movie',folder:'',size:clip.length,mtime:1,duration:1,width:160,height:90,video_codec:'h264',audio_codec:null,
+    kind:'movie',folder:'',size:clip.length,mtime:1,duration:1,width:228,height:194,video_codec:'h264',audio_codec:null,
     container:'mp4',series_title:null,season:null,episode:null,year:null,thumbnail_path:null,poster_path:null,
     backdrop_path:null,overview:null,genres:null,external_id:null});
   const base=await server.app.listen({host:'127.0.0.1',port:0});
@@ -41,9 +41,14 @@ try {
   execFileSync(process.env.FFMPEG_PATH||'ffmpeg',['-hide_banner','-loglevel','error','-i',file,'-frames:v','1','-update','1',thumbnail],{windowsHide:true,timeout:20000});
   server.db.updateTechnicalMetadata(item.id,{thumbnail_path:thumbnail});
   await page.reload();
-  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth===160);
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth===228);
   const frame=await page.locator('.detail-thumbnail').boundingBox(),copy=await page.locator('.detail-copy').boundingBox();
-  assert.ok(frame.width>330&&frame.y+frame.height<copy.y,'mobile npm detail places the wide thumbnail above the title');
+  assert.ok(frame.width>330&&frame.y+frame.height<copy.y,'mobile npm detail places the thumbnail above the title');
+  assert.ok(await page.locator('.detail-thumbnail img').evaluate(img=>{
+    const rect=img.getBoundingClientRect();
+    return Math.abs(rect.height-rect.width*img.naturalHeight/img.naturalWidth)<1
+      &&Math.abs(rect.width-img.parentElement.clientWidth)<1;
+  }),'npm uses the near-square thumbnail ratio without side bars');
   const [download]=await Promise.all([page.waitForEvent('download'),link.click()]);
   assert.equal(download.suggestedFilename(),filename);
   const local=join(root,'saved.mp4');
@@ -52,7 +57,7 @@ try {
   await context.setOffline(true);
   await page.goto(pathToFileURL(local).href);
   await page.waitForFunction(()=>document.querySelector('video')?.readyState>=2);
-  assert.ok(await page.locator('video').evaluate(video=>video.videoWidth===160));
+  assert.ok(await page.locator('video').evaluate(video=>video.videoWidth===228));
   console.log('PASS mobile-width browser saves the Unicode original and opens the same video offline');
 } finally {
   await browser?.close();
