@@ -150,6 +150,12 @@ try {
       await settle(page);
     };
     const reset = async () => { await queue.getByRole('button', { name: 'Queue options', exact: true }).click(); await page.getByRole('menuitem', { name: 'Reset queue', exact: true }).click(); await settle(page); };
+    if (scenario.name==='desktop') {
+      await page.evaluate(prefix=>window.__router.navigate({to:prefix+'/watch/1',search:{queue:false}}),prefix);
+      await page.waitForFunction(()=>{const video=document.querySelector('.watch-view:not(.has-queue) .player video');return video&&!video.paused&&video.currentTime>.1;});
+      await auditMiniplayer(page,label+' single Watch');
+      await page.evaluate(prefix=>window.__router.navigate({to:prefix+'/watch/1',search:{queue:true}}),prefix);
+    }
     await queue.waitFor(); await page.waitForFunction(() => { const video=document.querySelector('.player video'); return video&&video.readyState>=2&&!video.paused&&video.currentTime>.1; });
     await auditMiniplayer(page,label+' Watch');
     await page.locator('.player').hover();await page.locator('.player-play-button').click();

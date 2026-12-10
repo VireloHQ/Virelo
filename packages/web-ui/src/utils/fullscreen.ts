@@ -45,7 +45,7 @@ function revealSurroundings(shade: HTMLElement, container: HTMLElement) {
   void fade.finished.then(remove,remove);
 }
 
-function fullscreenMotion(container: HTMLElement, picture: HTMLElement, origin: WindowedFrame, leaving: boolean) {
+function animateFullscreenExit(container: HTMLElement, picture: HTMLElement, origin: WindowedFrame) {
   const full=playbackBounds(container), windowed=origin.bounds;
   if(!full.width||!full.height||!windowed.width||!windowed.height) return [];
   const scale=Math.min(windowed.width/full.width,windowed.height/full.height);
@@ -54,14 +54,9 @@ function fullscreenMotion(container: HTMLElement, picture: HTMLElement, origin: 
   const transform=`translate(${x}px, ${y}px) scale(${scale})`;
   const small=playbackClip(full,windowed,origin.radius), large=playbackClip(full,full);
   // The fullscreen top layer fixes its transform; clip the frame and scale the live picture inside.
-  const currentClip=getComputedStyle(container).clipPath;
   const currentTransform=getComputedStyle(picture).transform;
-  const frame=animatePlaybackMode(container,leaving
-    ? [{clipPath:currentClip==='none'?large:currentClip},{clipPath:small}]
-    : [{clipPath:small},{clipPath:large}],leaving);
-  const video=animatePlaybackMode(picture,leaving
-    ? [{transform:currentTransform},{transform}]
-    : [{transform},{transform:'none'}],leaving);
+  const frame=animatePlaybackMode(container,[{clipPath:large},{clipPath:small}],true);
+  const video=animatePlaybackMode(picture,[{transform:currentTransform},{transform}],true);
   const animations=[frame,video].filter(animation=>animation!==undefined);
   const stopIfExited=()=>{
     if(document.fullscreenElement!==container)animations.forEach(animation=>animation.cancel());
@@ -87,7 +82,7 @@ export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoE
     exiting.add(container);
     const origin=windowedFrames.get(container);
     const animations=motion&&origin&&document.fullscreenElement===container&&canAnimatePlaybackMode(container)
-      ? fullscreenMotion(container,picture,origin,true) : [];
+      ? animateFullscreenExit(container,picture,origin) : [];
     let shade:HTMLElement|undefined;
     try {
       if(animations.length)await Promise.allSettled(animations.map(animation=>animation.finished));
@@ -121,10 +116,7 @@ export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoE
     if (typeof container.requestFullscreen === 'function') {
       const origin={bounds:playbackBounds(container),radius:parseFloat(getComputedStyle(container).borderTopLeftRadius)||0};
       await container.requestFullscreen();
-      if (document.fullscreenElement === container) {
-        windowedFrames.set(container,origin);
-        if(motion&&canAnimatePlaybackMode(container))fullscreenMotion(container,picture,origin,false);
-      }
+      if (document.fullscreenElement === container) windowedFrames.set(container,origin);
       return;
     }
   } catch {

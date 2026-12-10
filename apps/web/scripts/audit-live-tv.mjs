@@ -295,6 +295,7 @@ try {
   });
   await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'entering fullscreen uses the browser without an app animation');
   assert.ok(await seek.isVisible());
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
@@ -302,21 +303,18 @@ try {
     assert.equal(duration,360);
     assert.equal(easing,'cubic-bezier(0.37, 0, 0.63, 1)');
   };
-  const [enterFrame,enterPicture,leaveFrame,leavePicture]=await player.evaluate(()=>window.__playerModeMotion);
-  for (const motion of [enterFrame,enterPicture,leaveFrame,leavePicture]) checkTiming(motion);
+  const [leaveFrame,leavePicture]=await player.evaluate(()=>window.__playerModeMotion);
+  for (const motion of [leaveFrame,leavePicture]) checkTiming(motion);
   const clipSize=(motion,clip)=>{
     const values=clip.slice(6).split(' round')[0].split(/\s+/).map(parseFloat);
     const [top,right=top,bottom=top,left=right]=values;
     return [motion.width-right-left,motion.height-top-bottom];
   };
-  const [startWidth,startHeight]=clipSize(enterFrame,enterFrame.first.clipPath);
-  assert.ok(Math.abs(startWidth-windowedSize.width)<3&&Math.abs(startHeight-windowedSize.height)<3,
-    'fullscreen starts with the old visible frame dimensions');
-  assert.deepEqual(clipSize(enterFrame,enterFrame.last.clipPath),[enterFrame.width,enterFrame.height]);
-  const [,midHeight]=clipSize(enterFrame,enterFrame.middle.clipPath);
-  assert.ok(startHeight<midHeight&&midHeight<enterFrame.height,'the visible fullscreen frame grows at the midpoint');
-  assert.equal(leaveFrame.last.clipPath,enterFrame.first.clipPath,'closing fullscreen shrinks back to the windowed frame');
-  assert.notEqual(enterPicture.first.transform,'none','the live picture scales with the expanding frame');
+  assert.deepEqual(clipSize(leaveFrame,leaveFrame.first.clipPath),[leaveFrame.width,leaveFrame.height]);
+  const [endWidth,endHeight]=clipSize(leaveFrame,leaveFrame.last.clipPath);
+  assert.ok(Math.abs(endWidth-windowedSize.width)<3&&Math.abs(endHeight-windowedSize.height)<3,'fullscreen shrinks back to the windowed frame');
+  const [,midHeight]=clipSize(leaveFrame,leaveFrame.middle.clipPath);
+  assert.ok(endHeight<midHeight&&midHeight<leaveFrame.height,'the visible frame is already shrinking at the midpoint');
   assert.notEqual(leavePicture.last.transform,'none','the live picture scales down on close');
   await page.waitForFunction(()=>window.__fullscreenReveals.length===1);
   const [reveal]=await page.evaluate(()=>window.__fullscreenReveals);
@@ -332,13 +330,13 @@ try {
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>!document.fullscreenElement);
-  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),4,'keyboard fullscreen stays immediate');
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'keyboard fullscreen stays immediate');
   await page.emulateMedia({reducedMotion:'reduce'});
   await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
-  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),4,'reduced motion skips fullscreen animation');
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'reduced motion skips fullscreen animation');
   assert.equal(await page.evaluate(()=>window.__fullscreenReveals.length),1,'keyboard and reduced motion exits stay immediate');
   await play.click();await pause.waitFor();
   await second.click();

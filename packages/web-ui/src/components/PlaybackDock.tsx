@@ -46,7 +46,7 @@ export function usePlaybackSource<K extends PlaybackSource['kind']>(kind: K) {
 type Location = ReturnType<typeof useLocation>;
 type Session = {key: string; source: PlaybackSource; location: Location};
 type DockLayoutProps = {host: RefObject<HTMLDivElement|null>; minimized: boolean; children: ReactNode};
-const activePlayer = '.short-slot[data-active="true"] .player, .watch-main .player, .live-tv-player';
+const activePlayer = '.short-slot[data-active="true"] .player, .watch-view .player, .live-tv-player';
 
 class PlaybackDockLayout extends Component<DockLayoutProps, object, DOMRect|null> {
   private waiting?: MutationObserver;

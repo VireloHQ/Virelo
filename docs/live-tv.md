@@ -6,7 +6,7 @@ The player shows a progress bar for every stream. On-demand streams use their no
 
 While a channel plays, browse to another page to keep it playing in the miniplayer. Select **Expand player** to return to the guide or **Close miniplayer** to stop the stream.
 
-The player frame moves and resizes when switching to or from fullscreen with the player button, or when docking and restoring the miniplayer. The surrounding page fades back in after the player leaves fullscreen. The same video keeps playing. The app skips its motion when the system asks for reduced motion. When the browser or device handles fullscreen itself (including Escape), it controls that transition.
+The player enters fullscreen immediately. On leaving fullscreen with the player button, the frame shrinks back and the surrounding page fades in. The frame also moves when docking and restoring the miniplayer. The same video keeps playing. The app skips its motion when the system asks for reduced motion. When the browser or device handles fullscreen itself (including Escape), it controls that transition.
 
 Drag the picture to move it; it snaps to the nearest corner. The title and timeline stay visible. Hover, tap, or focus the picture to reveal the controls in your selected player style. Use the arrow keys on the focused picture to choose a corner, or focus the timeline to seek when supported.
 
