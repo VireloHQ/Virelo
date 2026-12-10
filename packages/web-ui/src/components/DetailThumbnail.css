@@ -22,13 +22,15 @@
 }
 
 .detail-thumbnail {
+  aspect-ratio:16 / 9;
   overflow:hidden;
   border:1px solid var(--line);
   border-radius:14px;
   background:var(--surface);
 }
 
-.detail-thumbnail img { display:block; width:100%; height:auto; }
+.detail-thumbnail[data-portrait] { aspect-ratio:9 / 16; }
+.detail-thumbnail img { display:block; width:100%; height:100%; object-fit:contain; }
 
 .detail-view.local-detail .detail-copy { max-width:42rem; }
 .detail-view.local-detail .detail-copy h1 {
