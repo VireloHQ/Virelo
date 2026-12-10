@@ -93,6 +93,9 @@
 }
 @media (max-width:900px) { .live-tv .content-heading:has(+ .live-tv-body > .live-tv-import-inline) { margin-bottom:10px; } }
 .live-tv-import { display:flex; flex:1 1 auto; flex-direction:column; gap:12px; min-height:0; }
+.live-tv-edit-title { margin:0; font-size:14px; font-weight:650; }
+.player-action-menu-panel .live-tv-import .virelo-confirm-footer { flex-wrap:wrap; }
+.player-action-menu-panel .live-tv-notice { padding:0; }
 .live-tv-import .live-tv-import-fields { display:flex; flex-direction:column; gap:12px; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
 .live-tv-import-fields > * { flex:none; min-width:0; }
 .live-tv-import .virelo-confirm-footer { display:flex; flex:none; flex-direction:row; margin:0; }

@@ -526,6 +526,18 @@ try {
   assert.equal(await editor.getByLabel('Stream link',{exact:true}).inputValue(),provider+manifestPath+'?key=fixture-token');
   await editor.getByRole('button',{name:'Cancel',exact:true}).click();
   await editor.waitFor({state:'hidden'});
+  const editAction=channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true});
+  const editPanel=frame.locator('.player-action-menu-panel');
+  await direct.click({button:'right'});
+  await editAction.click();
+  await editor.waitFor();
+  assert.equal(await editPanel.evaluate(panel=>panel.parentElement.dataset.panelSide),'bottom','narrow menus keep the edit form below their actions');
+  await editor.getByLabel('Stream link',{exact:true}).press('Escape');
+  await editor.waitFor({state:'hidden'});
+  assert.equal(await editAction.getAttribute('aria-expanded'),'false');
+  assert.ok(await editAction.evaluate(button=>button===document.activeElement),'closing the edit panel returns focus to the menu action');
+  await page.keyboard.press('Escape');
+  await channelMenu.waitFor({state:'hidden'});
   await page.setViewportSize({width:1440,height:900});
   // Finish the frame's responsive resize and dialog's focus restoration before opening a menu.
   await direct.evaluate(async button=>{
@@ -536,7 +548,15 @@ try {
   await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).waitFor();
   await page.keyboard.press('Escape');
   await direct.click({button:'right'});
-  await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).click();
+  await editAction.click();
+  await editor.waitFor();
+  assert.equal(await editAction.getAttribute('aria-expanded'),'true');
+  assert.ok(await editPanel.evaluate(panel=>{
+    const menu=panel.parentElement.getBoundingClientRect(),bounds=panel.getBoundingClientRect();
+    return (bounds.left>=menu.right || bounds.right<=menu.left)&&bounds.left>=0&&bounds.right<=innerWidth
+      &&bounds.top>=0&&bounds.bottom<=innerHeight;
+  }),'desktop editor is beside the context menu without overflowing');
+  assert.equal(await frame.locator('.live-tv-import-inline').count(),0,'the contextual editor does not open under the page header');
   await editor.getByLabel('Channel name').fill('Updated HLS');
   const editedPath='/edited/index.m3u8';
   await editor.getByLabel('Stream link',{exact:true}).fill(provider+editedPath);

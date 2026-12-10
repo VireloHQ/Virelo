@@ -59,7 +59,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
   const [statusFilter,setStatusFilter] = useState<StatusFilter>('all');
   const query = useDeferredValue(search.trim().toLocaleLowerCase());
   const [adding,setAdding] = useState(false);
-  const [editing,setEditing] = useState<{id:string;anchor:HTMLElement|null}|null>(null);
+  const [editing,setEditing] = useState<{id:string;anchor:HTMLElement|null;inMenu:boolean}|null>(null);
   const [menu,setMenu] = useState<{position:ContextMenuPosition;anchor:HTMLElement|null;index:number;label:string}|null>(null);
   const compact = useCompactDialog();
   const importTrigger = useRef<HTMLButtonElement>(null);
@@ -111,8 +111,8 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
       client.invalidateQueries({queryKey:['iptv-channels',result.id]}),
       client.invalidateQueries({queryKey:['iptv-sources']})
     ]);
+    editing?.anchor?.focus({preventScroll:true});
     choose(result.id,true);
-    closeEdit();
   }});
   const add = useMutation({mutationFn:async ({file,...input}:PlaylistInput) => {
     if (!file) return service.add(input);
@@ -174,24 +174,32 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
   function changeAdding(open:boolean) {
     if (add.isPending || update.isPending) return;
     add.reset();
-    if (open) { setEditing(null); setAdding(true); }
+    if (open) { setMenu(null); setEditing(null); setAdding(true); }
     else closeImport();
   }
-  function editStream(anchor:HTMLElement|null) {
+  function editStream(anchor:HTMLElement|null,inMenu:boolean) {
     if(!sourceId || !editable || add.isPending || update.isPending) return;
     setAdding(false);
     update.reset();
-    setEditing({id:sourceId,anchor});
+    setEditing({id:sourceId,anchor,inMenu});
   }
   function closeEdit() {
-    if(!compact) editing?.anchor?.focus({preventScroll:true});
-    setEditing(null);
+    if(!update.isPending)setEditing(null);
   }
 
   const canAdd = !sources.isPending && !sources.isError;
   const importId = id+'-import';
+  const editId=id+'-edit';
+  const menuEditing=Boolean(editing?.inMenu);
+  const editForm=editing&&(stream.data ?
+    <PlaylistImport key={editing.id} id={editId} compact={!menuEditing} inMenu={menuEditing} editing={stream.data} pending={update.isPending} error={update.error}
+      onImport={input=>update.mutate(input)} onCancel={closeEdit}/>
+    : <div className="live-tv-notice">
+      <p role={stream.isError?'alert':'status'}>{stream.isError?t(stream.error.message):t("Loading…")}</p>
+      <Button variant="secondary" onPress={closeEdit}>{t("Cancel")}</Button>
+    </div>);
   const checkLabel = checks.running?t("Cancel checks"):!visible.length||unchecked.length?t("Check channels"):t("Recheck channels");
-  return <div className="content-view live-tv" data-import-open={!minimized && compact && (adding || Boolean(editing && stream.data)) || undefined}>
+  return <div className="content-view live-tv" data-import-open={!minimized && ((compact && adding) || Boolean(editing && !menuEditing && stream.data)) || undefined}>
     {!minimized && <header className="content-heading">
       <div><h1>{t("Live TV")}</h1><p>{t("Watch channels from your own M3U or M3U8 playlists.")}</p></div>
       {canAdd && <Button ref={importTrigger} variant="secondary" aria-expanded={adding}
@@ -202,13 +210,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     <div className="live-tv-body">
     {!minimized && adding && <PlaylistImport id={importId} compact={compact} pending={add.isPending} error={add.error}
       onImport={input => add.mutate(input)} onCancel={() => changeAdding(false)}/>}
-    {!minimized && editing && (stream.data ?
-      <PlaylistImport key={editing.id} id={importId} compact={compact} editing={stream.data} pending={update.isPending} error={update.error}
-        onImport={input=>update.mutate(input)} onCancel={()=>{if(!update.isPending)closeEdit();}}/>
-      : <div className="live-tv-notice">
-        <p role={stream.isError?'alert':'status'}>{stream.isError?t(stream.error.message):t("Loading…")}</p>
-        <Button variant="secondary" onPress={closeEdit}>{t("Cancel")}</Button>
-      </div>)}
+    {!minimized && !menuEditing && editForm}
     <div className="live-tv-content">
     {!minimized && <>
     {admin}
@@ -243,7 +245,14 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
             <Select label={t("Playlist")} icon={<Playlist/>} value={source.id} options={playlists} onChange={choose}/>
             {editable && <Button variant="ghost" isIconOnly aria-label={t("Edit stream")}
               render={props=><button {...props} title={t("Edit stream")}/>}
-              onPress={event=>editStream(event.target instanceof HTMLElement?event.target:null)}>
+              onPress={event=>{
+                if(!(event.target instanceof HTMLElement)||add.isPending||update.isPending)return;
+                if(!compact){
+                  const {left,top,height}=event.target.getBoundingClientRect();
+                  setMenu({index:0,label:channelName(list[0],0),anchor:event.target,position:{x:left,y:top+height/2,keyboard:event.pointerType==='keyboard'}});
+                }
+                editStream(event.target,!compact);
+              }}>
               <PencilSimple size={17} aria-hidden="true"/>
             </Button>}
             <ConfirmationDialog key={source.id} triggerLabel={t("Remove playlist")} triggerIcon={<Trash size={17} aria-hidden="true"/>} triggerIconOnly triggerVariant="ghost"
@@ -299,10 +308,14 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
             </li>;
           })}
         </ul>
-        {menu && <PlayerActionMenu label={t("Channel actions")} position={menu.position} returnFocus={menu.anchor} onClose={()=>setMenu(null)} actions={[
+        {menu && <PlayerActionMenu label={t("Channel actions")} position={menu.position} returnFocus={menu.anchor}
+          onClose={()=>{setMenu(null);if(menuEditing)closeEdit();}}
+          panel={menuEditing?{id:editId,label:t("Edit stream"),content:editForm,pending:update.isPending,onClose:closeEdit}:undefined}
+          actions={[
           {label:t("Play"),icon:<Play/>,disabled:tuned===menu.index,action:(_,keyboard)=>tune(menu.index,!keyboard)},
           {label:t("Check {value0}",{value0:menu.label}),icon:<Pulse/>,disabled:checks.running,action:()=>void checks.run([menu.index])},
-          ...(editable?[{label:t("Edit stream"),icon:<PencilSimple/>,action:()=>editStream(menu.anchor)}]:[])
+          ...(editable?[{label:t("Edit stream"),icon:<PencilSimple/>,controls:editId,expanded:menuEditing,
+            action:()=>menuEditing?closeEdit():editStream(menu.anchor,true)}]:[])
         ]}/>}
         {visible.length > limit && <div className="live-tv-more"><Button variant="ghost" onPress={() => setLimit(value => value+pageSize)}>{t("Load more")}</Button></div>}
       </section>}
@@ -320,8 +333,8 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
   </div>;
 }
 
-function PlaylistImport({id,compact,editing,pending,error,onImport,onCancel}: {
-  id:string; compact:boolean; editing?:IptvStream; pending:boolean; error:Error|null; onImport:(input:PlaylistInput)=>void; onCancel:()=>void
+function PlaylistImport({id,compact,inMenu,editing,pending,error,onImport,onCancel}: {
+  id:string; compact:boolean; inMenu?:boolean; editing?:IptvStream; pending:boolean; error:Error|null; onImport:(input:PlaylistInput)=>void; onCancel:()=>void
 }) {
   const [mode,setMode] = useState<ImportMode>(editing?'stream':'url');
   const [name,setName] = useState(editing?.name??''), [url,setUrl] = useState(editing?.streamUrl??''), [paste,setPaste] = useState('');
@@ -343,6 +356,7 @@ function PlaylistImport({id,compact,editing,pending,error,onImport,onCancel}: {
   };
 
   const form = <form aria-labelledby={titleId} className="live-tv-import" onSubmit={event => { event.preventDefault(); if (!pending) submit(); }}>
+    {inMenu && <h2 id={titleId} className="live-tv-edit-title">{title}</h2>}
     <Fields className="virelo-confirm-body live-tv-import-fields">
       {!editing && <div className="live-tv-modes" role="group" aria-label={t("Import from")}>
         {importModes.map(({value,label,Icon}) => <Button key={value} type="button" variant={mode===value?'secondary':'ghost'}
@@ -371,6 +385,7 @@ function PlaylistImport({id,compact,editing,pending,error,onImport,onCancel}: {
       <Button type="submit" isPending={pending} isDisabled={pending || (mode==='file'&&!file)}>{editing?t("Save"):stream?t("Add stream"):t("Add playlist")}</Button>
     </Actions>
   </form>;
+  if (inMenu) return form;
   return compact ?
     <Modal.Backdrop isOpen onOpenChange={open => { if (!open) onCancel(); }}
       className="virelo-confirm-backdrop live-tv-import-backdrop" isDismissable={!pending} isKeyboardDismissDisabled={pending}>
