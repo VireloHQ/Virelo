@@ -44,9 +44,16 @@ try {
     HTMLMediaElement.prototype.canPlayType=function(type){return type==='application/vnd.apple.mpegurl'?'':canPlayType.call(this,type);};
     const animate=Element.prototype.animate;
     window.__playerModeMotion=[];
+    window.__fullscreenReveals=[];
     Element.prototype.animate=function(...args){
       const animation=animate.apply(this,args);
       queueMicrotask(()=>{
+        if(this.classList.contains('fullscreen-surroundings')){
+          const {x,y,width,height}=this.getBoundingClientRect();
+          const {pointerEvents,boxShadow}=getComputedStyle(this);
+          const frames=animation.effect.getKeyframes();
+          window.__fullscreenReveals.push({x,y,width,height,pointerEvents,boxShadow,opacity:frames.map(frame=>Number(frame.opacity)),duration:animation.effect.getTiming().duration});
+        }
         if(animation.id==='virelo-playback-mode'){
           const {duration,easing}=animation.effect.getTiming();
           const frames=animation.effect.getKeyframes();
@@ -311,6 +318,15 @@ try {
   assert.equal(leaveFrame.last.clipPath,enterFrame.first.clipPath,'closing fullscreen shrinks back to the windowed frame');
   assert.notEqual(enterPicture.first.transform,'none','the live picture scales with the expanding frame');
   assert.notEqual(leavePicture.last.transform,'none','the live picture scales down on close');
+  await page.waitForFunction(()=>window.__fullscreenReveals.length===1);
+  const [reveal]=await page.evaluate(()=>window.__fullscreenReveals);
+  const restored=await frame.locator('.live-tv-player').boundingBox();
+  for(const field of ['x','y','width','height'])assert.ok(Math.abs(reveal[field]-restored[field])<3,'the surround fade leaves the picture clear: '+field);
+  assert.deepEqual(reveal.opacity,[1,0]);
+  assert.equal(reveal.duration,200);
+  assert.equal(reveal.pointerEvents,'none','restored controls are immediately interactive');
+  assert.notEqual(reveal.boxShadow,'none','the outer page is shaded even for the embedded player');
+  await page.locator('.fullscreen-surroundings').waitFor({state:'detached'});
   assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
@@ -323,6 +339,7 @@ try {
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
   assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),4,'reduced motion skips fullscreen animation');
+  assert.equal(await page.evaluate(()=>window.__fullscreenReveals.length),1,'keyboard and reduced motion exits stay immediate');
   await play.click();await pause.waitFor();
   await second.click();
   await player.waitForFunction(()=>document.querySelector('video[aria-label="Studio Two"]')?.videoWidth===160);

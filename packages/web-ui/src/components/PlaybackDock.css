@@ -1,4 +1,5 @@
 .playback-dock { display:contents; }
+.fullscreen-surroundings { position:fixed; z-index:2147483647; pointer-events:none; box-shadow:0 0 0 200vmax #000; }
 .playback-dock[data-minimized="true"] {
   --mini-gap:16px;
   --mini-bottom:max(var(--mini-gap),env(safe-area-inset-bottom));

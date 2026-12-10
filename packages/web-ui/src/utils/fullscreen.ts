@@ -1,4 +1,5 @@
 import { animatePlaybackMode, canAnimatePlaybackMode, playbackBounds, playbackClip } from './playback-mode-motion';
+import { cssTimeToMilliseconds } from './motion-time';
 
 type WebkitDocument = Document & {
   webkitFullscreenElement?: Element | null;
@@ -14,6 +15,35 @@ type WebkitVideo = HTMLVideoElement & {
 type WindowedFrame = {bounds:DOMRect; radius:number};
 const windowedFrames = new WeakMap<HTMLElement,WindowedFrame>();
 const exiting = new WeakSet<HTMLElement>();
+
+function fitSurroundings(shade: HTMLElement, {left,top,width,height}: DOMRect) {
+  Object.assign(shade.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+}
+
+function coverSurroundings(container: HTMLElement, origin: WindowedFrame) {
+  // Use the outer page for Live TV so the header fades with the guide.
+  const page=container.ownerDocument.defaultView?.frameElement?.ownerDocument??container.ownerDocument;
+  const shade=page.createElement('div');
+  shade.className='fullscreen-surroundings';
+  shade.setAttribute('aria-hidden','true');
+  shade.style.borderRadius=origin.radius+'px';
+  fitSurroundings(shade,origin.bounds);
+  page.body.append(shade);
+  return shade;
+}
+
+function revealSurroundings(shade: HTMLElement, container: HTMLElement) {
+  if(!container.isConnected||!canAnimatePlaybackMode(shade)){shade.remove();return;}
+  fitSurroundings(shade,playbackBounds(container));
+  const tokens=shade.ownerDocument.defaultView?.getComputedStyle(shade);
+  const fade=shade.animate([{opacity:1},{opacity:0}],{
+    duration:cssTimeToMilliseconds(tokens?.getPropertyValue('--dur-short')??'')||200,
+    easing:tokens?.getPropertyValue('--ease-in-out-soft').trim()||'cubic-bezier(.37,0,.63,1)',
+    fill:'both',
+  });
+  const remove=()=>shade.remove();
+  void fade.finished.then(remove,remove);
+}
 
 function fullscreenMotion(container: HTMLElement, picture: HTMLElement, origin: WindowedFrame, leaving: boolean) {
   const full=playbackBounds(container), windowed=origin.bounds;
@@ -58,14 +88,21 @@ export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoE
     const origin=windowedFrames.get(container);
     const animations=motion&&origin&&document.fullscreenElement===container&&canAnimatePlaybackMode(container)
       ? fullscreenMotion(container,picture,origin,true) : [];
+    let shade:HTMLElement|undefined;
     try {
       if(animations.length)await Promise.allSettled(animations.map(animation=>animation.finished));
-      if(document.fullscreenElement)await document.exitFullscreen();
+      if(document.fullscreenElement) {
+        if(animations.length&&origin&&document.fullscreenElement===container)shade=coverSurroundings(container,origin);
+        await document.exitFullscreen();
+      }
     } catch {
       // The browser may have already left fullscreen.
+      shade?.remove();
+      shade=undefined;
     } finally {
       exiting.delete(container);
       animations.forEach(animation=>animation.cancel());
+      if(shade)revealSurroundings(shade,container);
     }
     return;
   }
