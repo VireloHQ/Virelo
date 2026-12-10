@@ -6,9 +6,13 @@ The player shows a progress bar for every stream. On-demand streams use their no
 
 While a channel plays, browse to another page to keep it playing in the miniplayer. Select **Expand player** to return to the guide or **Close miniplayer** to stop the stream.
 
+Entering and leaving fullscreen uses the browser's standard behavior. The frame moves when docking and restoring the miniplayer, while the same video keeps playing. The app skips the miniplayer animation when the system asks for reduced motion.
+
 Drag the picture to move it; it snaps to the nearest corner. The title and timeline stay visible. Hover, tap, or focus the picture to reveal the controls in your selected player style. Use the arrow keys on the focused picture to choose a corner, or focus the timeline to seek when supported.
 
 For a single HLS stream, choose **Add playlist → Stream link**, enter its HTTPS URL (for example, a link ending in `.m3u8`), and select **Add stream**. The stream appears as one channel and its connection is checked in the background. Use the hosted URL for an HLS manifest, not a local copy of the file. For a channel list imported from a file or pasted text, channel URLs must be absolute. Relative channel URLs in a remote list are resolved against that list's URL.
+
+Right-click a channel (or focus it and press **Shift+F10**) for **Play** and a connection check. For a source with one channel, **Edit stream** opens the name and HTTPS link fields beside the menu, or below its actions when space is tight. Press **Esc** to return to the menu. On a phone, the pencil by the playlist picker opens a dialog instead. Saving stops that channel if it was playing and checks the new link without playing it. Multi-channel playlists cannot be edited as a single stream. Self-hosted links still need to use an allowed origin.
 
 Virelo starts checking channel links in the background after you add a playlist. Checks run a few at a time, including channels behind **Load more**, without opening the player. Use the stop button to cancel; the pulse button lets you continue with unchecked channels or recheck the current filtered results. Click the result at the end of a row to check just that channel.
 

@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useLocation, useRouter } from '@tanstack/react-router';
 import type { SortKey } from '@virelo/core/media';
 import { t } from '@edition/i18n';
+import { canAnimatePlaybackMode, cancelPlaybackModeMotion, movePlaybackFrame, playbackBounds } from '../utils/playback-mode-motion';
 import './PlaybackDock.css';
 
 export interface WatchRouteSearch {
@@ -44,6 +45,58 @@ export function usePlaybackSource<K extends PlaybackSource['kind']>(kind: K) {
 
 type Location = ReturnType<typeof useLocation>;
 type Session = {key: string; source: PlaybackSource; location: Location};
+type DockLayoutProps = {host: RefObject<HTMLDivElement|null>; minimized: boolean; children: ReactNode};
+const activePlayer = '.short-slot[data-active="true"] .player, .watch-view .player, .live-tv-player';
+
+class PlaybackDockLayout extends Component<DockLayoutProps, object, DOMRect|null> {
+  private waiting?: MutationObserver;
+
+  getSnapshotBeforeUpdate(previous: DockLayoutProps) {
+    const {host,minimized}=this.props, node=host.current;
+    if (!node||previous.minimized===minimized||!canAnimatePlaybackMode(node)) return null;
+    const frame=node.querySelector<HTMLIFrameElement>('.live-tv-frame');
+    const picture=previous.minimized?node:(frame?.contentDocument??node).querySelector<HTMLElement>(activePlayer);
+    return picture?playbackBounds(picture):null;
+  }
+
+  componentDidUpdate(previous: DockLayoutProps, _state: object, from?: DOMRect|null) {
+    const {host,minimized}=this.props, node=host.current;
+    if (previous.minimized===minimized) return;
+    this.waiting?.disconnect();
+    if (!node||!from) return;
+    const frame=node.querySelector<HTMLIFrameElement>('.live-tv-frame');
+    const doc=frame?.contentDocument;
+    const player=(doc??node).querySelector<HTMLElement>(activePlayer);
+    if (!player) return;
+    cancelPlaybackModeMotion(node);
+    cancelPlaybackModeMotion(player);
+    if (!frame||!doc) {
+      movePlaybackFrame(minimized?node:player,from);
+      return;
+    }
+    cancelPlaybackModeMotion(frame);
+    const innerDock=doc.querySelector('.playback-dock'), root=doc.getElementById('root');
+    if(!innerDock||!root)return;
+    const whenFrameReady=()=>{
+      if(innerDock.hasAttribute('data-minimized')!==minimized)return;
+      this.waiting?.disconnect();
+      // Match the frame's new height before moving it; the regular resize observer follows.
+      frame.style.height=Math.ceil(root.getBoundingClientRect().height)+'px';
+      if(minimized)movePlaybackFrame(node,from);
+      else movePlaybackFrame(frame,from,player);
+    };
+    this.waiting=new MutationObserver(whenFrameReady);
+    this.waiting.observe(innerDock,{attributes:true,attributeFilter:['data-minimized']});
+    whenFrameReady();
+  }
+
+  componentWillUnmount() { this.waiting?.disconnect(); }
+
+  render() {
+    const {host,minimized,children}=this.props;
+    return <div className="playback-dock" data-minimized={minimized || undefined} ref={host}>{children}</div>;
+  }
+}
 
 export function PlaybackDock({ source, playbackPath, render, children }: {
   source: PlaybackSource | null;
@@ -77,9 +130,9 @@ export function PlaybackDock({ source, playbackPath, render, children }: {
       restore: () => void router.navigate({to: session.location.pathname, search: () => session.location.search as never, hash: session.location.hash}),
       close: () => { setSaved(null); setPlayed(null); }
     }}>
-      <div className="playback-dock" data-minimized={minimized || undefined} ref={host}>
+      <PlaybackDockLayout minimized={minimized} host={host}>
         {render(session.source.kind)}
-      </div>
+      </PlaybackDockLayout>
     </PlaybackDockContext.Provider>}
   </>;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { cancelPlaybackModeMotion } from '../utils/playback-mode-motion';
 
 type Corner = `${'top'|'bottom'}-${'left'|'right'}`;
 type Grab = { node:HTMLElement; id:number; x:number; y:number; corner:Corner; start:DOMRect;
@@ -55,6 +56,7 @@ export function useMiniplayerDrag() {
       if(event.button!==0 || !event.isPrimary || grab.current || (event.target as Element).closest('button,input')) return;
       const node=host(event.currentTarget);
       if(!node) return;
+      cancelPlaybackModeMotion(node);
       const start=node.getBoundingClientRect(), {x,y}=point(event);
       const corner=(node.dataset.corner || 'bottom-right') as Corner;
       animation.current?.cancel();
@@ -84,6 +86,7 @@ export function useMiniplayerDrag() {
         || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
       const node=host(event.currentTarget);
       if(!node) return;
+      cancelPlaybackModeMotion(node);
       const [y,x]=(node.dataset.corner || 'bottom-right').split('-') as ['top'|'bottom','left'|'right'];
       event.preventDefault();
       snap(node,`${event.key==='ArrowUp'?'top':event.key==='ArrowDown'?'bottom':y}-${event.key==='ArrowLeft'?'left':event.key==='ArrowRight'?'right':x}`);

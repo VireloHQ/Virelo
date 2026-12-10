@@ -775,7 +775,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       queuePosition={queue&&queueIndex!==undefined?`${queueIndex+1} / ${queue.length}`:undefined}
       shuffled={shuffled} onShuffle={onShuffle} repeat={repeat} onRepeat={changeRepeat}
       onToggle={toggle} onSeek={seek} onSeekBy={seekBy} onPrev={handlePrevious} onNext={onNext}
-      onVolume={setVol} onMute={toggleMute} onFullscreen={()=>void fullscreen()} onPip={()=>void togglePip()}
+      onVolume={setVol} onMute={toggleMute} onFullscreen={fullscreen} onPip={()=>void togglePip()}
       favorite={<FavoriteButton item={item} iconOnly/>} settings={playbackSettings()}/>}
     {!minimized&&contextPosition&&shorts&&<ShortsContextMenu item={item} position={contextPosition} returnFocus={videoRef.current}
       onPlay={()=>{wantsPlayback.current=true;setPlayRequested(true);requestVideoPlayback();}}

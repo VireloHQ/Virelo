@@ -14,8 +14,9 @@ function encode(name, args) { execFileSync(ffmpeg, ['-hide_banner', '-loglevel',
 encode('intro.mp4', ['-f','lavfi','-i','color=black:s=320x180:r=15:d=3','-f','lavfi','-i','testsrc2=s=320x180:r=15:d=5','-filter_complex','[0:v][1:v]concat=n=2:v=1:a=0[v]','-map','[v]','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart']);
 encode('ac3.mkv', ['-i',join(folder,'intro.mp4'),'-f','lavfi','-i','sine=frequency=600:duration=8','-map','0:v','-map','1:a','-c:v','copy','-c:a','ac3','-shortest']);
 encode('portrait.mp4', ['-f','lavfi','-i','testsrc2=s=180x320:r=15:d=2','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart']);
+encode('recording.mp4', ['-f','lavfi','-i','testsrc2=s=228x194:r=15:d=2','-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart']);
 encode('tiny.webm', ['-f','lavfi','-i','color=red:s=160x90:r=30:d=0.15','-c:v','libvpx-vp9']);
-const names = ['intro.mp4','ac3.mkv','portrait.mp4','tiny.webm'];
+const names = ['intro.mp4','ac3.mkv','portrait.mp4','recording.mp4','tiny.webm'];
 const blobs = new Map(await Promise.all(names.map(async name => [name, await readFile(join(folder,name))])));
 const browser = await chromium.launch({headless:true,executablePath:process.env.VIRELO_TEST_CHROMIUM});
 let checks = 0;
@@ -126,7 +127,22 @@ try {
   const image=page.locator('.detail-thumbnail'),copy=page.locator('.detail-copy');
   let frame=await image.boundingBox(),text=await copy.boundingBox();
   check(frame.width>500&&frame.x+frame.width<text.x,'desktop local detail gives the landscape frame room beside the title');
+  const recordingId=await page.evaluate(async()=>(await window.__library.listStoredMedia()).find(item=>item.filename==='recording.mp4').id);
+  await page.goto(base+'/app/title/'+recordingId);
+  await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth===228);
+  const checkRecordingFrame=async label=>{
+    const fits=await image.locator('img').evaluate(img=>{
+      const rect=img.getBoundingClientRect();
+      return Math.abs(rect.height-rect.width*img.naturalHeight/img.naturalWidth)<1
+        &&Math.abs(rect.width-img.parentElement.clientWidth)<1;
+    });
+    check(fits,label+' near-square thumbnail fills its frame at its original ratio');
+  };
+  await checkRecordingFrame('Desktop');
+  await page.locator('.splash-screen').waitFor({state:'hidden'});
+  await page.screenshot({path:join(folder,'detail-recording.png')});
   await page.setViewportSize({width:390,height:844});
+  await checkRecordingFrame('Mobile');
   await page.goto(base+'/app/title/'+watchId);
   await page.waitForFunction(()=>document.querySelector('.detail-thumbnail img')?.naturalWidth>1);
   frame=await image.boundingBox();text=await copy.boundingBox();

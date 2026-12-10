@@ -10,6 +10,7 @@ export type IptvChannelInfo=Omit<IptvChannel,'url'>;
 export type IptvSourceInfo={id:string;name:string};
 export type IptvSource=IptvSourceInfo&{channels:IptvChannel[]};
 export type IptvImport={name:string;url?:string;text?:string;streamUrl?:string};
+export type IptvStream={name:string;streamUrl:string};
 export type IptvCheckResult=({status:'responding';milliseconds:number}|{status:'unavailable'|'unconfirmed'|'not-allowed'})&{checkedAt?:number};
 export type IptvCachedCheck=IptvCheckResult&{index:number;checkedAt:number};
 export type IptvGuide={channels:IptvChannelInfo[];checks:IptvCachedCheck[]};

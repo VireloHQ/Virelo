@@ -146,6 +146,36 @@ try {
   await screen.getByRole('button',{name:'Try again',exact:true}).click();
   await retrying.waitFor();
   assert.equal(requests[1]-beforeOutage,5,'manual retry resets the automatic retry budget');
+  if (!web) {
+    await screen.locator('.content-heading').getByRole('button',{name:'Add playlist',exact:true}).click();
+    await form.getByRole('button',{name:'Stream link',exact:true}).click();
+    await form.getByLabel('Channel name').fill('Direct relay');
+    await form.getByLabel('Stream link',{exact:true}).fill(provider+'/0/index.m3u8');
+    await form.getByRole('button',{name:'Add stream',exact:true}).click();
+    const direct=screen.getByRole('button',{name:'Direct relay',exact:true});
+    await form.waitFor({state:'hidden'});
+    await direct.click();
+    await waitForPlayback();
+    await direct.click({button:'right'});
+    await screen.getByRole('menuitem',{name:'Edit stream',exact:true}).click();
+    const editor=screen.getByRole('form',{name:'Edit stream',exact:true});
+    const link=editor.getByLabel('Stream link',{exact:true});
+    assert.equal(await link.inputValue(),provider+'/0/index.m3u8');
+    const changed=provider+'/0/index.m3u8?edited=1';
+    await link.fill(changed);
+    await editor.getByLabel('Channel name').fill('Edited relay');
+    await editor.getByRole('button',{name:'Save',exact:true}).click();
+    await editor.waitFor({state:'hidden'});
+    await screen.getByRole('button',{name:'Edited relay',exact:true}).waitFor();
+    assert.equal(await video.count(),0,'saving a new stream address closes the old player');
+    const sources=await (await page.request.get(base+api+'/sources')).json();
+    const source=sources.find(source=>source.name==='Edited relay');
+    assert.ok(source);
+    assert.ok(!sources.some(source=>source.name==='Direct relay'));
+    const saved=await (await page.request.get(base+api+'/sources/'+source.id+'/stream')).json();
+    assert.equal(saved.streamUrl,changed);
+    console.log('PASS npm: existing direct streams can be edited in place from the channel context menu.');
+  }
   assert.deepEqual(errors,[]);
   console.log(`PASS ${edition}: Live TV reconnects after playback starts, cancels on channel change, and stops after three retries.`);
 } finally {

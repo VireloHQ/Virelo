@@ -42,6 +42,27 @@ try {
   await context.addInitScript(()=>{
     const canPlayType=HTMLMediaElement.prototype.canPlayType;
     HTMLMediaElement.prototype.canPlayType=function(type){return type==='application/vnd.apple.mpegurl'?'':canPlayType.call(this,type);};
+    const animate=Element.prototype.animate;
+    window.__playerModeMotion=[];
+    Element.prototype.animate=function(...args){
+      const animation=animate.apply(this,args);
+      queueMicrotask(()=>{
+        if(animation.id==='virelo-playback-mode'){
+          const {duration,easing}=animation.effect.getTiming();
+          const frames=animation.effect.getKeyframes();
+          const first=frames[0],last=frames.at(-1);
+          const time=animation.currentTime;
+          animation.currentTime=duration/2;
+          const {transform}=getComputedStyle(this);
+          animation.currentTime=time??0;
+          window.__playerModeMotion.push({
+            first,last,middle:{transform},duration,easing,
+            transformOffsets:frames.filter(frame=>frame.transform!==undefined).map(frame=>frame.computedOffset)
+          });
+        }
+      });
+      return animation;
+    };
   });
   const requests=[];
   const segments=(await readFile(join(directory,'index.m3u8'),'utf8')).match(/#EXTINF:[^\r\n]+\r?\n[^\r\n]+/g);
@@ -221,8 +242,17 @@ try {
   const checksBeforePlay=requests.length;
   await first.click();
   await player.waitForFunction(()=>{const video=document.querySelector('video');return video?.videoWidth===160&&!video.paused&&video.currentTime>.05;});
+  assert.equal(await first.getAttribute('aria-pressed'),'true');
+  assert.equal(await second.getAttribute('aria-pressed'),'false');
+  assert.equal(await first.evaluate(button=>getComputedStyle(button.closest('li')).boxShadow),'none','selected channel has no inset stripe');
   assert.ok(requests.some(path=>/^\/one\/index\d+\.ts$/.test(path)));
   assert.ok(!requests.slice(checksBeforePlay).some(path=>path.startsWith('/two/')));
+  await first.click({button:'right'});
+  const channelMenu=frame.getByRole('menu',{name:'Channel actions',exact:true});
+  await channelMenu.getByRole('menuitem',{name:'Check Studio One',exact:true}).waitFor();
+  assert.equal(await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).count(),0,'a multi-channel playlist is not edited as one stream');
+  await page.keyboard.press('Escape');
+  assert.ok(await first.evaluate(button=>button===document.activeElement),'closing the context menu restores focus');
   const liveTransport=frame.locator('.player-controls[data-live="true"]');
   await page.evaluate(()=>localStorage.setItem('virelo.appearance.v1',JSON.stringify({controllerStyle:'theater',accentColor:'#c3a6ff'})));
   await player.waitForFunction(()=>document.querySelector('.player-controls')?.getAttribute('data-controller-style')==='theater');
@@ -251,11 +281,31 @@ try {
   await video.click({button:'right',position:{x:12,y:20}});
   await frame.getByRole('menu',{name:'Video actions',exact:true}).waitFor();
   await page.keyboard.press('Escape');
-  await liveTransport.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const fullscreen=liveTransport.getByRole('button',{name:'Fullscreen',exact:true});
+  const fullscreenVideo=await video.elementHandle();
+  const playerBounds=()=>video.evaluate(element=>element.closest('.player').getBoundingClientRect().toJSON());
+  const windowed=await playerBounds();
+  await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'entering fullscreen uses the browser without an app animation');
   assert.ok(await seek.isVisible());
-  await liveTransport.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
+  const checkTiming=({duration,easing})=>{
+    assert.equal(duration,300);
+    assert.equal(easing,'cubic-bezier(0.45, 0, 0.55, 1)');
+  };
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'leaving fullscreen uses the browser without an app animation');
+  const restored=await playerBounds();
+  for(const field of ['x','y','width','height'])assert.ok(Math.abs(restored[field]-windowed[field])<3,'fullscreen restores the original frame '+field);
+  assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
+  await fullscreen.press('Enter');
+  await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
+  await fullscreen.press('Enter');
+  await player.waitForFunction(()=>!document.fullscreenElement);
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'keyboard fullscreen stays immediate');
+  await page.emulateMedia({reducedMotion:'reduce'});
   await play.click();await pause.waitFor();
   await second.click();
   await player.waitForFunction(()=>document.querySelector('video[aria-label="Studio Two"]')?.videoWidth===160);
@@ -296,11 +346,25 @@ try {
   await video.evaluate(element=>{delete element.seekable;element.currentTime=4;});
   await video.hover({position:{x:12,y:20}});await play.click();
   await player.waitForFunction(()=>{const v=document.querySelector('video');return !v.paused&&v.currentTime>4;});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const beforeDock=await frame.locator('.live-tv-player').boundingBox();
   await page.goBack();
   assert.equal(new URL(page.url()).pathname,'/app/library');
   assert.ok(await page.locator('.topbar').evaluate((current,previous)=>current===previous,nav));
   const mini=frame.getByRole('group',{name:'Miniplayer',exact:true});
   await mini.waitFor();
+  await page.waitForFunction(()=>window.__playerModeMotion.length===1);
+  const [dockMotion]=await page.evaluate(()=>window.__playerModeMotion);
+  checkTiming(dockMotion);
+  const miniDock=page.locator('.playback-dock[data-minimized="true"]');
+  const dockBounds=await miniDock.evaluate(async (node,motion)=>{
+    await Promise.all(node.getAnimations().map(animation=>animation.finished));
+    const to=node.getBoundingClientRect(), from=new DOMMatrix(motion.first.transform), mid=new DOMMatrix(motion.middle.transform);
+    return {x:to.x+from.e,y:to.y+from.f,width:to.width*from.a,height:to.height*from.d,midY:to.y+mid.f,endY:to.y};
+  },dockMotion);
+  for(const field of ['x','y','width','height'])assert.ok(Math.abs(dockBounds[field]-beforeDock[field])<3,'the dock starts at the old frame '+field);
+  assert.ok(Math.abs(dockBounds.y-dockBounds.endY)>20,'the dock travels to the edge rather than fading in there');
+  assert.ok((dockBounds.midY-dockBounds.y)*(dockBounds.endY-dockBounds.midY)>0,'the dock passes through an intermediate position');
   assert.equal(await mini.getAttribute('data-controller-style'),'theater');
   assert.ok(await mini.getByRole('slider',{name:'Seek',exact:true}).isEnabled());
   await player.waitForFunction(()=>{
@@ -322,11 +386,20 @@ try {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL('**/app/live-tv');
   await first.waitFor();
+  await page.waitForFunction(()=>window.__playerModeMotion.length===2);
+  const restoreMotion=await page.evaluate(()=>window.__playerModeMotion.at(-1));
+  checkTiming(restoreMotion);
+  assert.deepEqual(restoreMotion.transformOffsets,[0,1],'the picture keeps moving as the guide starts to reappear');
+  assert.notEqual(restoreMotion.first.transform,'none','the old mini picture moves back into the guide');
+  assert.notEqual(restoreMotion.first.clipPath,restoreMotion.last.clipPath,'the guide is not visible inside the moving player frame');
+  await page.locator('.live-tv-frame').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.ok(await video.evaluate((current,previous)=>current===previous,videoNode),'expanding keeps the same HLS player');
   await video.hover({position:{x:12,y:20}});
   assert.equal(await liveTransport.getByRole('button',{name:'Minimize player',exact:true}).count(),0,'Live TV has no manual minimize button');
   await page.goBack();
   await mini.waitFor();
+  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),2,'reduced motion skips docking animation');
   await mini.press('ArrowRight');
   await mini.getByRole('button',{name:'Close miniplayer',exact:true}).click();
   await page.locator('.live-tv-frame').waitFor({state:'detached'});
@@ -481,7 +554,57 @@ try {
   assert.equal(await frame.locator('.live-channels > li').count(),1);
   await frame.getByRole('button',{name:/^Check Direct HLS: [1-9]\d* ms$/}).waitFor();
   assert.equal(requests.filter(path=>path===manifestPath).length,1,'only the background check reads the direct stream before playback');
-  await direct.click();
+  const editor=frame.getByRole('form',{name:'Edit stream',exact:true});
+  await frame.getByRole('button',{name:'Edit stream',exact:true}).click();
+  assert.equal(await editor.getByLabel('Stream link',{exact:true}).inputValue(),provider+manifestPath+'?key=fixture-token');
+  await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  const editAction=channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true});
+  const editPanel=frame.locator('.player-action-menu-panel');
+  await direct.click({button:'right'});
+  await editAction.click();
+  await editor.waitFor();
+  assert.equal(await editPanel.evaluate(panel=>panel.parentElement.dataset.panelSide),'bottom','narrow menus keep the edit form below their actions');
+  await editor.getByLabel('Stream link',{exact:true}).press('Escape');
+  await editor.waitFor({state:'hidden'});
+  assert.equal(await editAction.getAttribute('aria-expanded'),'false');
+  assert.ok(await editAction.evaluate(button=>button===document.activeElement),'closing the edit panel returns focus to the menu action');
+  await page.keyboard.press('Escape');
+  await channelMenu.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1440,height:900});
+  // Finish the frame's responsive resize and dialog's focus restoration before opening a menu.
+  await direct.evaluate(async button=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    button.focus({preventScroll:true});
+  });
+  await direct.press('Shift+F10');
+  await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await direct.click({button:'right'});
+  await editAction.click();
+  await editor.waitFor();
+  assert.equal(await editAction.getAttribute('aria-expanded'),'true');
+  assert.ok(await editPanel.evaluate(panel=>{
+    const menu=panel.parentElement.getBoundingClientRect(),bounds=panel.getBoundingClientRect();
+    return (bounds.left>=menu.right || bounds.right<=menu.left)&&bounds.left>=0&&bounds.right<=innerWidth
+      &&bounds.top>=0&&bounds.bottom<=innerHeight;
+  }),'desktop editor is beside the context menu without overflowing');
+  assert.equal(await frame.locator('.live-tv-import-inline').count(),0,'the contextual editor does not open under the page header');
+  await editor.getByLabel('Channel name').fill('Updated HLS');
+  const editedPath='/edited/index.m3u8';
+  await editor.getByLabel('Stream link',{exact:true}).fill(provider+editedPath);
+  await editor.getByRole('button',{name:'Save',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  const edited=frame.getByRole('button',{name:'Updated HLS',exact:true});
+  await frame.getByRole('button',{name:/^Check Updated HLS: [1-9]\d* ms$/}).waitFor();
+  assert.equal(requests.filter(path=>path===editedPath).length,1,'the edited link is checked once, without starting playback');
+  assert.equal(await frame.locator('video').count(),0);
+  await page.reload();
+  await frame.getByRole('button',{name:'Playlist',exact:true}).click();
+  await frame.getByRole('option',{name:'Updated HLS',exact:true}).click();
+  await edited.waitFor();
+  assert.equal(await direct.count(),0,'the old row was replaced rather than duplicated');
+  await edited.click();
   await page.waitForFunction(()=>{
     const video=document.querySelector('.live-tv-frame')?.contentDocument?.querySelector('video');
     return video&&!video.paused&&video.currentTime>.15;

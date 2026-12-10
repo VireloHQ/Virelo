@@ -23,6 +23,23 @@
 .player.controls-visible .player-caption { translate:0 calc(var(--caption-bottom) - var(--player-controls-height,112px)); }
 
 .player-action-menu { z-index:180; width:224px; }
+.player-action-menu-panel { min-height:0; padding:12px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.player-action-menu-panel:focus { outline:none; }
+.player-action-menu-panel:focus-visible { outline:2px solid var(--color-focus); outline-offset:-2px; }
+.player-action-menu[data-panel-side="bottom"] > .player-action-menu-panel { margin-top:4px; border-top:1px solid var(--line); }
+.player-action-menu:is([data-panel-side="left"],[data-panel-side="right"]) > .player-action-menu-panel {
+  --panel-viewport-top:var(--live-tv-viewport-top,0px);
+  --panel-viewport-bottom:min(100dvh,calc(var(--panel-viewport-top) + var(--live-tv-viewport-height,100dvh)));
+  position:absolute; top:0; width:var(--action-panel-width);
+  max-height:max(0px,calc(var(--panel-viewport-bottom) - var(--panel-viewport-top) - 32px));
+  translate:0 clamp(calc(var(--panel-viewport-top) + 16px - var(--action-menu-top)),0px,calc(var(--panel-viewport-bottom) - 16px - var(--action-menu-top) - 100%));
+  border-radius:inherit; background:inherit; box-shadow:inherit; backdrop-filter:inherit;
+}
+.player-action-menu[data-panel-side="left"] > .player-action-menu-panel { right:calc(100% + 8px); }
+.player-action-menu[data-panel-side="right"] > .player-action-menu-panel { left:calc(100% + 8px); }
+.player-action-menu[data-panel-side="left"] .player-action-menu-caret { rotate:180deg; }
+.player-action-menu[data-panel-side="bottom"] .player-action-menu-caret { rotate:90deg; }
+.player-action-menu-content > button[aria-expanded="true"] { background:var(--control-hover); }
 .player-action-menu-content>button,.player-action-menu-content>.video-settings>button { width:100%; min-height:44px; display:flex; align-items:center; gap:10px; border:0; border-radius:4px; padding:8px 10px; background:transparent; color:inherit; text-align:left; font-size:13px; cursor:pointer; }
 .player-action-menu-content :is(button:hover,button[aria-checked="true"],button[aria-expanded="true"]) { background:rgba(255,255,255,.08); }
 .player-action-menu-content button:focus-visible { outline:2px solid var(--color-focus); outline-offset:-2px; }

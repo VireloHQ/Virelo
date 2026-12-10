@@ -6,7 +6,7 @@ import type { DataUsage } from '../../src/types';
 import type { PlaylistDetail, PlaylistSummary, PlaylistWrite } from './types';
 import type { CustomCommand, CustomCommandDefinition } from '../../src/custom-command-types';
 import type { Announcement,AnnouncementWrite,NotificationPage } from '../../src/notification-types';
-import type { IptvCheckResult,IptvGuide,IptvImport,IptvSourceInfo } from '@virelo/core/iptv';
+import type { IptvCheckResult,IptvGuide,IptvImport,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
 
 export interface QualityTranscodeState {
   status:string;
@@ -41,6 +41,8 @@ export const api = {
     sources:()=>request<IptvSourceInfo[]>('/api/iptv/sources'),
     channels:(id:string)=>request<IptvGuide>('/api/iptv/sources/'+encodeURIComponent(id)),
     add:(input:IptvImport)=>request<IptvSourceInfo>('/api/iptv/sources',{method:'POST',body:JSON.stringify(input)}),
+    stream:(id:string)=>request<IptvStream>('/api/iptv/sources/'+encodeURIComponent(id)+'/stream'),
+    updateStream:(id:string,input:IptvStream)=>request<IptvSourceInfo>('/api/iptv/sources/'+encodeURIComponent(id)+'/stream',{method:'PUT',body:JSON.stringify(input)}),
     remove:(id:string)=>request<{ok:boolean}>('/api/iptv/sources/'+encodeURIComponent(id),{method:'DELETE'}),
     check:(sourceId:string,channel:number,signal:AbortSignal)=>request<IptvCheckResult>('/api/iptv/check',{method:'POST',
       body:JSON.stringify({sourceId,channel}),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])}),
