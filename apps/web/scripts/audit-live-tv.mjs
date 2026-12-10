@@ -47,7 +47,11 @@ try {
     Element.prototype.animate=function(...args){
       const animation=animate.apply(this,args);
       queueMicrotask(()=>{
-        if(animation.id==='virelo-playback-mode') window.__playerModeMotion.push(animation.effect.getKeyframes()[0].transform);
+        if(animation.id==='virelo-playback-mode'){
+          const {duration,easing}=animation.effect.getTiming();
+          const {transform,opacity}=animation.effect.getKeyframes()[0];
+          window.__playerModeMotion.push({transform,opacity:Number(opacity),duration,easing});
+        }
       });
       return animation;
     };
@@ -277,7 +281,9 @@ try {
   assert.ok(await seek.isVisible());
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
-  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion),['scale(0.98)','scale(0.98)'],'pointer fullscreen entry and exit animate the picture');
+  const timing={duration:360,easing:'cubic-bezier(0.37, 0, 0.63, 1)'};
+  const fullscreenMotion={transform:'scale(0.98)',opacity:.92,...timing};
+  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion),[fullscreenMotion,fullscreenMotion],'fullscreen uses gentler timing and opacity in both directions');
   assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
@@ -336,7 +342,9 @@ try {
   assert.ok(await page.locator('.topbar').evaluate((current,previous)=>current===previous,nav));
   const mini=frame.getByRole('group',{name:'Miniplayer',exact:true});
   await mini.waitFor();
-  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),1,'the outer Live TV dock animates once');
+  assert.deepEqual(await page.evaluate(()=>window.__playerModeMotion),[
+    {transform:'translateY(12px) scale(0.97)',opacity:.85,...timing}
+  ],'the outer Live TV dock uses the same timing');
   await page.locator('.playback-dock[data-minimized="true"]').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   assert.equal(await mini.getAttribute('data-controller-style'),'theater');
   assert.ok(await mini.getByRole('slider',{name:'Seek',exact:true}).isEnabled());
@@ -359,7 +367,8 @@ try {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL('**/app/live-tv');
   await first.waitFor();
-  assert.equal(await player.evaluate(()=>window.__playerModeMotion.at(-1)),'translateY(4px)','restoring animates just the player inside the frame');
+  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion.at(-1)),
+    {transform:'translateY(4px)',opacity:.92,...timing},'restoring uses the same timing inside the frame');
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.ok(await video.evaluate((current,previous)=>current===previous,videoNode),'expanding keeps the same HLS player');
   await video.hover({position:{x:12,y:20}});

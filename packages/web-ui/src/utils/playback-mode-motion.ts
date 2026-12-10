@@ -13,10 +13,10 @@ export function animatePlaybackMode(node: HTMLElement, mode: 'dock' | 'restore' 
     ? `translateY(${node.dataset.corner?.startsWith('top-') ? '-' : ''}12px) scale(.97)`
     : mode === 'restore' ? 'translateY(4px)' : 'scale(.98)';
   const animation = node.animate(
-    [{ transform, opacity: mode === 'dock' ? .65 : .85 }, { transform: 'none', opacity: 1 }],
+    [{ transform, opacity: mode === 'dock' ? .85 : .92 }, { transform: 'none', opacity: 1 }],
     {
-      duration: cssTimeToMilliseconds(tokens.getPropertyValue(mode === 'dock' ? '--dur-long' : '--dur-short')) || 200,
-      easing: tokens.getPropertyValue('--ease-out').trim() || 'cubic-bezier(.23,1,.32,1)',
+      duration: cssTimeToMilliseconds(tokens.getPropertyValue('--dur-player-mode')) || 360,
+      easing: tokens.getPropertyValue('--ease-in-out-soft').trim() || 'cubic-bezier(.37,0,.63,1)',
     },
   );
   animation.id = 'virelo-playback-mode';
