@@ -14,8 +14,8 @@ export function animatePlaybackMode(node: HTMLElement, frames: Keyframe[], hold 
   if (!canAnimatePlaybackMode(node)) return;
   const tokens = node.ownerDocument.defaultView?.getComputedStyle(node);
   const animation = node.animate(frames,{
-    duration: cssTimeToMilliseconds(tokens?.getPropertyValue('--dur-player-mode') ?? '') || 360,
-    easing: tokens?.getPropertyValue('--ease-in-out-soft').trim() || 'cubic-bezier(.37,0,.63,1)',
+    duration: cssTimeToMilliseconds(tokens?.getPropertyValue('--dur-player-mode') ?? '') || 300,
+    easing: tokens?.getPropertyValue('--ease-in-out-soft').trim() || 'cubic-bezier(.45,0,.55,1)',
     fill:hold?'forwards':'none',
   });
   animation.id = 'virelo-playback-mode';
@@ -46,6 +46,6 @@ export function movePlaybackFrame(node: HTMLElement, from: DOMRect, part?: HTMLE
   // Restore the picture across the iframe boundary without dragging the guide with it.
   if (part) {
     const clipPath=playbackClip(outer,to);
-    animatePlaybackMode(node,[{...start,clipPath},{...end,clipPath,offset:.85},{...end,clipPath:playbackClip(outer,outer)}]);
+    animatePlaybackMode(node,[{...start,clipPath},{clipPath,offset:.85},{...end,clipPath:playbackClip(outer,outer)}]);
   } else animatePlaybackMode(node,[start,end]);
 }

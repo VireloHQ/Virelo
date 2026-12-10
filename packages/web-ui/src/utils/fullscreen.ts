@@ -38,7 +38,7 @@ function revealSurroundings(shade: HTMLElement, container: HTMLElement) {
   const tokens=shade.ownerDocument.defaultView?.getComputedStyle(shade);
   const fade=shade.animate([{opacity:1},{opacity:0}],{
     duration:cssTimeToMilliseconds(tokens?.getPropertyValue('--dur-short')??'')||200,
-    easing:tokens?.getPropertyValue('--ease-in-out-soft').trim()||'cubic-bezier(.37,0,.63,1)',
+    easing:tokens?.getPropertyValue('--ease-in-out-soft').trim()||'cubic-bezier(.45,0,.55,1)',
     fill:'both',
   });
   const remove=()=>shade.remove();

@@ -63,7 +63,8 @@ try {
           const {clipPath,transform}=getComputedStyle(this);
           animation.currentTime=time??0;
           window.__playerModeMotion.push({
-            first,last,middle:{clipPath,transform},duration,easing,width:this.offsetWidth,height:this.offsetHeight
+            first,last,middle:{clipPath,transform},duration,easing,width:this.offsetWidth,height:this.offsetHeight,
+            transformOffsets:frames.filter(frame=>frame.transform!==undefined).map(frame=>frame.computedOffset)
           });
         }
       });
@@ -300,8 +301,8 @@ try {
   await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
   const checkTiming=({duration,easing})=>{
-    assert.equal(duration,360);
-    assert.equal(easing,'cubic-bezier(0.37, 0, 0.63, 1)');
+    assert.equal(duration,300);
+    assert.equal(easing,'cubic-bezier(0.45, 0, 0.55, 1)');
   };
   const [leaveFrame,leavePicture]=await player.evaluate(()=>window.__playerModeMotion);
   for (const motion of [leaveFrame,leavePicture]) checkTiming(motion);
@@ -421,6 +422,7 @@ try {
   await page.waitForFunction(()=>window.__playerModeMotion.length===2);
   const restoreMotion=await page.evaluate(()=>window.__playerModeMotion.at(-1));
   checkTiming(restoreMotion);
+  assert.deepEqual(restoreMotion.transformOffsets,[0,1],'the picture keeps moving as the guide starts to reappear');
   assert.notEqual(restoreMotion.first.transform,'none','the old mini picture moves back into the guide');
   assert.notEqual(restoreMotion.first.clipPath,restoreMotion.last.clipPath,'the guide is not visible inside the moving player frame');
   await page.locator('.live-tv-frame').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
