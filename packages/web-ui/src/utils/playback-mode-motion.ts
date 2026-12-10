@@ -9,17 +9,15 @@ export function canAnimatePlaybackMode(node: HTMLElement) {
     && !node.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function animatePlaybackMode(node: HTMLElement, frames: Keyframe[], hold = false) {
+function animatePlaybackMode(node: HTMLElement, frames: Keyframe[]) {
   cancelPlaybackModeMotion(node);
   if (!canAnimatePlaybackMode(node)) return;
   const tokens = node.ownerDocument.defaultView?.getComputedStyle(node);
   const animation = node.animate(frames,{
     duration: cssTimeToMilliseconds(tokens?.getPropertyValue('--dur-player-mode') ?? '') || 300,
     easing: tokens?.getPropertyValue('--ease-in-out-soft').trim() || 'cubic-bezier(.45,0,.55,1)',
-    fill:hold?'forwards':'none',
   });
   animation.id = 'virelo-playback-mode';
-  return animation;
 }
 
 export function playbackBounds(node: HTMLElement) {
@@ -31,8 +29,8 @@ export function playbackBounds(node: HTMLElement) {
   return new DOMRect(outer.left+inner.left*sx,outer.top+inner.top*sy,inner.width*sx,inner.height*sy);
 }
 
-export const playbackClip=(outer: DOMRect, inner: DOMRect, radius=0)=>
-  `inset(${inner.top-outer.top}px ${outer.right-inner.right}px ${outer.bottom-inner.bottom}px ${inner.left-outer.left}px round ${radius}px)`;
+const playbackClip=(outer: DOMRect, inner: DOMRect)=>
+  `inset(${inner.top-outer.top}px ${outer.right-inner.right}px ${outer.bottom-inner.bottom}px ${inner.left-outer.left}px)`;
 
 export function movePlaybackFrame(node: HTMLElement, from: DOMRect, part?: HTMLElement) {
   cancelPlaybackModeMotion(node);
