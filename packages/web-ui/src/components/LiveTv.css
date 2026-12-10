@@ -15,6 +15,7 @@
 .live-tv-channel-count { padding:2px 7px; border-radius:999px; background:var(--surface-3); color:var(--text-muted); font-size:12px; line-height:1.4; font-variant-numeric:tabular-nums; }
 .live-tv-field>span,.live-tv-message { color:var(--text-muted); font-size:13px; }
 .live-tv-source { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border:1px solid var(--line); border-radius:6px; }
+.live-tv-source[data-editable] { grid-template-columns:minmax(0,1fr) auto auto; }
 .live-tv-directory .live-tv-source .picker-trigger { gap:8px; padding-inline:10px; border-color:transparent; background:transparent; }
 .live-tv-directory .live-tv-source .picker-trigger:is(:hover,[aria-expanded="true"]) { background:var(--control-hover); }
 .live-tv-source .picker-value { flex:1; }
@@ -54,12 +55,13 @@
 .live-channels:empty { display:none; }
 .live-channel-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; border-radius:6px; }
 .live-channel-row + .live-channel-row { margin-top:2px; }
-.live-channel-row[data-tuned="true"] { background:var(--color-brand-soft); box-shadow:inset 2px 0 var(--color-brand); }
+.live-channel-row[data-tuned="true"] { background:var(--surface-3); }
 .live-tv .live-channels .live-channel-play { display:flex; justify-content:flex-start; text-align:start; white-space:normal; width:100%; min-width:0; min-height:48px; height:auto; padding:7px 8px; gap:9px; border-radius:6px; font-size:14px; font-weight:550; }
 .live-channel-mark { display:grid; place-items:center; flex:0 0 28px; height:28px; border-radius:5px; background:var(--surface-3); color:var(--text-muted); }
 .live-channel-copy { display:grid; gap:2px; min-width:0; line-height:1.3; overflow-wrap:anywhere; }
 .live-channel-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); font-size:11px; font-weight:400; }
-.live-channel-play[aria-pressed="true"] .live-channel-mark { color:var(--color-brand); background:var(--color-brand-soft); }
+.live-channel-play[aria-pressed="true"] .live-channel-mark { color:var(--surface); background:var(--text); }
+.live-channel-play[aria-pressed="true"] .live-channel-copy > span { font-weight:650; }
 .live-tv .live-channels .live-channel-check { justify-content:flex-end; min-width:44px; max-width:6.5rem; min-height:44px; height:auto; padding:7px 10px 7px 4px; text-align:end; font-size:12px; font-weight:500; white-space:normal; font-variant-numeric:tabular-nums; color:var(--text-muted); }
 .live-tv .live-channels .live-channel-check[data-status="responding"] { color:var(--safe); }
 .live-channel-check[data-status="responding"] .live-channel-result { display:flex; align-items:center; gap:5px; padding:2px 6px; border-radius:4px; background:color-mix(in srgb,var(--safe) 12%,transparent); white-space:nowrap; }

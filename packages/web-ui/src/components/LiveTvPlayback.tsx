@@ -170,7 +170,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     else video.pause();
   };
   const mute = () => setMuted(value => !value);
-  const fullscreen = () => { if (containerRef.current && videoRef.current) void toggleFullscreen(containerRef.current,videoRef.current); };
+  const fullscreen = (motion: boolean) => { if (containerRef.current && videoRef.current) void toggleFullscreen(containerRef.current,videoRef.current,motion); };
   const togglePip = () => {
     if (!pipSupported) return;
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
@@ -179,7 +179,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
   return <div className={`player live-tv-player${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player",{value0:title})}
     onPointerMove={event => { if (event.pointerType === 'mouse') { revealControls(); scheduleControlsHide(); } }}
     onPointerLeave={() => scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={() => scheduleControlsHide(300)}
-    onDoubleClick={minimized ? dock.restore : fullscreen}
+    onDoubleClick={minimized ? dock.restore : () => fullscreen(true)}
     onContextMenu={event => { event.preventDefault(); if (!minimized && !opening && !failure) { revealControls(); setMenu({x:event.clientX,y:event.clientY}); } }}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
@@ -206,7 +206,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
         {label:paused?'Play':'Pause',icon:paused?<Play/>:<Pause/>,action:toggle},
         {label:muted?'Unmute':'Mute',icon:muted?<SpeakerSlash/>:<SpeakerHigh/>,action:mute},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:togglePip}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:fullscreen}
+        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:(_,keyboard)=>fullscreen(!keyboard)}
       ]}/>}
   </div>;
 }

@@ -7,7 +7,7 @@ import { AccountError } from './accounts.js';
 import type { Account } from './auth-types.js';
 import { approvedIptvUrl,createIptvUpstream,readIptvOrigins } from './iptv-network.js';
 import { relayIptvManifest,type IptvResourceKind } from './iptv-manifest.js';
-import { IPTV_CHECK_TIMEOUT_MS,IPTV_MAX_BYTES,IPTV_MAX_SOURCES,iptvStreamChannel,parseIptvChannels,sniffIptvManifest,type IptvCachedCheck,type IptvChannel,type IptvCheckResult,type IptvImport,type IptvSourceInfo } from './iptv-parser.js';
+import { IPTV_CHECK_TIMEOUT_MS,IPTV_MAX_BYTES,IPTV_MAX_SOURCES,iptvStreamChannel,parseIptvChannels,sniffIptvManifest,type IptvCachedCheck,type IptvChannel,type IptvCheckResult,type IptvImport,type IptvSourceInfo,type IptvStream } from './iptv-parser.js';
 
 const root='/api/iptv';
 const expiry=15*60_000;
@@ -41,8 +41,9 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
       source_id TEXT NOT NULL REFERENCES iptv_sources(id) ON DELETE CASCADE,
       channel INTEGER NOT NULL,result TEXT NOT NULL,PRIMARY KEY(source_id,channel));`);
   const readChecks=db.prepare('SELECT result FROM iptv_checks WHERE source_id=?');
+  // A probe finishing after a stream edit must not cache a result for the old link.
   const saveCheck=db.prepare(`INSERT INTO iptv_checks(source_id,channel,result)
-    SELECT id,?,? FROM iptv_sources WHERE id=? AND user_id=?
+    SELECT id,?,? FROM iptv_sources WHERE id=? AND user_id=? AND json_extract(channels,?)=?
     ON CONFLICT(source_id,channel) DO UPDATE SET result=excluded.result`);
   const readOrigins=db.prepare("SELECT value FROM settings WHERE key='iptvAllowedOrigins'");
   const stored=readOrigins.get() as {value:string}|undefined;
@@ -67,6 +68,21 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     const row=db.prepare('SELECT name,channels FROM iptv_sources WHERE id=? AND user_id=?').get(id,user) as {name:string;channels:string}|undefined;
     if(!row)throw new AccountError('Playlist not found.',404);
     return {id,name:row.name,channels:JSON.parse(row.channels) as IptvChannel[]};
+  };
+  const singleStream=(id:string,user:number)=>{
+    const entry=source(id,user);
+    if(entry.channels.length!==1)throw new AccountError('Playlist not found.',404);
+    return {name:entry.channels[0].name||entry.name,channel:entry.channels[0]};
+  };
+  const approvedStream=(name:string,value:string)=>{
+    let channel:IptvChannel;
+    try { channel=iptvStreamChannel(name,value); }
+    catch (error) { throw new AccountError((error as Error).message); }
+    approvedIptvUrl(channel.url,origins);
+    return channel;
+  };
+  const closeSourceSessions=(id:string,owner:number)=>{
+    for(const [key,session] of sessions)if(session.user===owner&&session.source===id)stop(key);
   };
   const channelFor=db.prepare('SELECT json_extract(channels, ?) AS channel FROM iptv_sources WHERE id=? AND user_id=?');
   const storedChannel=(body:{sourceId:string;channel:number}|undefined,user:number):IptvChannel=>{
@@ -108,9 +124,8 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
       from=result.url.href;
       text=await readText(result.response);
     }
-    const channels=(()=>{try{return streamUrl?[iptvStreamChannel(name,streamUrl)]:parseIptvChannels(text,name,from);}
+    const channels=streamUrl?[approvedStream(name,streamUrl)]:(()=>{try{return parseIptvChannels(text,name,from);}
       catch(error){throw new AccountError((error as Error).message);}})();
-    if(streamUrl)approvedIptvUrl(channels[0].url,origins);
     if(viewer(request)!==owner)throw new AccountError('Please sign in again.',401);
     const count=db.prepare('SELECT COUNT(*) AS count FROM iptv_sources WHERE user_id=?').get(owner) as {count:number};
     if(count.count>=IPTV_MAX_SOURCES)throw new AccountError('Remove a playlist before adding another.');
@@ -118,10 +133,33 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     db.prepare('INSERT INTO iptv_sources(id,user_id,name,channels) VALUES (?,?,?,?)').run(id,owner,name,JSON.stringify(channels));
     return reply.code(201).send({id,name} satisfies IptvSourceInfo);
   });
+  app.get<{Params:{id:string}}>(root+'/sources/:id/stream',async(request,reply)=>{
+    const {name,channel}=singleStream(request.params.id,viewer(request));
+    return reply.header('Cache-Control','private, no-store').send({name,streamUrl:channel.url} satisfies IptvStream);
+  });
+  app.put<{Params:{id:string};Body:IptvStream}>(root+'/sources/:id/stream',{bodyLimit:32768},async request=>{
+    const owner=viewer(request),{id}=request.params;
+    const {channel}=singleStream(id,owner);
+    const name=typeof request.body?.name==='string'?request.body.name.trim().slice(0,120):'';
+    const streamUrl=typeof request.body?.streamUrl==='string'?request.body.streamUrl.trim():'';
+    if(!name)throw new AccountError('Enter a channel name.');
+    const next={...approvedStream(name,streamUrl),groups:channel.groups};
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE iptv_sources SET name=?,channels=? WHERE id=? AND user_id=?').run(name,JSON.stringify([next]),id,owner);
+      db.prepare('DELETE FROM iptv_checks WHERE source_id=?').run(id);
+      db.exec('COMMIT');
+    }catch(error){
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    closeSourceSessions(id,owner);
+    return {id,name} satisfies IptvSourceInfo;
+  });
   app.delete<{Params:{id:string}}>(root+'/sources/:id',async request=>{
     const owner=viewer(request),{id}=request.params;
     db.prepare('DELETE FROM iptv_sources WHERE id=? AND user_id=?').run(id,owner);
-    for(const [key,session] of sessions)if(session.user===owner&&session.source===id)stop(key);
+    closeSourceSessions(id,owner);
     return {ok:true};
   });
   app.post<{Body:{sourceId:string;channel:number}}>(root+'/check',{bodyLimit:2048},async(request,reply):Promise<IptvCheckResult>=>{
@@ -153,8 +191,9 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     if(policy.aborted||reply.raw.destroyed)return {status:'unconfirmed'};
     if(viewer(request)!==user)throw new AccountError('Please sign in again.',401);
     const checked={...result,checkedAt:Date.now()};
-    saveCheck.run(request.body.channel,JSON.stringify({...checked,index:request.body.channel}),request.body.sourceId,user);
-    return checked;
+    const index=request.body.channel;
+    const saved=saveCheck.run(index,JSON.stringify({...checked,index}),request.body.sourceId,user,`$[${index}].url`,url);
+    return saved.changes?checked:{status:'unconfirmed'};
   });
   app.post<{Body:{sourceId:string;channel:number}}>(root+'/sessions',async(request,reply)=>{
     const user=viewer(request),body=request.body;

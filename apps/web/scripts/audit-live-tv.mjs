@@ -42,6 +42,15 @@ try {
   await context.addInitScript(()=>{
     const canPlayType=HTMLMediaElement.prototype.canPlayType;
     HTMLMediaElement.prototype.canPlayType=function(type){return type==='application/vnd.apple.mpegurl'?'':canPlayType.call(this,type);};
+    const animate=Element.prototype.animate;
+    window.__playerModeMotion=[];
+    Element.prototype.animate=function(...args){
+      const animation=animate.apply(this,args);
+      queueMicrotask(()=>{
+        if(animation.id==='virelo-playback-mode') window.__playerModeMotion.push(animation.effect.getKeyframes()[0].transform);
+      });
+      return animation;
+    };
   });
   const requests=[];
   const segments=(await readFile(join(directory,'index.m3u8'),'utf8')).match(/#EXTINF:[^\r\n]+\r?\n[^\r\n]+/g);
@@ -221,8 +230,17 @@ try {
   const checksBeforePlay=requests.length;
   await first.click();
   await player.waitForFunction(()=>{const video=document.querySelector('video');return video?.videoWidth===160&&!video.paused&&video.currentTime>.05;});
+  assert.equal(await first.getAttribute('aria-pressed'),'true');
+  assert.equal(await second.getAttribute('aria-pressed'),'false');
+  assert.equal(await first.evaluate(button=>getComputedStyle(button.closest('li')).boxShadow),'none','selected channel has no inset stripe');
   assert.ok(requests.some(path=>/^\/one\/index\d+\.ts$/.test(path)));
   assert.ok(!requests.slice(checksBeforePlay).some(path=>path.startsWith('/two/')));
+  await first.click({button:'right'});
+  const channelMenu=frame.getByRole('menu',{name:'Channel actions',exact:true});
+  await channelMenu.getByRole('menuitem',{name:'Check Studio One',exact:true}).waitFor();
+  assert.equal(await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).count(),0,'a multi-channel playlist is not edited as one stream');
+  await page.keyboard.press('Escape');
+  assert.ok(await first.evaluate(button=>button===document.activeElement),'closing the context menu restores focus');
   const liveTransport=frame.locator('.player-controls[data-live="true"]');
   await page.evaluate(()=>localStorage.setItem('virelo.appearance.v1',JSON.stringify({controllerStyle:'theater',accentColor:'#c3a6ff'})));
   await player.waitForFunction(()=>document.querySelector('.player-controls')?.getAttribute('data-controller-style')==='theater');
@@ -251,11 +269,27 @@ try {
   await video.click({button:'right',position:{x:12,y:20}});
   await frame.getByRole('menu',{name:'Video actions',exact:true}).waitFor();
   await page.keyboard.press('Escape');
-  await liveTransport.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const fullscreen=liveTransport.getByRole('button',{name:'Fullscreen',exact:true});
+  const fullscreenVideo=await video.elementHandle();
+  await fullscreen.click();
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   assert.ok(await seek.isVisible());
-  await liveTransport.getByRole('button',{name:'Fullscreen',exact:true}).click();
+  await fullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
+  assert.deepEqual(await player.evaluate(()=>window.__playerModeMotion),['scale(0.98)','scale(0.98)'],'pointer fullscreen entry and exit animate the picture');
+  assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
+  await fullscreen.press('Enter');
+  await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
+  await fullscreen.press('Enter');
+  await player.waitForFunction(()=>!document.fullscreenElement);
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'keyboard fullscreen stays immediate');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await fullscreen.click();
+  await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
+  await fullscreen.click();
+  await player.waitForFunction(()=>!document.fullscreenElement);
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),2,'reduced motion skips fullscreen animation');
   await play.click();await pause.waitFor();
   await second.click();
   await player.waitForFunction(()=>document.querySelector('video[aria-label="Studio Two"]')?.videoWidth===160);
@@ -296,11 +330,14 @@ try {
   await video.evaluate(element=>{delete element.seekable;element.currentTime=4;});
   await video.hover({position:{x:12,y:20}});await play.click();
   await player.waitForFunction(()=>{const v=document.querySelector('video');return !v.paused&&v.currentTime>4;});
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goBack();
   assert.equal(new URL(page.url()).pathname,'/app/library');
   assert.ok(await page.locator('.topbar').evaluate((current,previous)=>current===previous,nav));
   const mini=frame.getByRole('group',{name:'Miniplayer',exact:true});
   await mini.waitFor();
+  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),1,'the outer Live TV dock animates once');
+  await page.locator('.playback-dock[data-minimized="true"]').evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
   assert.equal(await mini.getAttribute('data-controller-style'),'theater');
   assert.ok(await mini.getByRole('slider',{name:'Seek',exact:true}).isEnabled());
   await player.waitForFunction(()=>{
@@ -322,11 +359,14 @@ try {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL('**/app/live-tv');
   await first.waitFor();
+  assert.equal(await player.evaluate(()=>window.__playerModeMotion.at(-1)),'translateY(4px)','restoring animates just the player inside the frame');
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.ok(await video.evaluate((current,previous)=>current===previous,videoNode),'expanding keeps the same HLS player');
   await video.hover({position:{x:12,y:20}});
   assert.equal(await liveTransport.getByRole('button',{name:'Minimize player',exact:true}).count(),0,'Live TV has no manual minimize button');
   await page.goBack();
   await mini.waitFor();
+  assert.equal(await page.evaluate(()=>window.__playerModeMotion.length),1,'reduced motion skips docking animation');
   await mini.press('ArrowRight');
   await mini.getByRole('button',{name:'Close miniplayer',exact:true}).click();
   await page.locator('.live-tv-frame').waitFor({state:'detached'});
@@ -481,7 +521,37 @@ try {
   assert.equal(await frame.locator('.live-channels > li').count(),1);
   await frame.getByRole('button',{name:/^Check Direct HLS: [1-9]\d* ms$/}).waitFor();
   assert.equal(requests.filter(path=>path===manifestPath).length,1,'only the background check reads the direct stream before playback');
-  await direct.click();
+  const editor=frame.getByRole('form',{name:'Edit stream',exact:true});
+  await frame.getByRole('button',{name:'Edit stream',exact:true}).click();
+  assert.equal(await editor.getByLabel('Stream link',{exact:true}).inputValue(),provider+manifestPath+'?key=fixture-token');
+  await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1440,height:900});
+  // Finish the frame's responsive resize and dialog's focus restoration before opening a menu.
+  await direct.evaluate(async button=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    button.focus({preventScroll:true});
+  });
+  await direct.press('Shift+F10');
+  await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await direct.click({button:'right'});
+  await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).click();
+  await editor.getByLabel('Channel name').fill('Updated HLS');
+  const editedPath='/edited/index.m3u8';
+  await editor.getByLabel('Stream link',{exact:true}).fill(provider+editedPath);
+  await editor.getByRole('button',{name:'Save',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  const edited=frame.getByRole('button',{name:'Updated HLS',exact:true});
+  await frame.getByRole('button',{name:/^Check Updated HLS: [1-9]\d* ms$/}).waitFor();
+  assert.equal(requests.filter(path=>path===editedPath).length,1,'the edited link is checked once, without starting playback');
+  assert.equal(await frame.locator('video').count(),0);
+  await page.reload();
+  await frame.getByRole('button',{name:'Playlist',exact:true}).click();
+  await frame.getByRole('option',{name:'Updated HLS',exact:true}).click();
+  await edited.waitFor();
+  assert.equal(await direct.count(),0,'the old row was replaced rather than duplicated');
+  await edited.click();
   await page.waitForFunction(()=>{
     const video=document.querySelector('.live-tv-frame')?.contentDocument?.querySelector('video');
     return video&&!video.paused&&video.currentTime>.15;

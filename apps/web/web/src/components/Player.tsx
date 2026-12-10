@@ -388,7 +388,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   }
   function toggleMute(){setMuted(value=>!value);}
   function setVol(value:number){setMuted(false);setVolume(value);}
-  async function fullscreen(){const container=containerRef.current;const video=videoRef.current;if(!container||!video)return;await toggleFullscreen(container,video);}
+  async function fullscreen(motion=true){const container=containerRef.current;const video=videoRef.current;if(!container||!video)return;await toggleFullscreen(container,video,motion);}
   async function togglePip(){const v=videoRef.current;if(!v||!pipSupported)return;if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture().catch(()=>{});}
   async function prepareAudio(stream:number,file=mediaFile,info=playbackInfo,initial=false,resumeAt?:number){
     if(!file||!info)return;
@@ -636,7 +636,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       queuePosition={queue&&queueIndex!==undefined?`${queueIndex+1} / ${queue.length}`:undefined}
       shuffled={shuffled} onShuffle={onShuffle} repeat={repeat} onRepeat={changeRepeat}
       onToggle={toggle} onSeek={seek} onSeekBy={seekBy} onPrev={handlePrevious} onNext={onNext}
-      onVolume={setVol} onMute={toggleMute} onFullscreen={()=>void fullscreen()} onPip={()=>void togglePip()}
+      onVolume={setVol} onMute={toggleMute} onFullscreen={fullscreen} onPip={()=>void togglePip()}
       favorite={<FavoriteButton item={item} iconOnly/>} settings={playbackSettings()}/>}
     {!minimized&&contextPosition&&shorts&&<ShortsContextMenu item={item} position={contextPosition} returnFocus={videoRef.current}
       onPlay={()=>{wantsPlayback.current=true;setPlayRequested(true);requestVideoPlayback();}}
@@ -650,7 +650,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
         {label:t("Repeat video"),icon:<Repeat/>,checked:repeat==='one',action:()=>changeRepeat(repeat==='one'?'off':'one')},
         {label:t("Settings"),content:playbackSettings(true)},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:()=>void togglePip()}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:()=>void fullscreen()}
+        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:(_,keyboard)=>void fullscreen(!keyboard)}
       ]}/>}
   </div>;
 }

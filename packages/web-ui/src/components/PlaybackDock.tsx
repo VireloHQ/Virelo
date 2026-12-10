@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useRouter } from '@tanstack/react-router';
 import type { SortKey } from '@virelo/core/media';
 import { t } from '@edition/i18n';
+import { animatePlaybackMode, cancelPlaybackModeMotion } from '../utils/playback-mode-motion';
 import './PlaybackDock.css';
 
 export interface WatchRouteSearch {
@@ -55,12 +56,28 @@ export function PlaybackDock({ source, playbackPath, render, children }: {
   const [saved, setSaved] = useState<Session | null>(null);
   const [played, setPlayed] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
+  const previousLayout = useRef<{ node: HTMLDivElement | null; minimized: boolean } | null>(null);
   const incoming = source && {key: JSON.stringify(source), source, location};
   // The new URL can arrive before its match. Never save that URL as the previous player's address.
   if (incoming && playbackPath?.replace(/\/$/,'') === location.pathname.replace(/\/$/,'') &&
     (saved?.key !== incoming.key || saved.location.href !== location.href)) setSaved(incoming);
   const session = incoming ?? (saved?.key === played ? saved : null);
   const minimized = Boolean(session && !source);
+
+  useLayoutEffect(() => {
+    const node = host.current, previous = previousLayout.current;
+    previousLayout.current = { node, minimized };
+    if (!node || previous?.node !== node || previous.minimized === minimized) return;
+    const frame = node.querySelector<HTMLIFrameElement>('.live-tv-frame');
+    const player = (frame?.contentDocument ?? node).querySelector<HTMLElement>('.short-slot[data-active="true"] .player, .watch-main .player, .live-tv-player');
+    if (minimized) {
+      if (player) cancelPlaybackModeMotion(player);
+      animatePlaybackMode(node, 'dock');
+    } else {
+      cancelPlaybackModeMotion(node);
+      if (player) animatePlaybackMode(player, 'restore');
+    }
+  }, [minimized, session?.key]);
 
   useEffect(() => {
     if (minimized && document.fullscreenElement && host.current?.contains(document.fullscreenElement))

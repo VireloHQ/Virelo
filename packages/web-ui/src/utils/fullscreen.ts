@@ -1,3 +1,5 @@
+import { animatePlaybackMode, cancelPlaybackModeMotion } from './playback-mode-motion';
+
 type WebkitDocument = Document & {
   webkitFullscreenElement?: Element | null;
   webkitExitFullscreen?: () => void;
@@ -14,12 +16,21 @@ type WebkitVideo = HTMLVideoElement & {
  * Safari's native video fullscreen is the only reliable option on iOS/iPadOS
  * versions where element.requestFullscreen is missing or rejected.
  */
-export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoElement): Promise<void> {
+export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoElement, motion = true): Promise<void> {
   const doc = document as WebkitDocument;
   const nativeVideo = video as WebkitVideo;
+  // The browser fixes the fullscreen element's own transform; animate its picture instead.
+  const picture = video.closest<HTMLElement>('.video-stage') ?? video;
+  cancelPlaybackModeMotion(picture);
 
   if (document.fullscreenElement) {
-    await document.exitFullscreen?.().catch(() => {});
+    const exiting = document.fullscreenElement === container;
+    try {
+      await document.exitFullscreen();
+      if (motion && exiting) animatePlaybackMode(picture, 'fullscreen');
+    } catch {
+      // The browser may have already left fullscreen.
+    }
     return;
   }
 
@@ -36,6 +47,7 @@ export async function toggleFullscreen(container: HTMLElement, video: HTMLVideoE
   try {
     if (typeof container.requestFullscreen === 'function') {
       await container.requestFullscreen();
+      if (motion && document.fullscreenElement === container) animatePlaybackMode(picture, 'fullscreen');
       return;
     }
   } catch {
