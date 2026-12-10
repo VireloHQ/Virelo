@@ -202,7 +202,7 @@ function QueueTile({ item, index, activeIndex, motion, disabled, onSelect, onMen
       }
     }}>
     <button type="button" className={`playback-queue-item${active ? ' active' : ''}`} onClick={onSelect} aria-current={active ? 'true' : undefined} aria-label={t("Play {value0}", { value0: item.title })}>
-      <QueueArtwork item={item}/>
+      <QueueArtwork item={item} current={active}/>
       <span className="playback-queue-copy"><small>{active ? t("Now playing") : activeIndex >= 0 && index === activeIndex + 1 ? t("Up next") : t("Video {value0}", { value0: index + 1 })}</small><strong title={item.title}>{item.title}</strong><span>{queueMeta(item)}</span></span>
     </button>
     <div className="queue-item-actions">
@@ -213,12 +213,13 @@ function QueueTile({ item, index, activeIndex, motion, disabled, onSelect, onMen
     </div>
   </li>;
 }
-function QueueArtwork({ item }: { item: MediaItem }) {
+function QueueArtwork({ item, current }: { item: MediaItem; current?: boolean }) {
   const { artwork } = useMediaServices();
   return <span className="playback-queue-art">
-    <span className="playback-queue-fallback"><Play weight="fill"/></span>
+    {!current && <span className="playback-queue-fallback"><Play weight="fill"/></span>}
     <img key={`${item.id}:${item.metadata_revision ?? 0}`} src={artwork(item, item.backdrop_path ? 'backdrop' : item.poster_path ? 'poster' : 'thumbnail')} alt="" loading="lazy" decoding="async" draggable={false}
       onError={event => { event.currentTarget.style.display = 'none'; }}/>
+    {current && <span className="playback-queue-current" aria-hidden="true"><Play size={14} weight="fill"/></span>}
   </span>;
 }
 function queueMeta(item: MediaItem) {
