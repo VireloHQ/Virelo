@@ -51,7 +51,7 @@ export function DetailView() {
     <div className="detail-wrap">
       <Button isIconOnly variant="secondary" aria-label={t("Back")} onPress={()=>history.back()} className="detail-back"><ArrowLeft/></Button>
       <div className="detail-main">
-        {localDetail ? <DetailThumbnail key={thumbnailSrc} src={thumbnailSrc} width={item.width} height={item.height}/> :
+        {localDetail ? <DetailThumbnail key={thumbnailSrc} src={thumbnailSrc} portrait={isPortrait}/> :
           <div className={`detail-poster ${landscapeThumb?'landscape-thumb':''}`}><img key={poster} src={poster} alt="" onError={(e)=>{e.currentTarget.style.display='none';}}/></div>}
         <div className="detail-copy">
           <h1>{item.title}</h1>

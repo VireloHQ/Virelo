@@ -75,12 +75,8 @@ try{
     const volumeTrigger=page.getByRole('button',{name:'Volume',exact:true});
     const volumePanel=page.getByRole('dialog',{name:'Volume',exact:true});
     const volumeOverlay=page.locator('.player-volume-popover');
-    const press=async(target,position)=>{
-      const box=await target.boundingBox();
-      assert.ok(box,'volume test target must be on screen');
-      const {x,y}=position||{x:box.width/2,y:box.height/2};
-      await (touch?page.touchscreen.tap(box.x+x,box.y+y):page.mouse.click(box.x+x,box.y+y));
-    };
+    // Let Playwright wait for the current target after fullscreen or popover layout changes.
+    const press=(target,position)=>touch?target.tap({position}):target.click({position});
     await page.emulateMedia({reducedMotion:'reduce'});
     await press(volumeTrigger);
     await volumePanel.waitFor();

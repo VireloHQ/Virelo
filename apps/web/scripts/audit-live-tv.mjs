@@ -571,15 +571,18 @@ try {
   assert.ok(await editAction.evaluate(button=>button===document.activeElement),'closing the edit panel returns focus to the menu action');
   await page.keyboard.press('Escape');
   await channelMenu.waitFor({state:'hidden'});
-  await page.setViewportSize({width:1440,height:900});
-  // Finish the frame's responsive resize and dialog's focus restoration before opening a menu.
-  await direct.evaluate(async button=>{
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    button.focus({preventScroll:true});
-  });
-  await direct.press('Shift+F10');
-  await channelMenu.getByRole('menuitem',{name:'Edit stream',exact:true}).waitFor();
+  // Exercise the shortcut with a stable viewport; an iframe resize intentionally dismisses menus.
+  assert.ok(await direct.evaluate(button=>button===document.activeElement),'closing the menu returns focus to the channel');
+  await page.keyboard.press('Shift+F10');
+  await editAction.waitFor();
   await page.keyboard.press('Escape');
+  await channelMenu.waitFor({state:'hidden'});
+  await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>{
+    const currentFrame=document.querySelector('.live-tv-frame');
+    const content=currentFrame?.contentDocument?.getElementById('root');
+    return currentFrame?.clientWidth>=900&&content&&currentFrame.clientHeight===Math.ceil(content.getBoundingClientRect().height);
+  });
   await direct.click({button:'right'});
   await editAction.click();
   await editor.waitFor();
