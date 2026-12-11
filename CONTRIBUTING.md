@@ -81,10 +81,14 @@ operation. It also accepts `VIRELO_TEST_WEB_REPO` and uses isolated app data.
 Set `VIRELO_TEST_SLOW_CPU=4` to repeat the checks with browser CPU throttling,
 including rapid dialog dismissal during entry.
 
-The `media-regressions` CI job installs FFmpeg and a pinned Playwright runtime,
-then runs the full checks plus `audit-scan-repair.mjs`, `audit-accounts.mjs`,
-`audit-startup-scan.mjs`, `audit-shorts-playback.mjs` and `audit-motion.mjs`
-against synthetic media. It covers damaged/missing thumbnails, changed sources,
+CI runs the Web and self-hosted browser audits in three parallel jobs each, using
+FFmpeg, a pinned Playwright runtime and synthetic media. The
+`web-regressions` and `media-regressions` checks only pass when all three of
+their jobs pass. `media-package-accounts` still runs the full package audit and
+uploads the single `npm-package` artifact. The self-hosted playback and library
+jobs build their own test server before running their audits.
+
+The self-hosted audits cover damaged/missing thumbnails, changed sources,
 short clips, cache links, historical Windows IDs, account boundaries, deep links,
 failed route/startup downloads, offline recovery and uninterrupted Shorts feeds.
 The startup audit also checks non-video project folders, request latency during
