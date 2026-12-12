@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { SplashScreen } from '@virelo/web-ui/components/SplashScreen.tsx';
+import { LibraryHistoryProvider } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { router } from './router';
 import { AccountSession } from './components/AccountSession';
 import { initializeLocale } from './i18n';
@@ -30,7 +31,7 @@ function App() {
 
   return (
     <>
-      <AccountSession><RouterProvider router={router} /></AccountSession>
+      <AccountSession><LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider></AccountSession>
       {showSplash && <SplashScreen onDone={finishSplash} />}
     </>
   );

@@ -42,6 +42,9 @@ readable by the server process.
 
 ## Browsing and playlists
 
+When you open a video or another page, **Library** keeps your current folder
+and Explorer's Back and Forward history until you reload or close the tab.
+
 **Library** shows shortcuts to **Live TV** and **Playlists** only when those
 destinations are absent from the current navigation. In a playlist, use
 **Add videos** to search and select videos without leaving the editor.
