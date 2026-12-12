@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "Заблокировано DNS",
+  "The server DNS returned a non-public address for this Live TV source.": "DNS сервера вернул непубличный адрес для этого источника прямого эфира.",
   "Exit fullscreen": "Выйти из полноэкранного режима",
   "Reconnect {value0}": "Подключить повторно: {value0}",
   "Share page": "Поделиться страницей",

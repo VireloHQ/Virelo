@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "DNS blocked",
+  "The server DNS returned a non-public address for this Live TV source.": "The server DNS returned a non-public address for this Live TV source.",
   "Exit fullscreen": "Exit fullscreen",
   "Reconnect {value0}": "Reconnect {value0}",
   "Share page": "Share page",

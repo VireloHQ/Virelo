@@ -6,7 +6,9 @@ import type { DataUsage } from '../../src/types';
 import type { PlaylistDetail, PlaylistSummary, PlaylistWrite } from './types';
 import type { CustomCommand, CustomCommandDefinition } from '../../src/custom-command-types';
 import type { Announcement,AnnouncementWrite,NotificationPage } from '../../src/notification-types';
-import type { IptvCheckResult,IptvGuide,IptvImport,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
+import type { IptvCheckResult,IptvGuide,IptvImport,IptvPolicyBlock,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
+
+export type LiveTvPolicy = {origins:string[];dnsFallback:boolean};
 
 export interface QualityTranscodeState {
   status:string;
@@ -48,10 +50,13 @@ export const api = {
       body:JSON.stringify({sourceId,channel}),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])}),
     play:async(sourceId:string,channel:number)=>{
       const stream=await request<{id:string;url:string}>('/api/iptv/sessions',{method:'POST',body:JSON.stringify({sourceId,channel})});
-      return {url:stream.url,release:()=>{void request('/api/iptv/sessions/'+encodeURIComponent(stream.id),{method:'DELETE'}).catch(()=>{});}};
+      const session='/api/iptv/sessions/'+encodeURIComponent(stream.id);
+      return {url:stream.url,
+        readPolicyBlock:async()=>(await request<{policyBlock:IptvPolicyBlock|null}>(session+'/status',{signal:AbortSignal.timeout(2000)})).policyBlock,
+        release:()=>{void request(session,{method:'DELETE'}).catch(()=>{});}};
     },
-    origins:()=>request<{origins:string[]}>('/api/iptv/origins'),
-    saveOrigins:(origins:string[])=>request<{origins:string[]}>('/api/iptv/origins',{method:'PUT',body:JSON.stringify({origins})})
+    origins:()=>request<LiveTvPolicy>('/api/iptv/origins'),
+    saveOrigins:(policy:LiveTvPolicy)=>request<LiveTvPolicy>('/api/iptv/origins',{method:'PUT',body:JSON.stringify(policy)})
   },
   queueSessions: () => request<Array<{ key: string; playlistId?: number; label?: string; updatedAt: number; item: MediaItem }>>('/api/queue-sessions'),
   queueSession: (key: string) => request<QueueSession & { items: MediaItem[] }>(`/api/queue-sessions/${encodeURIComponent(key)}`),

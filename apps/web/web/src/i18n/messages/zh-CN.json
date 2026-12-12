@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "DNS 已阻止",
+  "The server DNS returned a non-public address for this Live TV source.": "服务器的 DNS 为此直播源返回了非公网地址。",
   "Exit fullscreen": "退出全屏",
   "Reconnect {value0}": "重新连接{value0}",
   "Share page": "分享页面",

@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "DNSでブロック",
+  "The server DNS returned a non-public address for this Live TV source.": "サーバーのDNSが、この配信元に対して公開されていないIPアドレスを返しました。",
   "Exit fullscreen": "全画面を解除",
   "Reconnect {value0}": "{value0}を再接続",
   "Share page": "ページを共有",

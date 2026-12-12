@@ -636,6 +636,7 @@ try {
         const video=document.querySelector('.live-tv-frame')?.contentDocument?.querySelector('video');
         return video&&!video.paused&&video.currentTime>.15;
       },null,{timeout:15000});
+      await nativeFrame.getByRole('button',{name:'Check Native HLS: Playing',exact:true}).waitFor();
       assert.equal(await nativeFrame.locator('video').getAttribute('crossorigin'),null);
       assert.ok(requests.some(path=>/^\/native\/index\d+\.ts$/.test(path)),'native playback fetched a segment without CORS');
       console.log('PASS native cross-origin HLS plays when the browser check cannot read the manifest');

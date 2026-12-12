@@ -1,9 +1,9 @@
-import { lookup } from 'node:dns/promises';
+import { lookup, Resolver } from 'node:dns/promises';
 import { Agent, get } from 'node:https';
 import type { IncomingMessage } from 'node:http';
 import { BlockList, isIP } from 'node:net';
 import { AccountError } from './accounts.js';
-import { iptvUrl } from './iptv-parser.js';
+import { iptvUrl, type IptvPolicyBlock } from './iptv-parser.js';
 
 const ipv4Excluded=new BlockList();
 for(const [address,bits] of [
@@ -25,10 +25,18 @@ function isHostname(url:URL) {
   return url.hostname.includes('.')&&!isIP(url.hostname)&&!url.hostname.endsWith('.');
 }
 
+const blockedDns='dns-blocked', unapprovedOrigin='not-allowed';
+
+export class IptvPolicyError extends AccountError {
+  constructor(readonly reason:IptvPolicyBlock) {
+    super(reason===blockedDns?'The server DNS returned a non-public address for this Live TV source.':'This Live TV source is not allowed by the server.',403);
+  }
+}
+
 export function approvedIptvUrl(input:string,origins:ReadonlySet<string>,base?:string) {
   const url=iptvUrl(input,base);
   if(!url||!isHostname(url)||!origins.has(url.origin))
-    throw new AccountError('This Live TV source is not allowed by the server.',403);
+    throw new IptvPolicyError(unapprovedOrigin);
   return url;
 }
 
@@ -42,16 +50,34 @@ export function readIptvOrigins(input:unknown) {
   }))];
 }
 
-export function createIptvUpstream(origins:()=>ReadonlySet<string>) {
+async function resolveIptvAddresses(hostname:string,dnsFallback:boolean) {
+  const addresses=await lookup(hostname,{all:true});
+  if(!addresses.length)throw new Error();
+  if(addresses.every(value=>publicIptvAddress(value.address)))return addresses;
+  if(!dnsFallback||addresses.some(value=>publicIptvAddress(value.address)))throw new IptvPolicyError(blockedDns);
+
+  // An administrator may opt to use DNS records when local overrides return only non-public addresses.
+  const resolver=new Resolver({timeout:1600,tries:1});
+  const missing=(error:NodeJS.ErrnoException)=>{
+    if(error.code==='ENODATA'||error.code==='ENOTFOUND')return [];
+    throw error;
+  };
+  const [v4,v6]=await Promise.all([resolver.resolve4(hostname).catch(missing),resolver.resolve6(hostname).catch(missing)])
+    .catch(()=>{throw new IptvPolicyError(blockedDns);}).finally(()=>resolver.cancel());
+  const candidates=[...v4.map(address=>({address,family:4})),...v6.map(address=>({address,family:6}))];
+  if(!candidates.length||candidates.some(value=>!publicIptvAddress(value.address)))throw new IptvPolicyError(blockedDns);
+  return candidates;
+}
+
+export function createIptvUpstream(origins:()=>ReadonlySet<string>,dnsFallback=false) {
   const agent=new Agent({
     keepAlive:true,maxSockets:6,maxTotalSockets:24,maxFreeSockets:4,timeout:15000,
     lookup(hostname,options,callback){
       // This lookup supplies the verified addresses to the TLS socket, without a second lookup.
-      void lookup(hostname,{all:true}).then(addresses=>{
-        if(!addresses.length||addresses.some(value=>!publicIptvAddress(value.address)))throw new Error();
+      void resolveIptvAddresses(hostname,dnsFallback).then(addresses=>{
         const first=addresses[0];
         callback(null,options.all?addresses:first.address,first.family);
-      }).catch(()=>callback(new Error('Could not reach the Live TV source.'),'',0));
+      },error=>callback(error,'',0));
     }
   });
   let active=0;
@@ -68,8 +94,9 @@ export function createIptvUpstream(origins:()=>ReadonlySet<string>) {
       });
       response.once('close',()=>{active--;});
       return response;
-    }catch{
+    }catch(error){
       active--;
+      if(error instanceof IptvPolicyError)throw error;
       throw new AccountError('Could not reach the Live TV source.',502);
     }
   }

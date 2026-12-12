@@ -60,6 +60,9 @@
 .library-folder-form .input { min-width:0; }
 .library-folder-actions { display:flex; gap:8px; }
 .library-folder-form > p { margin-top:10px; }
+.live-tv-policy > label { font-size:14px; font-weight:600; }
+.live-tv-policy > p { margin:6px 0 10px; color:var(--text-muted); font-size:14px; }
+.live-tv-policy > .textarea { display:block; width:100%; margin-bottom:20px; }
 @media (max-width:700px) {
   .library-folder-form .add-library { grid-template-columns:1fr; }
   .library-folder-actions > .button { flex:1; }

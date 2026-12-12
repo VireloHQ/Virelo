@@ -1,4 +1,10 @@
 {
+  "DNS blocked": "DNS blocked",
+  "The server DNS returned a non-public address for this Live TV source.": "The server DNS returned a non-public address for this Live TV source.",
+  "Live TV settings": "Live TV settings",
+  "Choose which public sources this server can relay.": "Choose which public sources this server can relay.",
+  "Retry with DNS records for approved sources": "Retry with DNS records for approved sources",
+  "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.": "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.",
   "Exit fullscreen": "Exit fullscreen",
   "Share page": "Share page",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "This video link only works in this browser profile. Other people and devices cannot open the video from it.",

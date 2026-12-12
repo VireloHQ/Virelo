@@ -1,4 +1,10 @@
 {
+  "DNS blocked": "DNSでブロック",
+  "The server DNS returned a non-public address for this Live TV source.": "サーバーのDNSが、この配信元に対して公開されていないIPアドレスを返しました。",
+  "Live TV settings": "ライブTV設定",
+  "Choose which public sources this server can relay.": "このサーバーで中継を許可する公開配信元を設定します。",
+  "Retry with DNS records for approved sources": "許可済みの配信元をDNSで再確認",
+  "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.": "システムが非公開IPしか返さない場合、設定済みのDNSサーバーに直接問い合わせます。公開IPのみ接続を許可します。",
   "Exit fullscreen": "全画面を解除",
   "Share page": "ページを共有",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "この動画リンクは、同じブラウザープロファイルでのみ使えます。ほかの人や端末では、このリンクから動画を開けません。",

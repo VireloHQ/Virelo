@@ -6,6 +6,9 @@
   display:flex; flex:1; flex-direction:column;
 }
 .live-tv .content-heading { flex-wrap:wrap; gap:12px; }
+.live-tv-settings-link { margin-top:6px; font-size:13px; }
+.live-tv-settings-link a { color:var(--text-muted); text-decoration:underline; text-underline-offset:.2em; }
+.live-tv-settings-link a:hover { color:var(--text); }
 .live-tv-grid { display:grid; grid-template-columns:minmax(260px,28%) minmax(0,1fr); gap:clamp(18px,2.5vw,36px); align-items:start; }
 .live-tv-directory { min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
 .live-tv-directory-head { display:grid; gap:8px; padding:8px 14px 12px; border-bottom:1px solid var(--line); }
@@ -63,10 +66,10 @@
 .live-channel-play[aria-pressed="true"] .live-channel-mark { color:var(--surface); background:var(--text); }
 .live-channel-play[aria-pressed="true"] .live-channel-copy > span { font-weight:650; }
 .live-tv .live-channels .live-channel-check { justify-content:flex-end; min-width:44px; max-width:6.5rem; min-height:44px; height:auto; padding:7px 10px 7px 4px; text-align:end; font-size:12px; font-weight:500; white-space:normal; font-variant-numeric:tabular-nums; color:var(--text-muted); }
-.live-tv .live-channels .live-channel-check[data-status="responding"] { color:var(--safe); }
-.live-channel-check[data-status="responding"] .live-channel-result { display:flex; align-items:center; gap:5px; padding:2px 6px; border-radius:4px; background:color-mix(in srgb,var(--safe) 12%,transparent); white-space:nowrap; }
-.live-channel-check[data-status="responding"] .live-channel-result::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; }
-.live-tv .live-channels .live-channel-check:is([data-status="unavailable"],[data-status="not-allowed"]) { color:var(--warning); }
+.live-tv .live-channels .live-channel-check:is([data-status="responding"],[data-status="playing"]) { color:var(--safe); }
+.live-channel-check:is([data-status="responding"],[data-status="playing"]) .live-channel-result { display:flex; align-items:center; gap:5px; padding:2px 6px; border-radius:4px; background:color-mix(in srgb,var(--safe) 12%,transparent); white-space:nowrap; }
+.live-channel-check:is([data-status="responding"],[data-status="playing"]) .live-channel-result::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; }
+.live-tv .live-channels .live-channel-check:is([data-status="unavailable"],[data-status="not-allowed"],[data-status="dns-blocked"]) { color:var(--warning); }
 .live-tv .live-channels .button:focus-visible { box-shadow:none; outline:2px solid var(--color-focus); outline-offset:-2px; }
 .live-tv-more { padding:6px 10px; border-top:1px solid var(--line); }
 .live-tv-message,.live-tv-notice { margin:0; padding:16px; }
@@ -107,14 +110,10 @@
 .live-tv-modes .button[aria-pressed="true"] { border-color:var(--line); }
 .live-tv-import-dialog.virelo-confirm-dialog { gap:12px; padding:clamp(14px,4vw,24px); }
 .live-tv-field { display:grid; gap:6px; }
-.live-tv :is(.live-tv-search,.live-tv-origins) :is(.input,.textarea),.live-tv-field :is(.input,.textarea) { width:100%; min-width:0; min-height:44px; border:1px solid var(--line); border-radius:4px; background:var(--page); }
+.live-tv .live-tv-search .input,.live-tv-field :is(.input,.textarea) { width:100%; min-width:0; min-height:44px; border:1px solid var(--line); border-radius:4px; background:var(--page); }
 .live-tv-field :is(.input,.textarea):focus { box-shadow:none; outline:2px solid var(--color-focus); outline-offset:-2px; }
 .live-tv-import-fields .textarea { scroll-margin-block:3px; }
 .live-tv-file span { min-width:0; overflow-wrap:anywhere; }
-.live-tv-admin { margin:0 0 20px; }
-.live-tv-origins { display:grid; gap:14px; width:min(100%,580px); padding:18px; margin:10px 0 0; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
-.live-tv-origins p { margin:0; color:var(--text-muted); font-size:14px; }
-.live-tv-origins .button { justify-self:start; }
 @container (max-width:720px) {
   .live-tv-grid { grid-template-columns:minmax(0,1fr); }
   .live-tv-screen { grid-row:1; }
