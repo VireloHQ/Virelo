@@ -1,5 +1,5 @@
 import { t, useLocale } from '@edition/i18n';
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Popover } from '@heroui/react';
 import { Pause, PictureInPicture, Play, Shuffle, SkipBack, SkipForward, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import type { FullscreenAction } from '../hooks/useFullscreenAction';
@@ -33,6 +33,24 @@ export function PlayerControls(props: PlayerControlsProps) {
   const { paused, busy } = props;
   const style = useAppearance().value.controllerStyle;
   const timeline = props.live ? props.timeline : props;
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current!;
+    const groups = Array.from(toolbar.children) as HTMLElement[];
+    const update = () => {
+      const width = toolbar.clientWidth;
+      const visible = groups.filter(group => group.getClientRects().length);
+      const gap = parseFloat(getComputedStyle(toolbar).columnGap) || 0;
+      const needed = visible.reduce((sum, group) => sum + group.offsetWidth, Math.max(0, visible.length - 1) * gap);
+      setStacked(width > 0 && needed > width);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(toolbar);
+    for (const group of groups) observer.observe(group);
+    update();
+    return () => observer.disconnect();
+  }, []);
   const play = <button type="button" className="player-play-button" aria-label={paused ? t("Play") : t("Pause")} aria-busy={busy} onClick={props.onToggle}>{paused ? <Play weight="fill"/> : <Pause weight="fill"/>}</button>;
   const controls: Record<string, ReactNode> = props.live ? {play} : {
     shuffle: <button type="button" aria-label={t("Shuffle queue")} aria-pressed={Boolean(props.shuffled)} disabled={!props.onShuffle || !props.hasQueue} onClick={props.onShuffle}><Shuffle/></button>,
@@ -48,7 +66,7 @@ export function PlayerControls(props: PlayerControlsProps) {
     : ['shuffle','previous','rewind','play','forward','next','repeat'];
   return <div className="player-controls" data-controller-style={style} data-live={props.live || undefined} onDoubleClick={event => event.stopPropagation()}>
     <PlayerTimeline current={timeline.current} duration={timeline.duration} rolling={timeline.rolling} atLiveEdge={timeline.atLiveEdge} onSeek={timeline.onSeek}/>
-    <div className="player-toolbar">
+    <div className="player-toolbar" ref={toolbarRef} data-stacked={stacked || undefined}>
       <div className="player-queue-position">{props.live ? !timeline.rolling && <small className="player-queue">{t("Live TV")}</small> : props.queuePosition && <small className="player-queue">{props.queuePosition}</small>}</div>
       <div className="player-transport" role="group" aria-label={t("Playback controls")}>
         {props.live ? play : order.map(key => <Fragment key={key}>{controls[key]}</Fragment>)}
