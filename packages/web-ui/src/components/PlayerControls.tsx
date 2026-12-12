@@ -1,7 +1,8 @@
 import { t, useLocale } from '@edition/i18n';
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Popover } from '@heroui/react';
-import { ArrowsOut, Pause, PictureInPicture, Play, Shuffle, SkipBack, SkipForward, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { Pause, PictureInPicture, Play, Shuffle, SkipBack, SkipForward, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import type { FullscreenAction } from '../hooks/useFullscreenAction';
 import { RepeatControl } from './RepeatControl';
 import { PlayerTimeline, type TimelineProps } from './PlayerTimeline';
 import { useAppearance } from '@edition/components/AppearanceProvider';
@@ -14,7 +15,7 @@ interface TransportProps {
   paused: boolean; busy: boolean; visible: boolean;
   volume: number; muted: boolean; pip: boolean; pipSupported: boolean;
   onToggle: () => void; onVolume: (value: number) => void; onMute: () => void;
-  onFullscreen: () => void; onPip: () => void;
+  fullscreenAction: FullscreenAction; onPip: () => void;
 }
 interface VideoControlsProps extends TimelineProps {
   live?: false;
@@ -55,7 +56,7 @@ export function PlayerControls(props: PlayerControlsProps) {
       <div className="player-tools">
         {!props.live && props.favorite}
         <PlayerVolume visible={props.visible} volume={props.volume} muted={props.muted} onVolume={props.onVolume} onMute={props.onMute}/>
-        <button type="button" aria-label={t("Fullscreen")} onClick={props.onFullscreen}><ArrowsOut/></button>
+        <button type="button" aria-label={props.fullscreenAction.label} onClick={props.fullscreenAction.action}>{props.fullscreenAction.icon}</button>
         {props.pipSupported && <button type="button" aria-label={props.pip ? t("Exit Picture in Picture") : t("Picture in Picture")} aria-pressed={props.pip} onClick={props.onPip}><PictureInPicture/></button>}
         {!props.live && props.settings}
       </div>
