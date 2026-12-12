@@ -4,6 +4,7 @@ import { navigateLibraryHistory, type LibraryLocation } from '../utils/library-e
 type LibraryHistory = {items:LibraryLocation[];index:number};
 const root:LibraryLocation = {libraryId:null,folder:null};
 const Context = createContext<[LibraryHistory, Dispatch<SetStateAction<LibraryHistory>>] | null>(null);
+const missingProvider = 'LibraryHistoryProvider is required';
 
 export function LibraryHistoryProvider({children}:{children:ReactNode}) {
   // Keep folder history for this app session, independent of route mounts.
@@ -13,7 +14,7 @@ export function LibraryHistoryProvider({children}:{children:ReactNode}) {
 
 export function useLibraryHistory(libraries:readonly {id:number}[] | undefined) {
   const state = useContext(Context);
-  if (!state) throw new Error('LibraryHistoryProvider is required');
+  if (!state) throw new Error(missingProvider);
   const [history,setHistory] = state;
   const current = history.items[history.index];
   const location = current.libraryId!==null && libraries && !libraries.some(library=>library.id===current.libraryId) ? root : current;
