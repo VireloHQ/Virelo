@@ -1,7 +1,7 @@
 /// <reference path="../hls-light.d.ts" />
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
-import { ArrowsOut, Pause, PictureInPicture, Play, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { Pause, PictureInPicture, Play, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PlayerActionMenu } from './PlayerActionMenu';
@@ -10,7 +10,7 @@ import { MiniplayerControls } from './MiniplayerControls';
 import { usePlaybackDock } from './PlaybackDock';
 import { usePlaybackVolume } from '../hooks/usePlaybackVolume';
 import { usePlayerControlsVisibility } from '../hooks/usePlayerControlsVisibility';
-import { toggleFullscreen } from '../utils/fullscreen';
+import { useFullscreenAction } from '../hooks/useFullscreenAction';
 import type { IptvPolicyBlock } from '@virelo/core/iptv';
 import type { LiveTvService } from './LiveTv';
 import '../player-ui.css';
@@ -39,6 +39,7 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<import('hls.js').default|null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fullscreenAction = useFullscreenAction(containerRef,videoRef);
   const { controlsVisible, revealControls, scheduleControlsHide } = usePlayerControlsVisibility(videoRef,containerRef);
   const { volume, muted, setVolume, setMuted } = usePlaybackVolume();
   const [attempt,setAttempt] = useState(0), [failure,setFailure] = useState('');
@@ -185,7 +186,6 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
     else video.pause();
   };
   const mute = () => setMuted(value => !value);
-  const fullscreen = () => { if (containerRef.current && videoRef.current) void toggleFullscreen(containerRef.current,videoRef.current); };
   const togglePip = () => {
     if (!pipSupported) return;
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
@@ -194,7 +194,7 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
   return <div className={`player live-tv-player${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player",{value0:title})}
     onPointerMove={event => { if (event.pointerType === 'mouse') { revealControls(); scheduleControlsHide(); } }}
     onPointerLeave={() => scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={() => scheduleControlsHide(300)}
-    onDoubleClick={minimized ? dock.restore : fullscreen}
+    onDoubleClick={minimized ? dock.restore : fullscreenAction.action}
     onContextMenu={event => { event.preventDefault(); if (!minimized && !opening && !failure) { revealControls(); setMenu({x:event.clientX,y:event.clientY}); } }}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
@@ -214,14 +214,14 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
     {failure ? <div className="player-status error" role="alert"><strong>{t("Playback unavailable")}</strong><span>{t(failure)}</span>
       <Button variant="secondary" onPress={() => { containerRef.current?.focus(); retries.current = 0; wantsPlayback.current = true; setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
     </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} visible={controlsVisible} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
-      onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} onFullscreen={fullscreen} onPip={togglePip}/>}
+      onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} fullscreenAction={fullscreenAction} onPip={togglePip}/>}
     {minimized && <MiniplayerControls title={title} paused={paused} onToggle={toggle} timeline={{...timeline,onSeek:seek}}/>}
     {!minimized && menu && <PlayerActionMenu label={t("Video actions")} position={menu} returnFocus={containerRef.current} onClose={() => setMenu(null)}
       actions={[
         {label:paused?'Play':'Pause',icon:paused?<Play/>:<Pause/>,action:toggle},
         {label:muted?'Unmute':'Mute',icon:muted?<SpeakerSlash/>:<SpeakerHigh/>,action:mute},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:togglePip}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:fullscreen}
+        fullscreenAction
       ]}/>}
   </div>;
 }

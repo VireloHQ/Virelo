@@ -209,10 +209,10 @@ try {
     };
   });
   await groupPicker.click();await frame.getByRole('option',{name:'Music',exact:true}).click();
+  await player.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Channel group');
   const beforeGroup=requests.length;
-  const groupRequest=page.waitForRequest(provider+'/two/index.m3u8');
-  await recheck.press('Enter');
-  await groupRequest;await progress.waitFor({state:'hidden'});
+  await Promise.all([page.waitForRequest(provider+'/two/index.m3u8'),recheck.press('Enter')]);
+  await progress.waitFor({state:'hidden'});
   assert.deepEqual(requests.slice(beforeGroup),['/two/index.m3u8'],'bulk rechecks respect the current group');
   await groupPicker.click();await frame.getByRole('option',{name:'All groups',exact:true}).click();
   await search.fill('Field Station 65');
@@ -283,6 +283,8 @@ try {
   await page.keyboard.press('Escape');
   await page.emulateMedia({reducedMotion:'no-preference'});
   const fullscreen=liveTransport.getByRole('button',{name:'Fullscreen',exact:true});
+  const exitFullscreen=liveTransport.getByRole('button',{name:'Exit fullscreen',exact:true});
+  const fullscreenIcon=await fullscreen.locator('svg').innerHTML();
   const fullscreenVideo=await video.elementHandle();
   const playerBounds=()=>video.evaluate(element=>element.closest('.player').getBoundingClientRect().toJSON());
   const windowed=await playerBounds();
@@ -290,7 +292,8 @@ try {
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
   assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'entering fullscreen uses the browser without an app animation');
   assert.ok(await seek.isVisible());
-  await fullscreen.click();
+  assert.notEqual(await exitFullscreen.locator('svg').innerHTML(),fullscreenIcon,'Live TV shows a distinct restore icon in fullscreen');
+  await exitFullscreen.click();
   await player.waitForFunction(()=>!document.fullscreenElement);
   const checkTiming=({duration,easing})=>{
     assert.equal(duration,300);
@@ -302,8 +305,9 @@ try {
   assert.ok(await video.evaluate((current,previous)=>current===previous,fullscreenVideo),'fullscreen preserves the playing element');
   await fullscreen.press('Enter');
   await player.waitForFunction(()=>document.fullscreenElement?.classList.contains('live-tv-player'));
-  await fullscreen.press('Enter');
+  await exitFullscreen.press('Enter');
   await player.waitForFunction(()=>!document.fullscreenElement);
+  assert.equal(await fullscreen.locator('svg').innerHTML(),fullscreenIcon,'Live TV returns to the outward icon');
   assert.equal(await player.evaluate(()=>window.__playerModeMotion.length),0,'keyboard fullscreen stays immediate');
   await page.emulateMedia({reducedMotion:'reduce'});
   await play.click();await pause.waitFor();
