@@ -42,6 +42,13 @@ readable by the server process.
 
 ## Browsing and playlists
 
+In **Settings → Shorts**, all libraries are included by default. Turn off a
+library under **Libraries in Shorts** to hide its videos from the feed and
+the Home Shorts shelf without affecting browsing or favorites. **Include
+landscape videos** still controls which videos are eligible in included
+libraries. On a self-hosted server, this is an administrator setting that
+applies to all accounts.
+
 **Library** shows shortcuts to **Live TV** and **Playlists** only when those
 destinations are absent from the current navigation. In a playlist, use
 **Add videos** to search and select videos without leaving the editor.

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {auditHeaderNavigation} from '../../../scripts/audit-header-navigation.mjs';
+import {auditShortsLibrarySelection} from '../../../scripts/audit-shorts-library-selection.mjs';
 import {auditDropdownJoin,auditExplorerLayout} from './helpers/compact-library-audit.mjs';
 import {createRequire} from 'node:module';
 import {existsSync} from 'node:fs';
@@ -19,6 +20,7 @@ for(let i=1;i<=204;i++){
  const libraryId=i===204?2:1,folder=i===202?'Shows/Season 1':i===203?'Shots':'',filename='Clip '+String(i).padStart(3,'0')+'.mp4',source=folder?folder+'/'+filename:filename,path=join(libraryId===2?otherMedia:media,source);
  await writeFile(path,clip);
  items.push({id:i,library_id:libraryId,path,source_path:source,filename,title:'Clip '+String(i).padStart(3,'0'),sort_title:'clip '+String(i).padStart(3,'0'),kind:'video',series_title:null,season:null,episode:null,year:null,duration:2,width:320,height:180,video_codec:'h264',audio_codec:null,container:'mp4',folder,size:clip.length,mtime:1,thumbnail_path:null,poster_path:null,backdrop_path:null,overview:null,genres:null,external_id:null,added_at:1,updated_at:1,liked:0,progress_position:0});
+ if(i===202||i===204)Object.assign(items.at(-1),{width:180,height:320});
 }
 const modes=[],children=[];let server,browser,page;let checks=0;
 const check=(value,message)=>{assert.ok(value,message);checks++;console.log('PASS',message);};
@@ -258,6 +260,7 @@ try {
   await page.getByRole('button',{name:'Search',exact:true}).click();await search.fill('Clip 204');
   await page.locator('.media-card').filter({hasText:'Clip 204'}).waitFor();
   check(await page.locator('.media-card').count()===1,label+' grid and Explorer share global search semantics');
+  if(width===1440)await auditShortsLibrarySelection(page,base,prefix,label,check);
   check(errors.length===0,label+' no browser exceptions: '+errors.join('; '));
   await context.close();
  }

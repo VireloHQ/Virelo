@@ -10,6 +10,7 @@ import {
   hydrateMedia,
   ensureLocalThumbnail,
   hiddenHomeLibraries,
+  hiddenShortsLibraries,
   listCatalogMedia,
   listLocalLibraries,
   listStoredMedia,
@@ -19,6 +20,7 @@ import {
   reconnectLocalLibrary,
   removeLocalLibrary,
   setHomeLibraryHidden,
+  setShortsLibraryHidden,
   updateStoredMedia,
   startLocalScan,
   writeSettings
@@ -95,7 +97,7 @@ export const api = {
     return hydrateMedia(item);
   },
   shorts: async ({ limit = 40, offset = 0, seed = 0, startId, home }: { limit?: number; offset?: number; seed?: number; startId?: number; home?: 1 } = {}): Promise<ShortsFeed> => {
-    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listCatalogMedia(),home?hiddenHomeLibraries():[]]);
+    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listCatalogMedia(),hiddenShortsLibraries(home===1)]);
     const hidden = new Set(hiddenLibraryIds);
     const all = items.filter(item => !hidden.has(item.library_id) && (settings.shortsIncludeLandscapes || Boolean(item.width && item.height && item.height > item.width)));
     all.sort((a, b) => Number(b.id === startId) - Number(a.id === startId) || shortsRank(a.id, seed) - shortsRank(b.id, seed) || a.id - b.id);
@@ -119,6 +121,7 @@ export const api = {
   addLibrary: addLocalLibrary,
   renameLibrary: renameLocalLibrary,
   setHomeLibraryHidden,
+  setShortsLibraryHidden,
   reconnectLibrary: reconnectLocalLibrary,
   removeLibrary: async (id: number) => { await removeLocalLibrary(id); return { ok: true }; },
   settings: readSettings,

@@ -115,9 +115,10 @@ try {
     stable(await page.evaluate(() => window.__capture('.settings-heading h1')), 'page text stays in its final position after loading');
     const pageEvents = await page.evaluate(() => window.__motion.filter(event => /content-view|settings-section/.test(event.className)));
     check(pageEvents.every(event => event.property === 'opacity' && event.type === 'transitionrun'), label + ' page entry changes opacity only');
-    const rowText = '#settings-panel-shorts .setting-copy';
-    const thumb = page.locator('#settings-panel-shorts .switch__thumb');
+    const rowText = '#settings-panel-shorts > .setting-row .setting-copy';
     const toggle = page.getByRole('switch', { name: 'Include landscape videos' });
+    const track = toggle.locator('xpath=ancestor::label').locator('.switch__control');
+    const thumb = track.locator('.switch__thumb');
     const original = await toggle.isChecked();
     const thumbPlacement = async (selected, phase) => {
       const geometry = await thumb.evaluate(element => {
@@ -137,7 +138,7 @@ try {
     await thumbPlacement(original,'initial '+(original?'ON':'OFF'));
     await page.evaluate(() => { window.__motion = []; });
     const recording = page.evaluate(selector => window.__capture(selector), rowText);
-    await page.locator('#settings-panel-shorts .switch__control').click();
+    await track.click();
     await settled(thumb);
     check((await toggle.isChecked()) !== original, label + ' Switch updates immediately');
     stable(await recording, 'Switch does not move its description');

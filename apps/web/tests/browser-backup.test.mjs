@@ -43,6 +43,17 @@ function fixture(kind = 'library') {
 const json = value => new Blob([JSON.stringify(value)], { type: 'application/json' });
 const read = value => api.readBrowserBackup(json(value));
 
+test('library backups keep Shorts visibility and default old backups to visible', async t => {
+  const data=fixture();
+  assert.equal((await read(data)).libraries[0].hideInShorts,undefined);
+  data.libraries[0].hideInShorts=true;
+  environment(t,{libraries:data.libraries});
+  const exported=await api.readBrowserBackup(await api.exportBrowserData('library'));
+  assert.equal(exported.libraries[0].hideInShorts,true);
+  data.libraries[0].hideInShorts='true';
+  await assert.rejects(read(data),{message:INVALID});
+});
+
 // A deliberately small transactional IDB model: staged writes commit together, aborts discard them.
 // Real browser IndexedDB/permission behavior is covered separately by the integration owner.
 function environment(t, seed = {}) {

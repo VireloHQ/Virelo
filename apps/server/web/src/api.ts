@@ -104,6 +104,7 @@ export const api = {
   folders: () => request<FolderEntry[]>('/api/folders'),
   libraries: () => request<Library[]>('/api/libraries'),
   setHomeLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/home/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
+  setShortsLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/shorts/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
   setLibraryMetadata: (id:number,enabled:boolean) => request<{enabled:boolean}>(`/api/libraries/${id}/metadata`,{method:'PUT',body:JSON.stringify({enabled})}),
   pickFolder: () => request<{path:string|null}>('/api/libraries/pick',{method:'POST'}),
   addLibrary: (path: string, label?: string) => request<Library>('/api/libraries', { method: 'POST', body: JSON.stringify({ path, label }) }),

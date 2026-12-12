@@ -24,6 +24,7 @@ interface StoredLibrary {
   handle?: FileSystemDirectoryHandle;
   folderLabels?: Record<string,string>;
   hideOnHome?: boolean;
+  hideInShorts?: boolean;
   metadataGrant?: string;
 }
 
@@ -446,11 +447,23 @@ export async function hiddenHomeLibraries() {
   return (await readAll<StoredLibrary>('libraries')).filter(library=>library.hideOnHome===true).map(library=>library.id);
 }
 
+export async function hiddenShortsLibraries(home:boolean) {
+  return (await readAll<StoredLibrary>('libraries')).filter(library=>library.hideInShorts===true || home&&library.hideOnHome===true).map(library=>library.id);
+}
+
 export function setHomeLibraryHidden(id:number, hidden:boolean) {
+  return setLibraryVisibility(id,'hideOnHome',hidden);
+}
+
+export function setShortsLibraryHidden(id:number, hidden:boolean) {
+  return setLibraryVisibility(id,'hideInShorts',hidden);
+}
+
+function setLibraryVisibility(id:number, field:'hideOnHome'|'hideInShorts', hidden:boolean) {
   return editLibraries(async()=>{
     const library=await readStore<StoredLibrary>('libraries',id);
     if(!library)throw new Error('Library not found.');
-    const updated={...library,hideOnHome:hidden};
+    const updated={...library,[field]:hidden};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
   });
@@ -507,7 +520,7 @@ async function revokeLibraryMetadata(library:StoredLibrary) {
 }
 
 function toLibrary(library: StoredLibrary, connected: boolean): Library {
-  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true, metadataEnabled:Boolean(library.metadataGrant) };
+  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true, hideInShorts:library.hideInShorts===true, metadataEnabled:Boolean(library.metadataGrant) };
 }
 
 export async function startLocalScan() {

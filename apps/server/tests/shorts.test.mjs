@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { VireloDB } from '../dist/db.js';
+import { Accounts } from '../dist/accounts.js';
 
 function seed(db, library, path, title, width, height) {
   return db.upsertMedia({
@@ -136,6 +137,31 @@ test('pinning cannot bypass library visibility or the Shorts eligibility setting
       assert.equal(reopened.getShorts({startId:wide.id}).items[0].id, visible.id);
       assert.equal(reopened.getShorts({startId:wide.id,includeLandscapes:true}).items[0].id, wide.id);
       assert.equal(reopened.getShorts({startId:999999}).total, 1);
+    } finally { reopened.close(); }
+  });
+});
+
+test('Shorts library visibility survives a restart and only filters Shorts', async () => {
+  await withDb((db,dir)=>{
+    const a=db.addLibrary('/tmp/shorts-visible','Visible');
+    const b=db.addLibrary('/tmp/shorts-hidden','Hidden');
+    const portrait=seed(db,a,a.path+'/portrait.mp4','Portrait',720,1280);
+    const wide=seed(db,a,a.path+'/wide.mp4','Wide',1280,720);
+    const hidden=seed(db,b,b.path+'/portrait.mp4','Other portrait',720,1280);
+    assert.equal(db.getShorts().total,2);
+    db.setShortsLibraryHidden(b.id,true);
+    const reopened=new VireloDB(dir);
+    try {
+      const accounts=new Accounts(reopened.db);
+      const scope=accounts.scope(accounts.save({username:'audit'},'test-only',undefined,true));
+      assert.equal(reopened.getShorts({startId:hidden.id}).items[0].id,portrait.id);
+      assert.equal(reopened.getShorts({includeLandscapes:true,home:true},scope).total,2);
+      assert.equal(reopened.getMedia(hidden.id,scope).id,hidden.id);
+      reopened.setHomeLibraryHidden(scope.userId,a.id,true);
+      assert.equal(reopened.getShorts({includeLandscapes:true,home:true},scope).total,0);
+      assert.equal(reopened.getShorts({startId:wide.id,includeLandscapes:true},scope).items[0].id,wide.id);
+      reopened.setShortsLibraryHidden(b.id,false);
+      assert.equal(reopened.getShorts({home:true},scope).items[0].id,hidden.id);
     } finally { reopened.close(); }
   });
 });

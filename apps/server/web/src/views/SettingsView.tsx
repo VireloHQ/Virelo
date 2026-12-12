@@ -10,6 +10,7 @@ import { api } from '../api';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
@@ -85,6 +86,7 @@ export function SettingsView(){
       return [field,current[field]===previous?.[field]||(field in submitted&&current[field]===submitted[field])?value:current[field]];
     })) as Settings:data);
     client.setQueryData(['settings'],data);
+    if('shortsIncludeLandscapes' in submitted)void client.invalidateQueries({queryKey:['shorts']});
   }});
   const clearMetadata=useMutation({mutationFn:api.clearAllMetadata,onSuccess:()=>client.invalidateQueries({predicate:(query)=>['home','media','related','shorts','watch-queue','queue','search'].includes(String(query.queryKey[0]))})});
   if(!form)return <PageSkeleton kind="settings" />;
@@ -145,6 +147,7 @@ export function SettingsView(){
           <div className="settings-card-head"><div><h2 id="settings-title-shorts" tabIndex={-1}>{t("Shorts")}</h2><p>{t("Choose which videos appear in the vertical feed.")}</p></div></div>
           <SettingSwitch checked={form.shortsIncludeLandscapes} onChange={(v)=>setForm({...form,shortsIncludeLandscapes:v})} title={t("Include landscape videos")} description={t("Add landscape videos with known dimensions to the Shorts feed.")}/>
           {saveAction}
+          <ShortsLibrarySettings load={api.libraries} save={api.setShortsLibraryHidden}/>
         </section>}
 
         {activeSection==='tools'&&<section id="settings-panel-tools" className="settings-card settings-section compact-card" aria-labelledby="settings-title-tools">
