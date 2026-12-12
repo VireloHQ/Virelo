@@ -190,6 +190,20 @@ try {
   await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.media-card').length===1);
   check(await page.locator('.media-card').count()===1,label+' suggestions navigate to exactly one physical directory');
+  if(width===1440){
+   await page.getByRole('button',{name:'Play all',exact:true}).click();
+   await page.locator('.playback-queue').waitFor();
+   await page.goBack();
+   await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
+   await page.locator('.media-card').filter({hasText:'Clip 202'}).waitFor();
+   check(await input.inputValue()==='/Clips/Shows/Season 1',label+' browser Back returns from playback to the same folder');
+   const nav=page.locator('.desktop-nav');
+   await nav.getByRole('link',{name:'Home',exact:true}).click();
+   await page.locator('.library-view').waitFor({state:'detached'});
+   await nav.getByRole('link',{name:'Library',exact:true}).click();
+   await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
+   check(await input.inputValue()==='/Clips/Shows/Season 1',label+' Library navigation restores the folder after visiting Home');
+  }
   await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByRole('heading',{name:'Clips',exact:true}).waitFor();
   await page.getByRole('button',{name:'Forward',exact:true}).click();await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
   await input.focus();await input.press('Alt+ArrowUp');await page.getByRole('heading',{name:'Shows',exact:true}).waitFor();
@@ -243,6 +257,7 @@ try {
   }else await page.reload();
   await input.waitFor();
   check(await page.locator('.library-view').getAttribute('data-layout')==='explorer',label+' layout preference persists');
+  check(await input.inputValue()==='/',label+' a reload starts a new folder history');
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' panels fit the viewport');
   await page.locator('.splash-screen').waitFor({state:'hidden'});
   await page.screenshot({path:join(root,mode+'-'+width+'.png')});
@@ -250,6 +265,18 @@ try {
   await page.goto(base+prefix+'/library');
   await page.getByRole('navigation',{name:'Library selection',exact:true}).waitFor();
   check(await page.getByRole('navigation',{name:'Library selection',exact:true}).isVisible(),label+' original library layout remains available');
+  if(width===1440){
+   await page.getByRole('navigation',{name:'Library selection',exact:true}).getByRole('button',{name:'Clips',exact:true}).click();
+   const folders=page.getByRole('navigation',{name:'Folder navigation',exact:true});
+   await folders.getByRole('button',{name:/^Shows/}).click();
+   await folders.getByRole('button',{name:/^Season 1/}).click();
+   await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
+   await page.getByRole('button',{name:'Play all',exact:true}).click();
+   await page.locator('.playback-queue').waitFor();
+   await page.goBack();
+   await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
+   check(await folders.getByRole('button',{name:'Season 1',exact:true}).isVisible(),label+' grid folder breadcrumbs survive playback');
+  }
   await page.getByRole('button',{name:'Search',exact:true}).click();await search.fill('Clip 204');
   await page.locator('.media-card').filter({hasText:'Clip 204'}).waitFor();
   check(await page.locator('.media-card').count()===1,label+' grid and Explorer share global search semantics');
