@@ -1,6 +1,6 @@
 import { t, useLocale } from '../i18n';
 import { useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play } from '@phosphor-icons/react';
 import { Button, buttonVariants } from '@heroui/react';
@@ -31,6 +31,8 @@ export function FavoritesView() {
     getNextPageParam: (_page, pages) => nextFavoritesPage(pages)
   });
   const items = query.data?.pages.flat() ?? [];
+  const {data:libraries}=useQuery({queryKey:['libraries'],queryFn:api.libraries,enabled:items.some(item=>Boolean(item.width&&item.height&&item.height>item.width))});
+  const shortsLibraries=new Set(libraries?.filter(library=>!library.hideInShorts).map(library=>library.id));
   if (query.isLoading) return <PageSkeleton kind="library" />;
   return <div className="content-view favorites-view">
     <div className="content-heading">
@@ -48,7 +50,7 @@ export function FavoritesView() {
       <Button variant="secondary" onPress={() => void query.refetch()}>{t("Try again")}</Button>
     </div>}
     {items.length > 0 ? <div className="media-grid">{items.map(item => <MediaCard key={item.id} item={item}
-      layout="landscape" short={Boolean(item.width && item.height && item.height > item.width)} />)}</div>
+      layout="landscape" short={Boolean(item.width && item.height && item.height > item.width && shortsLibraries.has(item.library_id))} />)}</div>
       : !query.isError && <MediaEmptyState fill kind={search ? 'search' : 'favorites'} title={search ? t("No matching favorites") : t("No favorites yet")}>
         {search
           ? <Button variant="secondary" onPress={() => clearSearch('')}>{t("Clear search")}</Button>

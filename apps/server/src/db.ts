@@ -118,6 +118,8 @@ export class VireloDB {
       this.db.exec('ALTER TABLE libraries ADD COLUMN persistent INTEGER NOT NULL DEFAULT 0');
     if (!libraryColumns.some(column => column.name === 'metadata_enabled'))
       this.db.exec('ALTER TABLE libraries ADD COLUMN metadata_enabled INTEGER NOT NULL DEFAULT 1 CHECK(metadata_enabled IN (0,1))');
+    if (!libraryColumns.some(column => column.name === 'hide_in_shorts'))
+      this.db.exec('ALTER TABLE libraries ADD COLUMN hide_in_shorts INTEGER NOT NULL DEFAULT 0 CHECK(hide_in_shorts IN (0,1))');
     this.mergeLibraryAliases();
   }
 
@@ -150,8 +152,8 @@ export class VireloDB {
         if (hasGrants) {
           this.db.prepare('INSERT OR IGNORE INTO account_libraries(user_id,library_id) SELECT user_id,? FROM account_libraries WHERE library_id=?').run(previous.id, library.id);
         }
-        this.db.prepare('UPDATE libraries SET persistent=MAX(persistent,?),metadata_enabled=MIN(metadata_enabled,?) WHERE id=?')
-          .run(library.persistent,library.metadata_enabled,previous.id);
+        this.db.prepare('UPDATE libraries SET persistent=MAX(persistent,?),metadata_enabled=MIN(metadata_enabled,?),hide_in_shorts=MAX(hide_in_shorts,?) WHERE id=?')
+          .run(library.persistent,library.metadata_enabled,library.hide_in_shorts,previous.id);
         if (!this.isLibraryMetadataEnabled(previous.id)) this.clearLibraryMetadata(previous.id);
         this.db.prepare('DELETE FROM libraries WHERE id=?').run(library.id);
       }
@@ -541,6 +543,10 @@ export class VireloDB {
     else this.db.prepare('DELETE FROM home_hidden_libraries WHERE user_id=? AND library_id=?').run(userId,libraryId);
   }
 
+  setShortsLibraryHidden(libraryId:number, hidden:boolean) {
+    this.db.prepare('UPDATE libraries SET hide_in_shorts=? WHERE id=?').run(Number(hidden),libraryId);
+  }
+
   private homeScope(scope:CatalogScope|undefined, hidden:number[]) {
     if(!scope||!hidden.length)return scope;
     const excluded=new Set(hidden);
@@ -580,7 +586,7 @@ export class VireloDB {
     const offset = Math.max(Math.trunc(requestedOffset), 0);
     const startId = Number.isSafeInteger(options.startId) && Number(options.startId) > 0 ? Number(options.startId) : 0;
     const dims = '(m.width IS NOT NULL AND m.height IS NOT NULL AND m.width>0 AND m.height>0)';
-    const cond = options.includeLandscapes ? dims : `${dims} AND m.height>m.width`;
+    const cond = `${dims} AND m.library_id IN (SELECT id FROM libraries WHERE hide_in_shorts=0)${options.includeLandscapes?'':' AND m.height>m.width'}`;
     const visible = this.catalogClause(options.home?this.homeScope(scope,this.hiddenHomeLibraries(scope)):scope), joins = this.personalJoins(scope);
     const items = this.db.prepare(`
       SELECT m.*,p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,(l.media_id IS NOT NULL) AS liked

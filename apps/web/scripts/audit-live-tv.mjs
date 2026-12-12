@@ -209,10 +209,10 @@ try {
     };
   });
   await groupPicker.click();await frame.getByRole('option',{name:'Music',exact:true}).click();
+  await player.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Channel group');
   const beforeGroup=requests.length;
-  const groupRequest=page.waitForRequest(provider+'/two/index.m3u8');
-  await recheck.press('Enter');
-  await groupRequest;await progress.waitFor({state:'hidden'});
+  await Promise.all([page.waitForRequest(provider+'/two/index.m3u8'),recheck.press('Enter')]);
+  await progress.waitFor({state:'hidden'});
   assert.deepEqual(requests.slice(beforeGroup),['/two/index.m3u8'],'bulk rechecks respect the current group');
   await groupPicker.click();await frame.getByRole('option',{name:'All groups',exact:true}).click();
   await search.fill('Field Station 65');

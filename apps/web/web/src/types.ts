@@ -13,6 +13,7 @@ export interface Library {
   persistent: boolean;
   folderLabels?: Record<string,string>;
   hideOnHome?: boolean;
+  hideInShorts?: boolean;
   metadataEnabled?: boolean;
 }
 export interface Settings {

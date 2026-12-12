@@ -64,3 +64,12 @@ scan cannot start from Settings while the preference is being saved. In the
 browser edition, **Clear all metadata** removes saved matches without
 changing which videos can be matched on a later scan. Library opt-ins,
 existing per-video exclusions, and the original files stay unchanged.
+
+## Shorts
+
+In **Settings → Shorts**, all libraries are included by default. Turn off a
+library under **Libraries in Shorts** to hide its videos from the feed and
+the Home Shorts shelf without affecting browsing or favorites. **Include
+landscape videos** still controls which videos are eligible in included
+libraries. On a self-hosted server, this is an administrator setting that
+applies to all accounts.
