@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "DNS 已阻止",
+  "The server DNS returned a non-public address for this Live TV source.": "服务器的 DNS 为此直播源返回了非公网地址。",
   "Reconnect {value0}": "重新连接{value0}",
   "Share page": "分享页面",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "此视频链接仅在当前浏览器配置文件中有效。其他人或设备无法通过此链接打开视频。",

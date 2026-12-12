@@ -1,4 +1,10 @@
 {
+  "DNS blocked": "DNS 차단",
+  "The server DNS returned a non-public address for this Live TV source.": "서버의 DNS가 이 Live TV 소스에 대해 공개되지 않은 주소를 반환했습니다.",
+  "Live TV settings": "라이브 TV 설정",
+  "Choose which public sources this server can relay.": "이 서버에서 중계할 공개 소스를 선택하세요.",
+  "Retry with DNS records for approved sources": "허용된 소스를 DNS 레코드로 다시 확인",
+  "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.": "시스템이 비공개 주소만 반환하면 설정된 DNS 서버에 직접 질의합니다. 공개 주소만 허용됩니다.",
   "Share page": "페이지 공유",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "이 동영상 링크는 현재 브라우저 프로필에서만 작동합니다. 다른 사람이나 기기에서는 이 링크로 동영상을 열 수 없습니다.",
   "Save changes and add videos": "변경사항을 저장하고 동영상 추가",

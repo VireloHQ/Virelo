@@ -1,4 +1,10 @@
 {
+  "DNS blocked": "DNS 已阻止",
+  "The server DNS returned a non-public address for this Live TV source.": "服务器的 DNS 为此直播源返回了非公网地址。",
+  "Live TV settings": "直播电视设置",
+  "Choose which public sources this server can relay.": "选择此服务器可以转发的公网直播源。",
+  "Retry with DNS records for approved sources": "通过 DNS 记录重试已获准的直播源",
+  "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.": "如果系统只返回非公网地址，则查询已配置的 DNS 服务器。只允许连接公网地址。",
   "Share page": "分享页面",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "此视频链接仅在当前浏览器配置文件中有效。其他人或设备无法通过此链接打开视频。",
   "Save changes and add videos": "保存更改并添加视频",

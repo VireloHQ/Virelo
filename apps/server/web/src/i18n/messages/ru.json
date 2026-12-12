@@ -1,4 +1,10 @@
 {
+  "DNS blocked": "Заблокировано DNS",
+  "The server DNS returned a non-public address for this Live TV source.": "DNS сервера вернул непубличный адрес для этого источника прямого эфира.",
+  "Live TV settings": "Настройки прямого эфира",
+  "Choose which public sources this server can relay.": "Выберите публичные источники, которые может ретранслировать этот сервер.",
+  "Retry with DNS records for approved sources": "Повторить DNS-запрос для разрешённых источников",
+  "Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.": "Если система возвращает только непубличные адреса, запросить записи у настроенных DNS-серверов. Допускаются только публичные адреса.",
   "Share page": "Поделиться страницей",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "Эта ссылка на видео работает только в текущем профиле браузера. Другие люди не смогут открыть видео по ссылке, и на другом устройстве она тоже не сработает.",
   "Save changes and add videos": "Сохранить изменения и добавить видео",

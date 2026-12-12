@@ -1,4 +1,6 @@
 {
+  "DNS blocked": "DNS blocked",
+  "The server DNS returned a non-public address for this Live TV source.": "The server DNS returned a non-public address for this Live TV source.",
   "Reconnect {value0}": "Reconnect {value0}",
   "Share page": "Share page",
   "This video link only works in this browser profile. Other people and devices cannot open the video from it.": "This video link only works in this browser profile. Other people and devices cannot open the video from it.",
