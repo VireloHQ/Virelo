@@ -154,8 +154,8 @@ try {
     const reset = async () => { await queue.getByRole('button', { name: 'Queue options', exact: true }).click(); await page.getByRole('menuitem', { name: 'Reset queue', exact: true }).click(); await settle(page); };
     const checkCurrentThumbnail = async layout => {
       const current = queue.locator('.playback-queue-item[aria-current="true"]');
-      check(await current.getByText('Now playing',{exact:true}).isVisible()
-        && await current.locator('.playback-queue-art svg').count()===0, label+' '+layout+' shows Now playing without an overlay');
+      await current.getByText('Now playing',{exact:true}).waitFor();
+      check(await current.locator('.playback-queue-art svg').count()===0, label+' '+layout+' shows Now playing without an overlay');
     };
     if (scenario.name==='desktop') {
       await page.evaluate(prefix=>window.__router.navigate({to:prefix+'/watch/1',search:{queue:false}}),prefix);
