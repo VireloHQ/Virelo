@@ -20,7 +20,7 @@ export interface WatchRouteSearch {
 
 export type PlaybackSource =
   | { kind: 'watch'; mediaId: string; search: WatchRouteSearch }
-  | { kind: 'shorts'; startId?: number }
+  | { kind: 'shorts'; startId?: number; playlistId?: number }
   | { kind: 'live-tv' };
 
 export interface PlaybackDockState {

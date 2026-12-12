@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { auditQueueResume } from '../../../scripts/audit-queue-resume.mjs';
+import { auditPlaylistShorts } from '../../../scripts/audit-playlist-shorts.mjs';
 import { auditPlaylistField } from './helpers/playlist-field-audit.mjs';
 import { auditPlaylistListLayout } from './helpers/compact-library-audit.mjs';
 import { createRequire } from 'node:module';
@@ -380,6 +381,7 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     const id=Number(new URL(page.url()).pathname.split('/').pop());
     const empty=await call(page,mode,'playlist',id);
     check(empty.itemCount===0&&empty.cover===null,label+' creates an empty named playlist without artwork');
+    check(await page.getByRole('button',{name:'Play as Shorts',exact:true}).isDisabled(),label+' empty playlists cannot open as Shorts');
     await page.goto(base+prefix+'/playlists');
     const emptyRow=page.locator('.playlist-collection a').filter({hasText:'Weekend'});
     await emptyRow.waitFor();
@@ -438,6 +440,7 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     await panel.screenshot({path:join(root,mode+'-'+name+'-playlist-video-list.png')});
     const handle=page.getByRole('button',{name:'Reorder Clip 1',exact:true});await handle.focus();await page.keyboard.press('Space');await settle(page);await page.keyboard.press('ArrowDown');await settle(page);await page.keyboard.press('Space');await settle(page);
     check(JSON.stringify(await ids())==='[2,1,3]',label+' keyboard sorting works in the playlist editor');
+    check(await page.getByRole('button',{name:'Play as Shorts',exact:true}).isDisabled(),label+' unsaved order cannot open as Shorts');
     check(JSON.stringify((await call(page,mode,'playlist',id)).items.map(item=>item.id))==='[1,2,3]',label+' draft edits do not silently overwrite saved order');
     check(await reset.isEnabled(),label+' reordering enables the list-level reset');
     await reset.click();
@@ -466,6 +469,9 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' editor fits the viewport');
     await page.evaluate(()=>window.scrollTo(0,0));await settle(page);
     await page.screenshot({path:join(root,mode+'-'+name+'-editor.png')});
+    await auditPlaylistShorts(page,id,title,label,check);
+    await page.goto(base+prefix+'/playlists/'+id);
+    await page.getByRole('heading',{name:title,exact:true}).waitFor();
     await page.evaluate(()=>{Math.random=()=>.7;});
     await page.getByRole('button',{name:'Shuffle',exact:true}).click();
     await page.waitForFunction(()=>{const video=document.querySelector('.player video');return video&&!video.paused&&document.querySelector('.watch-copy h1')?.textContent==='Clip 3';});
