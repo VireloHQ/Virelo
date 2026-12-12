@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { auditLibrarySettingsRow } from './audit-library-settings-row.mjs';
 
 export async function auditShortsLibrarySelection(page,base,prefix,label,check) {
   const settings=base+prefix+'/settings'+(prefix?'?section=shorts':'#shorts');
@@ -21,6 +22,13 @@ export async function auditShortsLibrarySelection(page,base,prefix,label,check) 
   await page.goto(settings);
   await clipSwitch.waitFor();
   check(await clipSwitch.isChecked()&&await archiveSwitch.isChecked(),label+' all libraries start enabled');
+  const row=page.getByRole('listitem').filter({has:clipSwitch});
+  await auditLibrarySettingsRow(row,false,1);
+  const viewport=page.viewportSize();
+  await page.setViewportSize({width:390,height:viewport.height});
+  await auditLibrarySettingsRow(row,true,1);
+  await page.setViewportSize(viewport);
+  check(true,label+' the Shorts list aligns its controls on desktop and labels them on mobile');
   await setVisibility('Show Clips in Shorts',false);
   await page.reload();
   await clipSwitch.waitFor();

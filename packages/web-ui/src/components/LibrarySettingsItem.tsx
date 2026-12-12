@@ -5,8 +5,8 @@ import { t, useLocale } from '@edition/i18n';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import './LibrarySettingsItem.css';
 
-export function LibrarySettingsList({children,metadata=true,canRemove=true}:{
-  children:ReactNode; metadata?:boolean; canRemove?:boolean;
+export function LibrarySettingsList({children,metadata=true,canRemove=true,visibilityLabel}:{
+  children:ReactNode; metadata?:boolean; canRemove?:boolean; visibilityLabel?:string;
 }) {
   useLocale();
   return <div className="library-settings-list">
@@ -14,7 +14,7 @@ export function LibrarySettingsList({children,metadata=true,canRemove=true}:{
       <div className="library-settings-head" aria-hidden="true">
         <span>{t("Folders")}</span>
         <div className="library-settings-head-options">
-          <span>{t("Show on Home")}</span>
+          <span>{visibilityLabel??t("Show on Home")}</span>
           {metadata&&<span>{t("Online metadata")}</span>}
         </div>
       </div>
