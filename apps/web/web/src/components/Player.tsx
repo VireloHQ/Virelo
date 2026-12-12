@@ -4,7 +4,7 @@ import { Button } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useVolumeLeveling } from '@virelo/web-ui/hooks/useVolumeLeveling.ts';
 import { audioMeasurement } from '@virelo/web-ui/utils/volume-leveling.ts';
-import { ArrowsOut, FastForward, Pause, PictureInPicture, Play, Repeat, Rewind, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { FastForward, Pause, PictureInPicture, Play, Repeat, Rewind, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { LoadingSpinner } from '@virelo/web-ui/components/LoadingSpinner.tsx';
 import { api } from '../api';
 import { prepareBrowserAudio, prepareBrowserQuality, prepareBrowserSubtitle, probeBrowserPlayback } from '../browser-transcode';
@@ -12,7 +12,7 @@ import { useLocalMediaUrl } from '../hooks/useLocalMediaUrl';
 import { playVideo } from '../utils/media-playback';
 import { readQualityPreference, resolvePreferredQuality, saveQualityPreference, type QualityPreference } from '../utils/playback-quality';
 import { resolvePlaybackTrackSelection, savePlaybackTrackSelection } from '@virelo/web-ui/utils/playback-tracks.ts';
-import { toggleFullscreen } from '@virelo/web-ui/utils/fullscreen.ts';
+import { useFullscreenAction } from '@virelo/web-ui/hooks/useFullscreenAction.tsx';
 import { DraggableCaption, HiddenSubtitleTrack } from '@virelo/web-ui/components/DraggableCaption.tsx';
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
 import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
@@ -64,6 +64,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const [playRequested, setPlayRequested] = useState(Boolean(autoPlay));
   const audioRef = useRef<HTMLAudioElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fullscreenAction = useFullscreenAction(containerRef,videoRef);
   const stageRef = useRef<HTMLDivElement>(null);
   const presentation = useVideoPresentation(item.id, stageRef);
   const lastProgress = useRef(0);
@@ -388,7 +389,6 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   }
   function toggleMute(){setMuted(value=>!value);}
   function setVol(value:number){setMuted(false);setVolume(value);}
-  async function fullscreen(){const container=containerRef.current;const video=videoRef.current;if(!container||!video)return;await toggleFullscreen(container,video);}
   async function togglePip(){const v=videoRef.current;if(!v||!pipSupported)return;if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture().catch(()=>{});}
   async function prepareAudio(stream:number,file=mediaFile,info=playbackInfo,initial=false,resumeAt?:number){
     if(!file||!info)return;
@@ -575,7 +575,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   />;
   return <div className={`player${shorts?' short-player':''}${queue?.length?' has-queue':''}${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player", { value0: item.title })}
     onContextMenu={event=>{event.preventDefault();event.stopPropagation();if(!minimized){revealControls();setContextPosition({x:event.clientX,y:event.clientY});}}}
-    onDoubleClick={()=>minimized ? dock.restore() : void fullscreen()} onPointerMove={(event)=>{clearLongPress();if(event.pointerType==='mouse'){revealControls();scheduleControlsHide();}}} onPointerDown={minimized?undefined:startLongPress} onPointerUp={()=>{clearLongPress();scheduleControlsHide();}} onPointerCancel={()=>{touchRevealOnly.current=false;clearLongPress();scheduleControlsHide();}} onPointerLeave={()=>scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={()=>scheduleControlsHide(300)}
+    onDoubleClick={()=>minimized ? dock.restore() : fullscreenAction.action()} onPointerMove={(event)=>{clearLongPress();if(event.pointerType==='mouse'){revealControls();scheduleControlsHide();}}} onPointerDown={minimized?undefined:startLongPress} onPointerUp={()=>{clearLongPress();scheduleControlsHide();}} onPointerCancel={()=>{touchRevealOnly.current=false;clearLongPress();scheduleControlsHide();}} onPointerLeave={()=>scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={()=>scheduleControlsHide(300)}
     onKeyDown={event=>{revealControls();scheduleControlsHide();if((shorts||minimized)&&(event.target===event.currentTarget||event.target===videoRef.current)&&[' ','k','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();toggle();return;}if(!minimized&&event.target===event.currentTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const bounds=event.currentTarget.getBoundingClientRect();setContextPosition({x:bounds.left+24,y:bounds.top+24,keyboard:true});}}}>
     <div className="video-stage" ref={stageRef}><video
       className={shorts?'video-presentation short-video':'video-presentation'}
@@ -636,7 +636,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       queuePosition={queue&&queueIndex!==undefined?`${queueIndex+1} / ${queue.length}`:undefined}
       shuffled={shuffled} onShuffle={onShuffle} repeat={repeat} onRepeat={changeRepeat}
       onToggle={toggle} onSeek={seek} onSeekBy={seekBy} onPrev={handlePrevious} onNext={onNext}
-      onVolume={setVol} onMute={toggleMute} onFullscreen={fullscreen} onPip={()=>void togglePip()}
+      onVolume={setVol} onMute={toggleMute} fullscreenAction={fullscreenAction} onPip={()=>void togglePip()}
       favorite={<FavoriteButton item={item} iconOnly/>} settings={playbackSettings()}/>}
     {!minimized&&contextPosition&&shorts&&<ShortsContextMenu item={item} position={contextPosition} returnFocus={videoRef.current}
       onPlay={()=>{wantsPlayback.current=true;setPlayRequested(true);requestVideoPlayback();}}
@@ -650,7 +650,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
         {label:t("Repeat video"),icon:<Repeat/>,checked:repeat==='one',action:()=>changeRepeat(repeat==='one'?'off':'one')},
         {label:t("Settings"),content:playbackSettings(true)},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:()=>void togglePip()}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:()=>void fullscreen()}
+        fullscreenAction
       ]}/>}
   </div>;
 }

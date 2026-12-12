@@ -9,6 +9,11 @@ type WebkitVideo = HTMLVideoElement & {
   webkitExitFullscreen?: () => void;
 };
 
+export function isFullscreen(video: HTMLVideoElement | null) {
+  const doc = document as WebkitDocument;
+  return Boolean(doc.fullscreenElement || doc.webkitFullscreenElement || (video as WebkitVideo | null)?.webkitDisplayingFullscreen);
+}
+
 /**
  * Toggle fullscreen across standard browsers and iPad/iPhone Safari.
  * Safari's native video fullscreen is the only reliable option on iOS/iPadOS
