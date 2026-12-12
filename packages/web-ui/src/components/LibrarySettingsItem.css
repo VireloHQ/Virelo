@@ -1,3 +1,8 @@
+.library-group { margin:0 0 20px; padding:20px; border:1px solid var(--line-strong); border-radius:10px; background:rgba(255,255,255,.018); }
+.library-group h3 { font-size:16px; font-weight:650; }
+.library-group > p { max-width:70ch; color:var(--text-muted); font-size:14px; line-height:1.6; margin:8px 0 16px; }
+.library-group > :last-child { margin-bottom:0; }
+.shorts-library-settings { margin:16px 0 0; }
 .library-settings-list { container-type:inline-size; margin-block:16px 0; }
 #settings-panel-libraries > .settings-card-head { padding-bottom:14px; }
 .library-settings-frame {

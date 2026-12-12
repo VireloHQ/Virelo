@@ -20,6 +20,7 @@ export interface Library {
   created_at: number;
   persistent: number;
   metadata_enabled: number;
+  hide_in_shorts: number;
 }
 
 export interface MediaRecord {

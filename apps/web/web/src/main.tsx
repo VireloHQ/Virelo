@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { SplashScreen } from '@virelo/web-ui/components/SplashScreen.tsx';
+import { LibraryHistoryProvider } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { initialLocale, router } from './router';
 import { initializeLocale, setLocale } from './i18n';
 import { LocaleRoot } from '@virelo/web-ui/i18n/LocaleRoot.tsx';
@@ -42,7 +43,7 @@ function App() {
 
   return (
     <>
-      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense> : <RouterProvider router={router} />}
+      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense> : <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>}
       {showSplash && <SplashScreen onDone={finishSplash} />}
     </>
   );

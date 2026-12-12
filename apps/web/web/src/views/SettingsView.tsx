@@ -9,6 +9,7 @@ import { api } from '../api';
 import { ScanProgress } from '@virelo/web-ui/components/ScanProgress.tsx';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
@@ -163,6 +164,7 @@ export function SettingsView() {
         {activeSection === 'shorts' && <section id="settings-panel-shorts" className="settings-card settings-section" aria-labelledby="settings-title-shorts">
           <div className="settings-card-head"><div><h2 id="settings-title-shorts" tabIndex={-1}>{t("Shorts")}</h2><p>{t("Choose which local videos appear in the vertical feed.")}</p></div></div>
           <SettingSwitch checked={save.isPending&&save.variables.shortsIncludeLandscapes!==undefined?save.variables.shortsIncludeLandscapes:form.shortsIncludeLandscapes} onChange={(value)=>save.mutate({shortsIncludeLandscapes:value})} title={t("Include landscape videos")} description={t("Fit landscape videos by width in the Shorts player.")}/>
+          <ShortsLibrarySettings load={api.libraries} save={api.setShortsLibraryHidden}/>
         </section>}
 
         {activeSection === 'privacy' && <section id="settings-panel-privacy" className="settings-card settings-section compact-card" aria-labelledby="settings-title-privacy">

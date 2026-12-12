@@ -6,7 +6,9 @@ import type { DataUsage } from '../../src/types';
 import type { PlaylistDetail, PlaylistSummary, PlaylistWrite } from './types';
 import type { CustomCommand, CustomCommandDefinition } from '../../src/custom-command-types';
 import type { Announcement,AnnouncementWrite,NotificationPage } from '../../src/notification-types';
-import type { IptvCheckResult,IptvGuide,IptvImport,IptvSourceInfo } from '@virelo/core/iptv';
+import type { IptvCheckResult,IptvGuide,IptvImport,IptvPolicyBlock,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
+
+export type LiveTvPolicy = {origins:string[];dnsFallback:boolean};
 
 export interface QualityTranscodeState {
   status:string;
@@ -41,15 +43,20 @@ export const api = {
     sources:()=>request<IptvSourceInfo[]>('/api/iptv/sources'),
     channels:(id:string)=>request<IptvGuide>('/api/iptv/sources/'+encodeURIComponent(id)),
     add:(input:IptvImport)=>request<IptvSourceInfo>('/api/iptv/sources',{method:'POST',body:JSON.stringify(input)}),
+    stream:(id:string)=>request<IptvStream>('/api/iptv/sources/'+encodeURIComponent(id)+'/stream'),
+    updateStream:(id:string,input:IptvStream)=>request<IptvSourceInfo>('/api/iptv/sources/'+encodeURIComponent(id)+'/stream',{method:'PUT',body:JSON.stringify(input)}),
     remove:(id:string)=>request<{ok:boolean}>('/api/iptv/sources/'+encodeURIComponent(id),{method:'DELETE'}),
     check:(sourceId:string,channel:number,signal:AbortSignal)=>request<IptvCheckResult>('/api/iptv/check',{method:'POST',
       body:JSON.stringify({sourceId,channel}),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])}),
     play:async(sourceId:string,channel:number)=>{
       const stream=await request<{id:string;url:string}>('/api/iptv/sessions',{method:'POST',body:JSON.stringify({sourceId,channel})});
-      return {url:stream.url,release:()=>{void request('/api/iptv/sessions/'+encodeURIComponent(stream.id),{method:'DELETE'}).catch(()=>{});}};
+      const session='/api/iptv/sessions/'+encodeURIComponent(stream.id);
+      return {url:stream.url,
+        readPolicyBlock:async()=>(await request<{policyBlock:IptvPolicyBlock|null}>(session+'/status',{signal:AbortSignal.timeout(2000)})).policyBlock,
+        release:()=>{void request(session,{method:'DELETE'}).catch(()=>{});}};
     },
-    origins:()=>request<{origins:string[]}>('/api/iptv/origins'),
-    saveOrigins:(origins:string[])=>request<{origins:string[]}>('/api/iptv/origins',{method:'PUT',body:JSON.stringify({origins})})
+    origins:()=>request<LiveTvPolicy>('/api/iptv/origins'),
+    saveOrigins:(policy:LiveTvPolicy)=>request<LiveTvPolicy>('/api/iptv/origins',{method:'PUT',body:JSON.stringify(policy)})
   },
   queueSessions: () => request<Array<{ key: string; playlistId?: number; label?: string; updatedAt: number; item: MediaItem }>>('/api/queue-sessions'),
   queueSession: (key: string) => request<QueueSession & { items: MediaItem[] }>(`/api/queue-sessions/${encodeURIComponent(key)}`),
@@ -102,6 +109,7 @@ export const api = {
   folders: () => request<FolderEntry[]>('/api/folders'),
   libraries: () => request<Library[]>('/api/libraries'),
   setHomeLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/home/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
+  setShortsLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/shorts/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
   setLibraryMetadata: (id:number,enabled:boolean) => request<{enabled:boolean}>(`/api/libraries/${id}/metadata`,{method:'PUT',body:JSON.stringify({enabled})}),
   pickFolder: () => request<{path:string|null}>('/api/libraries/pick',{method:'POST'}),
   addLibrary: (path: string, label?: string) => request<Library>('/api/libraries', { method: 'POST', body: JSON.stringify({ path, label }) }),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function auditLibrarySettingsRow(row, compact) {
+export async function auditLibrarySettingsRow(row, compact, optionCount=2) {
   await row.waitFor();
   const layout = await row.evaluate(element=>{
     const box = node => node.getBoundingClientRect().toJSON();
@@ -16,7 +16,7 @@ export async function auditLibrarySettingsRow(row, compact) {
       actions:get('actions')?box(get('actions')):null,head:box(head),headings,toggles,overflow:document.documentElement.scrollWidth>innerWidth};
   });
   assert.equal(layout.overflow,false,'the Libraries page fits the viewport');
-  assert.equal(layout.toggles.length,2,'Home and online metadata use the same setting control');
+  assert.equal(layout.toggles.length,optionCount,'the row has the expected setting controls');
   for (const [index,{target,label,track}] of layout.toggles.entries()) {
     assert.ok(target.height>=44,'the switch row is a usable touch target');
     assert.ok(track.left>=layout.controls.left && track.right<=layout.controls.right,'the switch stays within its library controls');
@@ -32,6 +32,7 @@ export async function auditLibrarySettingsRow(row, compact) {
     assert.equal(layout.head.height,0,'narrow rows hide the shared headings');
     assert.ok(layout.controls.top>=layout.identity.bottom,'narrow rows keep settings below the name');
     assert.ok(layout.controls.width>layout.row.width*0.8,'narrow rows use the available width for settings');
+    if (optionCount===1) return;
     if (layout.row.width>19*16) {
       assert.ok(layout.toggles[0].target.right<layout.toggles[1].target.left,'compact rows show labeled settings side by side when they fit');
     } else {
@@ -40,7 +41,7 @@ export async function auditLibrarySettingsRow(row, compact) {
     }
   } else {
     assert.ok(layout.head.height>0,'desktop shows one row of shared headings');
-    assert.ok(Math.abs(layout.toggles[0].track.top-layout.toggles[1].track.top)<2,'both switches appear on one line');
+    if(optionCount===2)assert.ok(Math.abs(layout.toggles[0].track.top-layout.toggles[1].track.top)<2,'both switches appear on one line');
     assert.ok(layout.identity.right<layout.controls.left,'desktop settings do not compete for the title space');
     if(layout.actions) assert.ok(layout.controls.right<layout.actions.left,'desktop actions have a separate column');
   }

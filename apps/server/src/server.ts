@@ -399,7 +399,7 @@ export async function createVireloServer(config: RuntimeConfig, pickFolder: (sig
       const parts = entry.folder.split('/');
       for (let index=1;index<=parts.length;index++) paths.add(parts.slice(0,index).join('/'));
     }
-    return db.visibleLibraries(scope).map(library => ({...library,hideOnHome:hidden.has(library.id),folderLabels:Object.fromEntries(
+    return db.visibleLibraries(scope).map(library => ({...library,hideOnHome:hidden.has(library.id),hideInShorts:library.hide_in_shorts===1,folderLabels:Object.fromEntries(
       Object.entries(db.folderLabels(library.id)).filter(([folder]) => allowed.get(library.id)?.has(folder))
     )}));
   };
@@ -419,6 +419,15 @@ export async function createVireloServer(config: RuntimeConfig, pickFolder: (sig
       return reply.code(404).send({error:'Library not found.'});
     if(typeof request.body?.hidden!=='boolean')return reply.code(400).send({error:'Invalid settings.'});
     db.setHomeLibraryHidden(scope.userId,id,request.body.hidden);
+    return {ok:true};
+  });
+  app.put<{ Params:{id:string}; Body:{hidden?:unknown} }>('/api/shorts/libraries/:id', async (request,reply)=>{
+    const scope=accounts.scope(fresh(request,true)), id=Number(request.params.id);
+    if(!Number.isSafeInteger(id)||!db.visibleLibraries(scope).some(library=>library.id===id))
+      return reply.code(404).send({error:'Library not found.'});
+    const hidden=request.body?.hidden;
+    if(typeof hidden!=='boolean')return reply.code(400).send({error:'Invalid settings.'});
+    db.setShortsLibraryHidden(id,hidden);
     return {ok:true};
   });
   app.patch<{ Params: { id:string }; Body: { label?:unknown; folder?:unknown } }>('/api/libraries/:id', async (request, reply) => {

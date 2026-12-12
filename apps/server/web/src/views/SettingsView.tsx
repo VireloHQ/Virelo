@@ -4,12 +4,13 @@ import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
-import { Button, Switch } from '@heroui/react';
-import { ArrowLeft, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
+import { Button, Switch, TextArea } from '@heroui/react';
+import { ArrowLeft, Broadcast, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
@@ -43,6 +44,7 @@ const settingsSections = [
   { id:'admin', label:'Admin', description:'Network access and monitoring', icon:ShieldCheck, group:'Admin' },
   { id:'server', label:'Server', description:'Address, port, and server controls', icon:TerminalWindow, group:'Admin' },
   { id:'network', label:'Metadata', description:'Titles, posters and artwork', icon:ImageSquare, group:'Admin' },
+  { id:'live-tv', label:'Live TV', description:'Allowed Live TV sources', icon:Broadcast, group:'Admin' },
   { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile, group:'Admin' },
   { id:'data', label:'Data management', description:'Storage usage and playback cache', icon:Database, group:'Admin' },
   { id:'commands', label:'External tools', description:'Custom commands on this PC', icon:TerminalWindow, group:'Admin' },
@@ -85,6 +87,7 @@ export function SettingsView(){
       return [field,current[field]===previous?.[field]||(field in submitted&&current[field]===submitted[field])?value:current[field]];
     })) as Settings:data);
     client.setQueryData(['settings'],data);
+    if('shortsIncludeLandscapes' in submitted)void client.invalidateQueries({queryKey:['shorts']});
   }});
   const clearMetadata=useMutation({mutationFn:api.clearAllMetadata,onSuccess:()=>client.invalidateQueries({predicate:(query)=>['home','media','related','shorts','watch-queue','queue','search'].includes(String(query.queryKey[0]))})});
   if(!form)return <PageSkeleton kind="settings" />;
@@ -104,6 +107,7 @@ export function SettingsView(){
         {activeSection==='account'&&<div id="settings-panel-account" className="settings-card settings-section"><AccountProfile/></div>}
         {activeSection==='accounts'&&isAdmin&&<div id="settings-panel-accounts" className="settings-card settings-section"><AccountManager/></div>}
         {activeSection==='admin'&&isAdmin&&<AdminSettings/>}
+        {activeSection==='live-tv'&&isAdmin&&<LiveTvSettings/>}
         {activeSection==='server'&&isAdmin&&<ServerManagement/>}
         {activeSection==='sharing'&&<SharingSettings addresses={api.shareAddresses} onSetup={isAdmin&&session?.localAccess?()=>openSection('server'):undefined}/>}
         {activeSection==='announcements'&&isAdmin&&<AnnouncementSettings/>}
@@ -145,6 +149,7 @@ export function SettingsView(){
           <div className="settings-card-head"><div><h2 id="settings-title-shorts" tabIndex={-1}>{t("Shorts")}</h2><p>{t("Choose which videos appear in the vertical feed.")}</p></div></div>
           <SettingSwitch checked={form.shortsIncludeLandscapes} onChange={(v)=>setForm({...form,shortsIncludeLandscapes:v})} title={t("Include landscape videos")} description={t("Add landscape videos with known dimensions to the Shorts feed.")}/>
           {saveAction}
+          <ShortsLibrarySettings load={api.libraries} save={api.setShortsLibraryHidden}/>
         </section>}
 
         {activeSection==='tools'&&<section id="settings-panel-tools" className="settings-card settings-section compact-card" aria-labelledby="settings-title-tools">
@@ -162,6 +167,39 @@ export function SettingsView(){
       </div>
     </div>
   </div>;
+}
+
+function LiveTvSettings(){
+  useLocale();
+  const client=useQueryClient(),[dnsDraft,setDnsDraft]=useState<boolean|null>(null);
+  const settings=useQuery({queryKey:['iptv-origins'],queryFn:api.liveTv.origins});
+  const save=useMutation({mutationFn:api.liveTv.saveOrigins,onSuccess:result=>{
+    client.setQueryData(['iptv-origins'],result);
+    setDnsDraft(null);
+    void client.invalidateQueries({queryKey:['iptv-channels']});
+  }});
+  return <section id="settings-panel-live-tv" className="settings-card settings-section" aria-labelledby="settings-title-live-tv">
+    <div className="settings-card-head"><div><h2 id="settings-title-live-tv" tabIndex={-1}>{t("Live TV")}</h2><p>{t("Choose which public sources this server can relay.")}</p></div></div>
+    {settings.isPending&&<p role="status">{t("Loading…")}</p>}
+    {settings.isError&&<div className="error-copy" role="alert"><p>{t(settings.error.message)}</p><Button variant="secondary" onPress={()=>void settings.refetch()}>{t("Try again")}</Button></div>}
+    {settings.data&&<form className="live-tv-policy" onSubmit={event=>{
+      event.preventDefault();
+      const value=new FormData(event.currentTarget).get('origins');
+      if(typeof value==='string'&&!save.isPending)save.mutate({origins:value.split(/\r?\n/).map(origin=>origin.trim()).filter(Boolean),dnsFallback:dnsDraft??settings.data.dnsFallback});
+    }}>
+      <label htmlFor="live-tv-policy-origins">{t("Allowed Live TV sources")}</label>
+      <p id="live-tv-policy-help">{t("Enter one HTTPS origin per line. Include any separate origins that serve playlists or video segments.")}</p>
+      <TextArea key={settings.data.origins.join('\n')} id="live-tv-policy-origins" name="origins" aria-describedby="live-tv-policy-help"
+        rows={4} maxLength={16384} defaultValue={settings.data.origins.join('\n')} spellCheck={false} disabled={save.isPending} onChange={()=>save.reset()}/>
+      <SettingSwitch title={t("Retry with DNS records for approved sources")} description={t("Use your configured DNS servers if the system returns only non-public addresses. Only public addresses are accepted.")}
+        checked={dnsDraft??settings.data.dnsFallback} disabled={save.isPending} onChange={value=>{setDnsDraft(value);save.reset();}}/>
+      <div className="settings-section-actions">
+        <Button type="submit" variant="secondary" isPending={save.isPending}>{t("Save settings")}</Button>
+        {save.isSuccess&&<span className="settings-saved" role="status"><CheckCircle/> {t("Saved")}</span>}
+        {save.error&&<p className="error-copy" role="alert">{t(save.error.message)}</p>}
+      </div>
+    </form>}
+  </section>;
 }
 
 function SettingSwitch({checked,onChange,title,description,disabled=false}:{checked:boolean;onChange:(value:boolean)=>void;title:string;description:string;disabled?:boolean}){

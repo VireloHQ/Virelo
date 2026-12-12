@@ -528,6 +528,7 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     await copyName.press('Enter');await copyDialog.waitFor({state:'hidden'});
     const copy=(await call(page,mode,'playlists')).find(row=>row.name==='Travel');
     check(copy?.itemCount===2,label+' saves the current queue as a separate named playlist');
+    await queueOptions.and(page.locator(':focus')).waitFor();
     check(await queueOptions.evaluate(button=>button===document.activeElement),label+' saving from Queue options returns keyboard focus to the queue');
     await page.goto(base+prefix+'/playlists/'+id);
     await page.getByRole('textbox',{name:'Playlist name',exact:true}).fill('Local draft');

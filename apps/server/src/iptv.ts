@@ -5,16 +5,16 @@ import { Transform } from 'node:stream';
 import type { FastifyInstance,FastifyReply,FastifyRequest } from 'fastify';
 import { AccountError } from './accounts.js';
 import type { Account } from './auth-types.js';
-import { approvedIptvUrl,createIptvUpstream,readIptvOrigins } from './iptv-network.js';
+import { approvedIptvUrl,createIptvUpstream,IptvPolicyError,readIptvOrigins } from './iptv-network.js';
 import { relayIptvManifest,type IptvResourceKind } from './iptv-manifest.js';
-import { IPTV_CHECK_TIMEOUT_MS,IPTV_MAX_BYTES,IPTV_MAX_SOURCES,iptvStreamChannel,parseIptvChannels,sniffIptvManifest,type IptvCachedCheck,type IptvChannel,type IptvCheckResult,type IptvImport,type IptvSourceInfo } from './iptv-parser.js';
+import { IPTV_CHECK_TIMEOUT_MS,IPTV_MAX_BYTES,IPTV_MAX_SOURCES,iptvStreamChannel,parseIptvChannels,sniffIptvManifest,type IptvCachedCheck,type IptvChannel,type IptvCheckResult,type IptvImport,type IptvPolicyBlock,type IptvSourceInfo,type IptvStream } from './iptv-parser.js';
 
 const root='/api/iptv';
 const expiry=15*60_000;
 const maxSegment=64*1024*1024;
 const maxReferences=4096,maxReferenceChars=1024*1024;
 type Resource={url:string;kind:IptvResourceKind};
-type Session={user:number;source:string;at:number;resources:Map<string,Resource>;referenceChars:number;stop:AbortController};
+type Session={user:number;source:string;at:number;resources:Map<string,Resource>;referenceChars:number;stop:AbortController;policyBlock?:IptvPolicyBlock};
 
 function requestSignal(reply:FastifyReply,session?:AbortSignal,timeout=25000) {
   const controller=new AbortController();
@@ -41,15 +41,17 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
       source_id TEXT NOT NULL REFERENCES iptv_sources(id) ON DELETE CASCADE,
       channel INTEGER NOT NULL,result TEXT NOT NULL,PRIMARY KEY(source_id,channel));`);
   const readChecks=db.prepare('SELECT result FROM iptv_checks WHERE source_id=?');
+  // A probe finishing after a stream edit must not cache a result for the old link.
   const saveCheck=db.prepare(`INSERT INTO iptv_checks(source_id,channel,result)
-    SELECT id,?,? FROM iptv_sources WHERE id=? AND user_id=?
+    SELECT id,?,? FROM iptv_sources WHERE id=? AND user_id=? AND json_extract(channels,?)=?
     ON CONFLICT(source_id,channel) DO UPDATE SET result=excluded.result`);
   const readOrigins=db.prepare("SELECT value FROM settings WHERE key='iptvAllowedOrigins'");
   const stored=readOrigins.get() as {value:string}|undefined;
   let origins=new Set<string>();
   try{if(stored)origins=new Set(readIptvOrigins(JSON.parse(stored.value)));}
   catch{ /* A damaged allowlist must fail closed without disabling the video library. */ }
-  const upstream=createIptvUpstream(()=>origins);
+  let dnsFallback=db.prepare("SELECT value FROM settings WHERE key='iptvDnsFallback'").get()?.value==='true';
+  let upstream=createIptvUpstream(()=>origins,dnsFallback);
   const sessions=new Map<string,Session>();
   const checksByUser=new Map<number,number>();
   let activeChecks=0;
@@ -68,6 +70,21 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     if(!row)throw new AccountError('Playlist not found.',404);
     return {id,name:row.name,channels:JSON.parse(row.channels) as IptvChannel[]};
   };
+  const singleStream=(id:string,user:number)=>{
+    const entry=source(id,user);
+    if(entry.channels.length!==1)throw new AccountError('Playlist not found.',404);
+    return {name:entry.channels[0].name||entry.name,channel:entry.channels[0]};
+  };
+  const approvedStream=(name:string,value:string)=>{
+    let channel:IptvChannel;
+    try { channel=iptvStreamChannel(name,value); }
+    catch (error) { throw new AccountError((error as Error).message); }
+    approvedIptvUrl(channel.url,origins);
+    return channel;
+  };
+  const closeSourceSessions=(id:string,owner:number)=>{
+    for(const [key,session] of sessions)if(session.user===owner&&session.source===id)stop(key);
+  };
   const channelFor=db.prepare('SELECT json_extract(channels, ?) AS channel FROM iptv_sources WHERE id=? AND user_id=?');
   const storedChannel=(body:{sourceId:string;channel:number}|undefined,user:number):IptvChannel=>{
     if(typeof body?.sourceId!=='string'||!Number.isSafeInteger(body.channel)||body.channel<0)
@@ -76,17 +93,25 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     if(!row?.channel)throw new AccountError('Playlist not found.',404);
     return JSON.parse(row.channel) as IptvChannel;
   };
-  app.get(root+'/origins',async request=>{fresh(request,true);return {origins:[...origins]};});
-  app.put<{Body:{origins?:unknown}}>(root+'/origins',async request=>{
+  app.get(root+'/origins',async request=>{fresh(request,true);return {origins:[...origins],dnsFallback};});
+  app.put<{Body:{origins?:unknown;dnsFallback?:unknown}}>(root+'/origins',async request=>{
     fresh(request,true);
     const updated=readIptvOrigins(request.body?.origins);
-    db.prepare("INSERT INTO settings(key,value) VALUES ('iptvAllowedOrigins',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(updated));
-    if(updated.length!==origins.size||updated.some(origin=>!origins.has(origin)))db.exec('DELETE FROM iptv_checks');
+    const nextFallback=request.body?.dnsFallback===undefined?dnsFallback:request.body.dnsFallback;
+    if(typeof nextFallback!=='boolean')throw new AccountError('Invalid settings.');
+    const changed=nextFallback!==dnsFallback||updated.length!==origins.size||updated.some(origin=>!origins.has(origin));
+    db.prepare("INSERT INTO settings(key,value) VALUES ('iptvAllowedOrigins',?),('iptvDnsFallback',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(JSON.stringify(updated),String(nextFallback));
     origins=new Set(updated);
-    checkPolicy.abort();
-    checkPolicy=new AbortController();
-    for(const id of sessions.keys())stop(id);
-    return {origins:updated};
+    dnsFallback=nextFallback;
+    if(changed){
+      db.exec('DELETE FROM iptv_checks');
+      checkPolicy.abort();
+      checkPolicy=new AbortController();
+      for(const id of sessions.keys())stop(id);
+      upstream.close();
+      upstream=createIptvUpstream(()=>origins,dnsFallback);
+    }
+    return {origins:updated,dnsFallback};
   });
   app.get(root+'/sources',async request=>db.prepare('SELECT id,name FROM iptv_sources WHERE user_id=? ORDER BY rowid').all(viewer(request)));
   app.get<{Params:{id:string}}>(root+'/sources/:id',async request=>{
@@ -108,9 +133,8 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
       from=result.url.href;
       text=await readText(result.response);
     }
-    const channels=(()=>{try{return streamUrl?[iptvStreamChannel(name,streamUrl)]:parseIptvChannels(text,name,from);}
+    const channels=streamUrl?[approvedStream(name,streamUrl)]:(()=>{try{return parseIptvChannels(text,name,from);}
       catch(error){throw new AccountError((error as Error).message);}})();
-    if(streamUrl)approvedIptvUrl(channels[0].url,origins);
     if(viewer(request)!==owner)throw new AccountError('Please sign in again.',401);
     const count=db.prepare('SELECT COUNT(*) AS count FROM iptv_sources WHERE user_id=?').get(owner) as {count:number};
     if(count.count>=IPTV_MAX_SOURCES)throw new AccountError('Remove a playlist before adding another.');
@@ -118,10 +142,33 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     db.prepare('INSERT INTO iptv_sources(id,user_id,name,channels) VALUES (?,?,?,?)').run(id,owner,name,JSON.stringify(channels));
     return reply.code(201).send({id,name} satisfies IptvSourceInfo);
   });
+  app.get<{Params:{id:string}}>(root+'/sources/:id/stream',async(request,reply)=>{
+    const {name,channel}=singleStream(request.params.id,viewer(request));
+    return reply.header('Cache-Control','private, no-store').send({name,streamUrl:channel.url} satisfies IptvStream);
+  });
+  app.put<{Params:{id:string};Body:IptvStream}>(root+'/sources/:id/stream',{bodyLimit:32768},async request=>{
+    const owner=viewer(request),{id}=request.params;
+    const {channel}=singleStream(id,owner);
+    const name=typeof request.body?.name==='string'?request.body.name.trim().slice(0,120):'';
+    const streamUrl=typeof request.body?.streamUrl==='string'?request.body.streamUrl.trim():'';
+    if(!name)throw new AccountError('Enter a channel name.');
+    const next={...approvedStream(name,streamUrl),groups:channel.groups};
+    db.exec('BEGIN');
+    try {
+      db.prepare('UPDATE iptv_sources SET name=?,channels=? WHERE id=? AND user_id=?').run(name,JSON.stringify([next]),id,owner);
+      db.prepare('DELETE FROM iptv_checks WHERE source_id=?').run(id);
+      db.exec('COMMIT');
+    }catch(error){
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    closeSourceSessions(id,owner);
+    return {id,name} satisfies IptvSourceInfo;
+  });
   app.delete<{Params:{id:string}}>(root+'/sources/:id',async request=>{
     const owner=viewer(request),{id}=request.params;
     db.prepare('DELETE FROM iptv_sources WHERE id=? AND user_id=?').run(id,owner);
-    for(const [key,session] of sessions)if(session.user===owner&&session.source===id)stop(key);
+    closeSourceSessions(id,owner);
     return {ok:true};
   });
   app.post<{Body:{sourceId:string;channel:number}}>(root+'/check',{bodyLimit:2048},async(request,reply):Promise<IptvCheckResult>=>{
@@ -141,7 +188,7 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
       result=await sniffIptvManifest(async()=>(await chunks.next()).value as Uint8Array|undefined)
         ? {status:'responding',milliseconds:Math.max(1,Math.round(performance.now()-started))} : {status:'unavailable'};
     }catch(error){
-      result={status:error instanceof AccountError&&error.statusCode===403?'not-allowed':
+      result={status:error instanceof IptvPolicyError?error.reason:
         signal.aborted||!(error instanceof AccountError)||error.statusCode===503?'unconfirmed':'unavailable'};
     }finally{
       body?.destroy();
@@ -153,8 +200,9 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     if(policy.aborted||reply.raw.destroyed)return {status:'unconfirmed'};
     if(viewer(request)!==user)throw new AccountError('Please sign in again.',401);
     const checked={...result,checkedAt:Date.now()};
-    saveCheck.run(request.body.channel,JSON.stringify({...checked,index:request.body.channel}),request.body.sourceId,user);
-    return checked;
+    const index=request.body.channel;
+    const saved=saveCheck.run(index,JSON.stringify({...checked,index}),request.body.sourceId,user,`$[${index}].url`,url);
+    return saved.changes?checked:{status:'unconfirmed'};
   });
   app.post<{Body:{sourceId:string;channel:number}}>(root+'/sessions',async(request,reply)=>{
     const user=viewer(request),body=request.body;
@@ -173,63 +221,79 @@ export function registerIptv(app:FastifyInstance,db:DatabaseSync,fresh:(request:
     if(sessions.get(request.params.id)?.user===viewer(request))stop(request.params.id);
     return {ok:true};
   });
+  app.get<{Params:{id:string}}>(root+'/sessions/:id/status',async request=>{
+    const user=viewer(request);
+    sweep();
+    const session=sessions.get(request.params.id);
+    if(session?.user!==user)throw new AccountError('This Live TV session has ended.',404);
+    return {policyBlock:session.policyBlock??null};
+  });
   app.get<{Params:{id:string;key:string}}>(root+'/stream/:id/:key',{exposeHeadRoute:false},async(request,reply)=>{
     const user=viewer(request),{id,key}=request.params;
     sweep();
     const session=sessions.get(id),resource=session?.resources.get(key);
     if(!session||session.user!==user||!resource)throw new AccountError('This Live TV session has ended.',404);
     session.at=Date.now();
-    const manifest=resource.kind==='manifest';
-    const {response,url}=await upstream.fetch(resource.url,requestSignal(reply,session.stop.signal),manifest?undefined:request.headers.range);
-    if(manifest){
-      const text=await readText(response);
-      if(viewer(request)!==user||sessions.get(id)!==session)throw new AccountError('This Live TV session has ended.',404);
-      const next=new Map<string,Resource>();
-      let chars=0;
-      const body=relayIptvManifest(text,(reference,kind)=>{
-        const address=approvedIptvUrl(reference,origins,url.href).href;
-        const key=createHash('sha256').update(kind+' '+address).digest('base64url').slice(0,24);
-        if(!next.has(key)){
-          chars+=address.length;
-          if(chars>maxReferenceChars/2||next.size>=maxReferences/2)throw new AccountError('This playlist is too large.',413);
-          next.set(key,{url:address,kind});
+    if(session.policyBlock)throw new IptvPolicyError(session.policyBlock);
+    try{
+      const manifest=resource.kind==='manifest';
+      const {response,url}=await upstream.fetch(resource.url,requestSignal(reply,session.stop.signal),manifest?undefined:request.headers.range);
+      if(manifest){
+        const text=await readText(response);
+        if(viewer(request)!==user||sessions.get(id)!==session)throw new AccountError('This Live TV session has ended.',404);
+        const next=new Map<string,Resource>();
+        let chars=0;
+        const body=relayIptvManifest(text,(reference,kind)=>{
+          const address=approvedIptvUrl(reference,origins,url.href).href;
+          const key=createHash('sha256').update(kind+' '+address).digest('base64url').slice(0,24);
+          if(!next.has(key)){
+            chars+=address.length;
+            if(chars>maxReferenceChars/2||next.size>=maxReferences/2)throw new AccountError('This playlist is too large.',413);
+            next.set(key,{url:address,kind});
+          }
+          return `${root}/stream/${id}/${key}`;
+        });
+        for(const [key,entry] of next){
+          session.referenceChars-=session.resources.get(key)?.url.length??0;
+          session.resources.delete(key);
+          session.resources.set(key,entry);
+          session.referenceChars+=entry.url.length;
         }
-        return `${root}/stream/${id}/${key}`;
-      });
-      for(const [key,entry] of next){
-        session.referenceChars-=session.resources.get(key)?.url.length??0;
-        session.resources.delete(key);
-        session.resources.set(key,entry);
-        session.referenceChars+=entry.url.length;
+        for(const [key,entry] of session.resources){
+          if(session.referenceChars<=maxReferenceChars&&session.resources.size<=maxReferences)break;
+          if(key==='playlist'||key===request.params.key||next.has(key))continue;
+          session.resources.delete(key);
+          session.referenceChars-=entry.url.length;
+        }
+        return reply.type('application/vnd.apple.mpegurl').send(body);
       }
-      for(const [key,entry] of session.resources){
-        if(session.referenceChars<=maxReferenceChars&&session.resources.size<=maxReferences)break;
-        if(key==='playlist'||key===request.params.key||next.has(key))continue;
-        session.resources.delete(key);
-        session.referenceChars-=entry.url.length;
+      const {headers}=response;
+      const length=headers['content-length']===undefined?undefined:Number(headers['content-length']);
+      const range=headers['content-range'];
+      if(length!==undefined&&(!Number.isSafeInteger(length)||length<0||length>maxSegment)
+        ||response.statusCode===206&&(!range||!/^bytes \d+-\d+\/(?:\d+|\*)$/.test(range))){
+        response.destroy();
+        throw new AccountError('Could not reach the Live TV source.',502);
       }
-      return reply.type('application/vnd.apple.mpegurl').send(body);
+      const mime=headers['content-type']?.split(';')[0];
+      reply.type(mime&&/^(?:(?:audio|video)\/[\w.+-]+|text\/vtt)$/i.test(mime)?mime:'application/octet-stream');
+      if(length!==undefined)reply.header('Content-Length',length);
+      if(response.statusCode===206)reply.code(206).header('Content-Range',range);
+      let bytes=0;
+      const limit=new Transform({transform(chunk:Buffer,_encoding,done){
+        bytes+=chunk.length;
+        if(bytes>maxSegment)done(new Error('Could not reach the Live TV source.'));
+        else done(null,chunk);
+      }});
+      response.once('error',()=>limit.destroy(new Error('Could not reach the Live TV source.')));
+      limit.once('close',()=>response.destroy());
+      return reply.send(response.pipe(limit));
+    }catch(error){
+      if(error instanceof IptvPolicyError){
+        session.policyBlock=error.reason;
+        session.stop.abort();
+      }
+      throw error;
     }
-    const {headers}=response;
-    const length=headers['content-length']===undefined?undefined:Number(headers['content-length']);
-    const range=headers['content-range'];
-    if(length!==undefined&&(!Number.isSafeInteger(length)||length<0||length>maxSegment)
-      ||response.statusCode===206&&(!range||!/^bytes \d+-\d+\/(?:\d+|\*)$/.test(range))){
-      response.destroy();
-      throw new AccountError('Could not reach the Live TV source.',502);
-    }
-    const mime=headers['content-type']?.split(';')[0];
-    reply.type(mime&&/^(?:(?:audio|video)\/[\w.+-]+|text\/vtt)$/i.test(mime)?mime:'application/octet-stream');
-    if(length!==undefined)reply.header('Content-Length',length);
-    if(response.statusCode===206)reply.code(206).header('Content-Range',range);
-    let bytes=0;
-    const limit=new Transform({transform(chunk:Buffer,_encoding,done){
-      bytes+=chunk.length;
-      if(bytes>maxSegment)done(new Error('Could not reach the Live TV source.'));
-      else done(null,chunk);
-    }});
-    response.once('error',()=>limit.destroy(new Error('Could not reach the Live TV source.')));
-    limit.once('close',()=>response.destroy());
-    return reply.send(response.pipe(limit));
   });
 }

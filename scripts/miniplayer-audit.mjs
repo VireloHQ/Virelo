@@ -48,6 +48,7 @@ export async function auditMiniplayerDrag(page, mini, label, touch=false) {
 
 export async function auditMiniplayer(page, label) {
   const player=page.locator('.playback-dock .player video');
+  const dock=page.locator('.playback-dock');
   const origin=page.url();
   const original=await player.elementHandle();
   const src=await player.evaluate(video=>{
@@ -63,8 +64,25 @@ export async function auditMiniplayer(page, label) {
   };
   const mini=page.getByRole('group',{name:'Miniplayer',exact:true});
   assert.equal(await page.getByRole('button',{name:'Minimize player',exact:true}).count(),0,label+' has no manual minimize button');
+  const windowed=await player.evaluate(video=>video.closest('.player').getBoundingClientRect().width);
+  const reduce=await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches);
+  await dock.evaluate(node=>{
+    const animate=node.animate;
+    node.animate=function(frames,options){
+      if(frames[0]?.transformOrigin==='0 0') {
+        const {width}=this.getBoundingClientRect();
+        this.__startWidth=width*new DOMMatrix(frames[0].transform).a;
+      }
+      return animate.call(this,frames,options);
+    };
+  });
   await page.getByRole('link',{name:'Library',exact:true}).first().click();
   await mini.waitFor();
+  const startWidth=await dock.evaluate(node=>node.__startWidth??null);
+  if(reduce)assert.equal(startWidth,null,label+' reduced motion skips docking');
+  else assert.ok(startWidth!==null&&Math.abs(startWidth-windowed)<3,label+' the dock animates from the visible player width');
+  await page.locator('.playback-dock[data-minimized="true"]').evaluate(node=>
+    Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
   await assertSameVideo();
   const time=await player.evaluate(video=>video.currentTime);
   await page.waitForFunction(({original,time})=>!original.paused&&original.currentTime>time+.12,{original,time});
@@ -133,6 +151,8 @@ export async function auditMiniplayer(page, label) {
   await mini.getByRole('button',{name:'Expand player',exact:true}).click();
   await page.waitForURL(origin);
   await mini.waitFor({state:'hidden'});
+  await player.evaluate(video=>
+    Promise.allSettled(video.closest('.player').getAnimations().map(animation=>animation.finished)));
   await assertSameVideo();
   console.log('PASS',label+' playback survives navigation, pause, resume and restore without PiP');
 }

@@ -24,14 +24,9 @@ the package maintainer publishes it separately after approving the release.
    administrator setup. It also checks that upgrading from 0.6.0, 0.6.1, 0.7.0, 0.8.0, and 0.9.0 retains an
    administrator and saved library. It never uses personal libraries or publishes anything.
 
-   Installed production dependencies must have zero findings. The source audit
-   accepts only the exact reviewed development-only picomatch advisory chain
-   until 2026-12-02 00:00 UTC, as documented in [audit exceptions](audit-exceptions.md).
-   This is risk acceptance, not a vulnerability fix. Changed versions/locations,
-   production exposure, new advisories, invalid reports and expiry block release.
-   The accepted warning is printed; raw `npm audit` is not suppressed. There is
-   no environment bypass. Recheck upstream fixes before publishing and do not
-   automatically extend the exception or downgrade to unsupported Vite.
+   The workspace and installed production audits must both report zero
+   findings. An unavailable or malformed audit report blocks release too.
+   See [audit policy](audit-exceptions.md) for the retired exception.
 4. Merge after CI passes. Use the `npm-package` artifact from the matching CI
    run, or run `npm run build -w apps/server` then `npm run audit:package` from the
    repository root and use the exact tarball path and SHA-256 printed by the audit.

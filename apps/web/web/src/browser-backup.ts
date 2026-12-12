@@ -11,7 +11,7 @@ import { PREVIEW_ENABLED_KEY, refreshPreviewEnabled } from '@virelo/web-ui/utils
 export type BackupKind = 'settings' | 'library';
 interface BackupLibrary {
   id: number; label: string; path: string; created_at: number;
-  persistent: false; folderLabels: Record<string, string>;
+  persistent: false; folderLabels: Record<string, string>; hideInShorts?:boolean;
 }
 type BackupMedia = Omit<MediaItem, 'thumbnail_path' | 'poster_path' | 'backdrop_path'> & { source_path: string };
 export interface BrowserBackup {
@@ -121,12 +121,13 @@ function preferences(value: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(record(value, PREFERENCE_KEYS)).map(([key, value]) => [key, preference(key, value)]));
 }
 function library(value: unknown): BackupLibrary {
-  const row = record(value, ['id', 'label', 'path', 'created_at', 'persistent', 'folderLabels']);
+  const row = record(value, ['id', 'label', 'path', 'created_at', 'persistent', 'folderLabels', 'hideInShorts']);
   const labels = record(row.folderLabels);
   check(Object.keys(labels).length <= 10000 && row.persistent === false);
+  check(row.hideInShorts===undefined || typeof row.hideInShorts==='boolean');
   const folderLabels = Object.fromEntries(Object.entries(labels).map(([key, value]) => [path(key), libraryName(value)]));
   const root = path(row.path); check(!root.includes('/'));
-  return { id: number(row.id, true, 1), label: libraryName(row.label), path: root, created_at: number(row.created_at), persistent: false, folderLabels };
+  return { id: number(row.id, true, 1), label: libraryName(row.label), path: root, created_at: number(row.created_at), persistent: false, folderLabels, ...(row.hideInShorts===true?{hideInShorts:true}:{}) };
 }
 function media(value: unknown): BackupMedia {
   const row = record(value, [...MEDIA_TEXT, ...MEDIA_NULL_TEXT, ...MEDIA_NULL_NUMBER, ...MEDIA_NUMBER, ...MEDIA_OPTIONAL, 'kind', 'audio_loudness']);
@@ -215,7 +216,7 @@ export async function exportBrowserData(kind: BackupKind): Promise<Blob> {
         resolve(validate({ format: 'virelo-browser-backup', version: 1, kind, createdAt: Date.now(),
           settings: { audioAnalysisEnabled: stored?.audioAnalysisEnabled ?? false, shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? false, queueBehavior: stored?.queueBehavior ?? 'auto', queueResumePosition: stored?.queueResumePosition ?? false },
           preferences: readPreferences(),
-          libraries: libraries.map(row => ({ id: row.id, label: row.label, path: row.path, created_at: row.created_at, persistent: false, folderLabels: row.folderLabels ?? {} })),
+          libraries: libraries.map(row => ({ id: row.id, label: row.label, path: row.path, created_at: row.created_at, persistent: false, folderLabels: row.folderLabels ?? {}, ...(row.hideInShorts===true?{hideInShorts:true}:{}) })),
           media: items.map(row => Object.fromEntries([...MEDIA_TEXT, ...MEDIA_NULL_TEXT, ...MEDIA_NULL_NUMBER, ...MEDIA_NUMBER, ...MEDIA_OPTIONAL, 'kind', 'audio_loudness']
             .filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]))),
           playlists: playlists.map(row => ({ id: row.id, name: row.name, revision: row.revision, mediaIds: row.mediaIds, createdAt: row.createdAt, updatedAt: row.updatedAt })) }));

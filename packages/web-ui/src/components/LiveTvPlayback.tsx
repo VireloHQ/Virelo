@@ -1,7 +1,7 @@
 /// <reference path="../hls-light.d.ts" />
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
-import { ArrowsOut, Pause, PictureInPicture, Play, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { Pause, PictureInPicture, Play, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PlayerActionMenu } from './PlayerActionMenu';
@@ -10,7 +10,8 @@ import { MiniplayerControls } from './MiniplayerControls';
 import { usePlaybackDock } from './PlaybackDock';
 import { usePlaybackVolume } from '../hooks/usePlaybackVolume';
 import { usePlayerControlsVisibility } from '../hooks/usePlayerControlsVisibility';
-import { toggleFullscreen } from '../utils/fullscreen';
+import { useFullscreenAction } from '../hooks/useFullscreenAction';
+import type { IptvPolicyBlock } from '@virelo/core/iptv';
 import type { LiveTvService } from './LiveTv';
 import '../player-ui.css';
 
@@ -32,12 +33,13 @@ function streamTimeline(video:HTMLVideoElement,hls:import('hls.js').default|null
   return {start,duration,current:Math.max(0,Math.min(duration,video.currentTime-start)),rolling,atLiveEdge};
 }
 
-export function LiveTvPlayback({title, service, source, channel}: {title:string; service:LiveTvService; source:string; channel:number}) {
+export function LiveTvPlayback({title, service, source, channel, onPlaybackChange}: {title:string; service:LiveTvService; source:string; channel:number; onPlaybackChange:(playing:boolean)=>void}) {
   useLocale();
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<import('hls.js').default|null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fullscreenAction = useFullscreenAction(containerRef,videoRef);
   const { controlsVisible, revealControls, scheduleControlsHide } = usePlayerControlsVisibility(videoRef,containerRef);
   const { volume, muted, setVolume, setMuted } = usePlaybackVolume();
   const [attempt,setAttempt] = useState(0), [failure,setFailure] = useState('');
@@ -61,7 +63,8 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
 
   useEffect(() => {
     const video = videoRef.current!;
-    let disposed = false, failed = false, release: (() => void)|undefined;
+    let disposed = false, failed = false, readingFailure = false, release: (() => void)|undefined;
+    let readPolicyBlock: (()=>Promise<IptvPolicyBlock|null>)|undefined;
     let retryTimer:number|undefined, playingSince = 0;
     const disconnect = () => {
       hlsRef.current?.destroy(); hlsRef.current = null;
@@ -75,6 +78,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     const fail = (message = 'Could not play this HLS stream.', retry = false) => {
       if (disposed || failed) return;
       failed = true;
+      onPlaybackChange(false);
       disconnect();
       video.pause(); video.removeAttribute('src'); video.load();
       setMenu(null);
@@ -88,9 +92,17 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
       setOpening(true); setReconnecting(true);
       retryTimer = window.setTimeout(() => setAttempt(value => value+1),delay);
     };
-    const onError = () => fail(undefined, video.error?.code !== MediaError.MEDIA_ERR_ABORTED);
-    const onPlaying = () => { playingSince = performance.now(); };
-    const onInterrupted = () => { playingSince = 0; };
+    const failPlayback = async (retry:boolean) => {
+      if (disposed || failed || readingFailure) return;
+      readingFailure = true;
+      const block = await readPolicyBlock?.().catch(()=>null);
+      if (block==='dns-blocked')fail('The server DNS returned a non-public address for this Live TV source.');
+      else if (block==='not-allowed')fail('This Live TV source is not allowed by the server.');
+      else fail(undefined,retry);
+    };
+    const onError = () => { void failPlayback(video.error?.code !== MediaError.MEDIA_ERR_ABORTED); };
+    const onPlaying = () => { playingSince = performance.now();onPlaybackChange(true); };
+    const onInterrupted = () => { playingSince = 0;onPlaybackChange(false); };
     const onTimeUpdate = () => {
       updateTimeline();
       if (playingSince && performance.now()-playingSince>=10000) { retries.current = 0; playingSince = 0; }
@@ -102,6 +114,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     video.addEventListener('playing',onPlaying);
     video.addEventListener('waiting',onInterrupted);
     video.addEventListener('pause',onInterrupted);
+    video.addEventListener('ended',onInterrupted);
     video.addEventListener('timeupdate',onTimeUpdate);
     video.addEventListener('enterpictureinpicture',enterPip);
     video.addEventListener('leavepictureinpicture',leavePip);
@@ -109,6 +122,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
       const stream = await service.play(source,channel);
       if (disposed) { stream.release?.(); return; }
       release = stream.release;
+      readPolicyBlock = stream.readPolicyBlock;
       if (video.canPlayType('application/vnd.apple.mpegurl')) {
         // Native playback can embed cross-origin media without exposing its data to scripts.
         if (new URL(stream.url,location.href).origin!==location.origin) video.removeAttribute('crossorigin');
@@ -128,7 +142,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
           const retry = status !== 401 && status !== 403
             && data.details !== Hls.ErrorDetails.MANIFEST_PARSING_ERROR && data.details !== Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR
             && (data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.MEDIA_ERROR);
-          fail(undefined,retry);
+          void failPlayback(retry);
         });
         player.loadSource(stream.url);
         player.attachMedia(video);
@@ -136,6 +150,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     })().catch(error => fail(error instanceof Error?error.message:undefined,error instanceof TypeError));
     return () => {
       disposed = true;
+      onPlaybackChange(false);
       window.clearTimeout(retryTimer);
       disconnect();
       video.removeEventListener('loadedmetadata',ready);
@@ -144,12 +159,13 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
       video.removeEventListener('playing',onPlaying);
       video.removeEventListener('waiting',onInterrupted);
       video.removeEventListener('pause',onInterrupted);
+      video.removeEventListener('ended',onInterrupted);
       video.removeEventListener('timeupdate',onTimeUpdate);
       video.removeEventListener('enterpictureinpicture',enterPip);
       video.removeEventListener('leavepictureinpicture',leavePip);
       video.pause(); video.removeAttribute('src'); video.load();
     };
-  },[service,source,channel,attempt,updateTimeline]);
+  },[service,source,channel,attempt,updateTimeline,onPlaybackChange]);
 
   const seek = (position:number) => {
     const video=videoRef.current;
@@ -170,7 +186,6 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     else video.pause();
   };
   const mute = () => setMuted(value => !value);
-  const fullscreen = () => { if (containerRef.current && videoRef.current) void toggleFullscreen(containerRef.current,videoRef.current); };
   const togglePip = () => {
     if (!pipSupported) return;
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
@@ -179,7 +194,7 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
   return <div className={`player live-tv-player${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player",{value0:title})}
     onPointerMove={event => { if (event.pointerType === 'mouse') { revealControls(); scheduleControlsHide(); } }}
     onPointerLeave={() => scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={() => scheduleControlsHide(300)}
-    onDoubleClick={minimized ? dock.restore : fullscreen}
+    onDoubleClick={minimized ? dock.restore : fullscreenAction.action}
     onContextMenu={event => { event.preventDefault(); if (!minimized && !opening && !failure) { revealControls(); setMenu({x:event.clientX,y:event.clientY}); } }}
     onKeyDown={event => {
       if (event.target !== event.currentTarget) return;
@@ -199,14 +214,14 @@ export function LiveTvPlayback({title, service, source, channel}: {title:string;
     {failure ? <div className="player-status error" role="alert"><strong>{t("Playback unavailable")}</strong><span>{t(failure)}</span>
       <Button variant="secondary" onPress={() => { containerRef.current?.focus(); retries.current = 0; wantsPlayback.current = true; setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
     </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} visible={controlsVisible} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
-      onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} onFullscreen={fullscreen} onPip={togglePip}/>}
+      onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} fullscreenAction={fullscreenAction} onPip={togglePip}/>}
     {minimized && <MiniplayerControls title={title} paused={paused} onToggle={toggle} timeline={{...timeline,onSeek:seek}}/>}
     {!minimized && menu && <PlayerActionMenu label={t("Video actions")} position={menu} returnFocus={containerRef.current} onClose={() => setMenu(null)}
       actions={[
         {label:paused?'Play':'Pause',icon:paused?<Play/>:<Pause/>,action:toggle},
         {label:muted?'Unmute':'Mute',icon:muted?<SpeakerSlash/>:<SpeakerHigh/>,action:mute},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:togglePip}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:fullscreen}
+        fullscreenAction
       ]}/>}
   </div>;
 }

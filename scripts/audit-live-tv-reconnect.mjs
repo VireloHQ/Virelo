@@ -54,11 +54,13 @@ try {
     };
   });
   let aDown = false;
+  let bBlocked = false;
   const requests = [0,0];
   const serve = async (route,channel,key) => {
     assert.ok(channel===0 || channel===1);
     if (key==='playlist' || key==='index.m3u8') {
       requests[channel]++;
+      if(channel===1&&bBlocked)return route.fulfill({status:403,headers});
       if (channel===1 || aDown) return route.fulfill({status:404,headers});
       return route.fulfill({body:manifest,contentType:'application/vnd.apple.mpegurl',headers});
     }
@@ -73,7 +75,15 @@ try {
   } else {
     const h = {'X-Virelo-Request':'1'};
     assert.ok((await page.request.post(base+'/api/auth/setup',{headers:h,data:{username:'audit',password:'test-password'}})).ok());
-    assert.ok((await page.request.put(base+api+'/origins',{headers:h,data:{origins:[provider]}})).ok());
+    await page.goto(base+'/live-tv');
+    assert.equal(await page.getByRole('textbox',{name:'Allowed Live TV sources',exact:true}).count(),0,'the watch page cannot edit server policy');
+    await page.getByRole('link',{name:'Live TV settings',exact:true}).click();
+    await page.waitForURL(base+'/settings#live-tv');
+    await page.getByRole('textbox',{name:'Allowed Live TV sources',exact:true}).fill(provider);
+    await page.getByRole('switch',{name:'Retry with DNS records for approved sources',exact:true}).press('Space');
+    await page.getByRole('button',{name:'Save settings',exact:true}).click();
+    await page.getByText('Saved',{exact:true}).waitFor();
+    assert.deepEqual(await (await page.request.get(base+api+'/origins')).json(),{origins:[provider],dnsFallback:true});
     // Stub the provider, but leave account, playlist and relay session creation/deletion real.
     await page.route(base+api+'/check',route=>route.fulfill({json:{status:'responding',checkedAt:Date.now(),milliseconds:1}}));
     await page.route(base+api+'/sessions',async route=>{
@@ -90,6 +100,10 @@ try {
     await page.route(base+api+'/stream/**',route=>{
       const [id,key] = new URL(route.request().url()).pathname.split('/').slice(-2);
       return serve(route,sessions.get(id),key);
+    });
+    await page.route(base+api+'/sessions/*/status',route=>{
+      const id=new URL(route.request().url()).pathname.split('/').at(-2);
+      return bBlocked&&sessions.get(id)===1?route.fulfill({json:{policyBlock:'dns-blocked'}}):route.continue();
     });
   }
   await page.goto(base+(web?'/app':'')+'/live-tv');
@@ -111,6 +125,7 @@ try {
   const retrying = screen.getByText('Reconnecting to the stream…',{exact:true});
   await a.click();
   await waitForPlayback();
+  await screen.getByRole('button',{name:'Check Studio A: Playing',exact:true}).waitFor();
   const originalVideo = await video.elementHandle();
   assert.ok(originalVideo);
   const firstSession = sessions.keys().next().value;
@@ -146,6 +161,45 @@ try {
   await screen.getByRole('button',{name:'Try again',exact:true}).click();
   await retrying.waitFor();
   assert.equal(requests[1]-beforeOutage,5,'manual retry resets the automatic retry budget');
+  if (!web) {
+    bBlocked=true;
+    await a.click();
+    await waitForPlayback();
+    const beforePolicy=sessions.size;
+    await b.click();
+    await screen.getByRole('alert').getByText('The server DNS returned a non-public address for this Live TV source.',{exact:true}).waitFor();
+    assert.ok(!await retrying.isVisible(),'a policy rejection is not treated as a temporary outage');
+    assert.equal(sessions.size,beforePolicy+1,'a DNS block uses only one new session');
+    console.log('PASS npm: policy moves to admin Settings and DNS errors stop without reconnecting.');
+    await screen.locator('.content-heading').getByRole('button',{name:'Add playlist',exact:true}).click();
+    await form.getByRole('button',{name:'Stream link',exact:true}).click();
+    await form.getByLabel('Channel name').fill('Direct relay');
+    await form.getByLabel('Stream link',{exact:true}).fill(provider+'/0/index.m3u8');
+    await form.getByRole('button',{name:'Add stream',exact:true}).click();
+    const direct=screen.getByRole('button',{name:'Direct relay',exact:true});
+    await form.waitFor({state:'hidden'});
+    await direct.click();
+    await waitForPlayback();
+    await direct.click({button:'right'});
+    await screen.getByRole('menuitem',{name:'Edit stream',exact:true}).click();
+    const editor=screen.getByRole('form',{name:'Edit stream',exact:true});
+    const link=editor.getByLabel('Stream link',{exact:true});
+    assert.equal(await link.inputValue(),provider+'/0/index.m3u8');
+    const changed=provider+'/0/index.m3u8?edited=1';
+    await link.fill(changed);
+    await editor.getByLabel('Channel name').fill('Edited relay');
+    await editor.getByRole('button',{name:'Save',exact:true}).click();
+    await editor.waitFor({state:'hidden'});
+    await screen.getByRole('button',{name:'Edited relay',exact:true}).waitFor();
+    assert.equal(await video.count(),0,'saving a new stream address closes the old player');
+    const sources=await (await page.request.get(base+api+'/sources')).json();
+    const source=sources.find(source=>source.name==='Edited relay');
+    assert.ok(source);
+    assert.ok(!sources.some(source=>source.name==='Direct relay'));
+    const saved=await (await page.request.get(base+api+'/sources/'+source.id+'/stream')).json();
+    assert.equal(saved.streamUrl,changed);
+    console.log('PASS npm: existing direct streams can be edited in place from the channel context menu.');
+  }
   assert.deepEqual(errors,[]);
   console.log(`PASS ${edition}: Live TV reconnects after playback starts, cancels on channel change, and stops after three retries.`);
 } finally {

@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { npm, packRelease } from './pack-release.mjs';
 import { assertCleanAudit } from './dependency-audit.mjs';
-import { checkDevelopmentAudit, PICOMATCH_EXCEPTION } from './development-audit-policy.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const root = await mkdtemp(join(tmpdir(), 'virelo-package-audit-'));
@@ -22,10 +21,7 @@ catch (error) {
   sourceAuditOutput = error.stdout;
 }
 const sourceAudit = JSON.parse(sourceAuditOutput);
-const workspaceLock = JSON.parse(await readFile(new URL('../../../package-lock.json', import.meta.url), 'utf8'));
-if (checkDevelopmentAudit(sourceAudit, workspaceLock)) {
-  console.warn(`WARNING: accepted development-only ${PICOMATCH_EXCEPTION.advisory} until ${PICOMATCH_EXCEPTION.expires}; not fixed. Production audit remains zero-only.`);
-}
+assertCleanAudit(sourceAudit, 'workspace dependencies');
 const archive = await packRelease({ destination: process.env.VIRELO_RELEASE_OUTPUT || root });
 assert.equal(archive.filename, `virelo-${expected.version}.tgz`);
 assert.ok(!archive.files.some(file => /(?:\.wasm(?:\.gz)?$|\/ffmpeg-0\.12\.10\/)/.test(file.path)),

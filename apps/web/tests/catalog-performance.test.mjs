@@ -4,7 +4,7 @@ import {loadAppearanceTestModule as load} from './appearance-test-loader.mjs';
 
 let serial=0;
 async function catalog(t,count=5000){
-  const key='__catalogPerf'+(++serial),state={reads:[],hidden:[],settings:{shortsIncludeLandscapes:false},items:Array.from({length:count},(_,index)=>({
+  const key='__catalogPerf'+(++serial),state={reads:[],hidden:[],hiddenShorts:[],settings:{shortsIncludeLandscapes:false},items:Array.from({length:count},(_,index)=>({
     id:index+1,library_id:index%2+1,filename:'clip-'+index+'.mp4',title:'Clip '+index,sort_title:String(index).padStart(5,'0'),
     kind:'video',folder:index%3?'Movies/Sub':'Movies',width:index%5?1920:1080,height:index%5?1080:1920,
     liked:index%7===0?1:0,mtime:index,thumbnail_path:null
@@ -12,11 +12,12 @@ async function catalog(t,count=5000){
   globalThis[key]=state;t.after(()=>delete globalThis[key]);
   const other=['addLocalLibrary','renameLocalLibrary','browserCapabilities','clearLocalMetadata','clearAllLocalMetadata',
     'getLocalScanStatus','getStoredMedia','ensureLocalThumbnail','listLocalLibraries','localMediaFile','localMediaUrl',
-    'reconnectLocalLibrary','removeLocalLibrary','setHomeLibraryHidden','updateStoredMedia','startLocalScan','writeSettings','openDatabase','hydrateMediaIds'];
+    'reconnectLocalLibrary','removeLocalLibrary','setHomeLibraryHidden','setShortsLibraryHidden','updateStoredMedia','startLocalScan','writeSettings','openDatabase','hydrateMediaIds'];
   const library=`const state=globalThis[${JSON.stringify(key)}];
     export const listStoredMedia=async()=>[...state.items];
     export const listCatalogMedia=listStoredMedia;
     export const hiddenHomeLibraries=async()=>state.hidden;
+    export const hiddenShortsLibraries=async home=>[...state.hiddenShorts,...(home?state.hidden:[])];
     export const readSettings=async()=>state.settings;
     export const hydrateMedia=async item=>{state.reads.push(item.id);return {...item,thumbnail_path:'thumb:'+item.id};};
     ${other.map(name=>'export const '+name+'=()=>{};').join('\n')}`;
@@ -89,4 +90,17 @@ test('landscape inclusion and unpaginated media remain available',async t=>{
   state.reads.length=0;
   assert.equal((await api.media()).length,50);
   assert.equal(state.reads.length,50);
+});
+
+test('Shorts excludes opted-out libraries before loading thumbnails without changing Library',async t=>{
+  const {api,state}=await catalog(t,50);
+  state.settings.shortsIncludeLandscapes=true;
+  state.hiddenShorts=[2];
+  assert.equal((await api.shorts({limit:8})).total,25);
+  assert.equal(state.reads.length,8);
+  assert.ok(state.reads.every(id=>id%2===1));
+  state.hidden=[1];state.reads.length=0;
+  assert.deepEqual(await api.shorts({home:1,limit:8}),{items:[],total:0});
+  assert.deepEqual(state.reads,[]);
+  assert.equal((await api.media({libraryId:2})).length,25);
 });

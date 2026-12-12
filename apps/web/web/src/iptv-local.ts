@@ -26,30 +26,46 @@ async function read<T>(store:string,key?:string|IDBKeyRange) {
     request.onerror=()=>reject(new Error('Could not open browser storage.'));
   });}finally{db.close();}
 }
-async function change(source:IptvSourceInfo,channels?:IptvChannel[]) {
+async function change(source:IptvSourceInfo,channels?:IptvChannel[],edit=false) {
   const db=await open();
   try{await new Promise<void>((resolve,reject)=>{
-    const transaction=db.transaction(channels?['sources','channels']:['sources','channels','checks'],'readwrite');
+    const transaction=db.transaction(['sources','channels','checks'],'readwrite');
     const sources=transaction.objectStore('sources'),entries=transaction.objectStore('channels');
-    let full=false;
+    let error='Could not open browser storage.';
     transaction.oncomplete=()=>resolve();
-    transaction.onabort=()=>reject(new Error(full?'Remove a playlist before adding another.':'Could not open browser storage.'));
-    if(channels){
+    transaction.onabort=()=>reject(new Error(error));
+    if(channels&&edit){
+      const current=entries.get(source.id);
+      current.onsuccess=()=>{
+        if(current.result?.length!==1){error='Playlist not found.';transaction.abort();return;}
+        sources.put(source);
+        entries.put([{...channels[0],groups:current.result[0].groups}],source.id);
+        transaction.objectStore('checks').delete(checkRange(source.id));
+      };
+    }else if(channels){
       const count=sources.count();
       count.onsuccess=()=>{
-        if(count.result>=IPTV_MAX_SOURCES){full=true;transaction.abort();return;}
+        if(count.result>=IPTV_MAX_SOURCES){error='Remove a playlist before adding another.';transaction.abort();return;}
         sources.add(source);entries.add(channels,source.id);
       };
     }else {sources.delete(source.id);entries.delete(source.id);transaction.objectStore('checks').delete(checkRange(source.id));}
   });}finally{db.close();}
 }
-async function saveCheck(sourceId:string,result:IptvCachedCheck) {
+async function saveCheck(sourceId:string,editedUrl:string|undefined,result:IptvCachedCheck) {
   const db=await open();
-  try{await new Promise<void>((resolve,reject)=>{
-    const transaction=db.transaction(['sources','checks'],'readwrite');
-    const source=transaction.objectStore('sources').getKey(sourceId);
-    source.onsuccess=()=>{if(source.result!==undefined)transaction.objectStore('checks').put({...result,sourceId});};
-    transaction.oncomplete=()=>resolve();
+  try{return await new Promise<boolean>((resolve,reject)=>{
+    // Only one-channel sources can be edited. Don't clone a full playlist for each result.
+    const ownerStore=editedUrl===undefined?'sources':'channels';
+    const transaction=db.transaction([ownerStore,'checks'],'readwrite');
+    const owner=transaction.objectStore(ownerStore);
+    const current=editedUrl===undefined?owner.getKey(sourceId):owner.get(sourceId);
+    let saved=false;
+    current.onsuccess=()=>{
+      if(editedUrl===undefined ? current.result===undefined : current.result?.[result.index]?.url!==editedUrl)return;
+      transaction.objectStore('checks').put({...result,sourceId});
+      saved=true;
+    };
+    transaction.oncomplete=()=>resolve(saved);
     transaction.onabort=()=>reject(transaction.error);
   });}finally{db.close();}
 }
@@ -103,6 +119,18 @@ export const localLiveTv:LiveTvService={
     }
     return source;
   },
+  stream:async id=>{
+    const entries=await channels(id);
+    if(entries?.length!==1)throw new Error('Playlist not found.');
+    const name=entries[0].name||(await read<IptvSourceInfo|undefined>('sources',id))?.name||'';
+    return {name,streamUrl:entries[0].url};
+  },
+  updateStream:async (id,{name,streamUrl})=>{
+    const source={id,name:name.trim().slice(0,120)};
+    if(!source.name)throw new Error('Enter a channel name.');
+    await change(source,[iptvStreamChannel(source.name,streamUrl.trim())],true);
+    return source;
+  },
   remove:id=>change({id,name:''}),
   check:async (id,index,signal)=>{
     let stored=checkLists.get(signal);
@@ -110,15 +138,15 @@ export const localLiveTv:LiveTvService={
       stored={id,list:channels(id)};
       checkLists.set(signal,stored);
     }
-    const channel=(await stored.list)?.[index];
+    const list=await stored.list,channel=list?.[index];
     signal.throwIfAborted();
     const url=channel&&iptvUrl(channel.url);
     if(!url)return {status:'unavailable'};
     const result=await probe(url,signal);
     signal.throwIfAborted();
     const checked={...result,checkedAt:Date.now()};
-    await saveCheck(id,{...checked,index}).catch(()=>{});
-    return checked;
+    const saved=await saveCheck(id,list?.length===1?channel.url:undefined,{...checked,index}).catch(()=>true);
+    return saved?checked:{status:'unconfirmed'};
   },
   play:async (id,index)=>{
     const channel=(await channels(id))?.[index];
