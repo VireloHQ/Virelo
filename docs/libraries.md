@@ -51,6 +51,16 @@ destinations are absent from the current navigation. In a playlist, use
 If the editor has unsaved changes, it asks you to save them together with
 the selection.
 
+In a saved playlist, choose **Play as Shorts** next to **Play all** to swipe
+through its available videos in the saved order. Tap the playlist name below
+the video title to return to the editor. The position counts only available
+videos. Save any edits before starting playback.
+
+This mode plays the playlist you selected, including landscape videos.
+The library and orientation filters in **Settings → Shorts** apply to the
+regular feed and its Home shelf, not to an explicitly opened playlist.
+Library access permissions still apply.
+
 In the browser edition, **Share page** copies the video's current URL. It
 can be used as a bookmark in the same browser profile; it does not give
 another profile or device access to the video. The self-hosted edition's

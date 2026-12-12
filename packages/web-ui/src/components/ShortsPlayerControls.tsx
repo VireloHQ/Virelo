@@ -8,7 +8,7 @@ import { useMediaServices } from '../media-services';
 import type { MediaItem } from '@edition/types';
 
 export interface ShortsPlaybackOptions {
-  onNext: () => void;
+  onNext?: () => void;
   onDetails: () => void;
   pipOn: boolean;
   onPipChange: (on: boolean) => void;
@@ -16,7 +16,7 @@ export interface ShortsPlaybackOptions {
 
 export function ShortsPlayerControls({ item, current, duration, muted, pip, pipSupported, onSeek, onMute, onPip, onNext, children }: {
   item: MediaItem; current: number; duration: number; muted: boolean; pip: boolean; pipSupported: boolean;
-  onSeek: (position: number) => void; onMute: () => void; onPip: () => void; onNext: () => void; children: ReactNode;
+  onSeek: (position: number) => void; onMute: () => void; onPip: () => void; onNext?: () => void; children: ReactNode;
 }) {
   useLocale();
   const { api } = useMediaServices();
@@ -51,7 +51,7 @@ export function ShortsPlayerControls({ item, current, duration, muted, pip, pipS
       {pipSupported && <button type="button" onClick={onPip} aria-label={pip ? t("Exit Picture in Picture") : t("Picture in Picture")} aria-pressed={pip}>
         <PictureInPicture weight={pip ? 'fill' : 'regular'} /><span>{t("PiP")}</span>
       </button>}
-      <button type="button" onClick={onNext} aria-label={t("Next short")}><ArrowDown weight="bold" /><span>{t("Next")}</span></button>
+      <button type="button" onClick={onNext} disabled={!onNext} aria-label={t("Next short")}><ArrowDown weight="bold" /><span>{t("Next")}</span></button>
     </div>
   </div>;
 }

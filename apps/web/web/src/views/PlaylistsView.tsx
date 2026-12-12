@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Button, Input } from '@heroui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ListPlus, Play, Shuffle } from '@phosphor-icons/react';
+import { ListPlus } from '@phosphor-icons/react';
+import { PlaylistPlaybackActions } from '@virelo/web-ui/components/PlaylistPlaybackActions.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { api } from '../api';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
@@ -81,7 +82,9 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
   return <div className="content-view playlist-editor">
     <Link className="playlist-back" to="/app/playlists">{t("All playlists")}</Link>
     <header className="content-heading"><div><h1>{playlist.name}</h1><p>{t('{count} videos',{count:playlist.itemCount})}</p></div>
-      <div className="heading-controls"><Button isDisabled={!items.length || dirty} onPress={() => play()}><Play weight="fill"/> {t("Play all")}</Button><Button variant="secondary" isDisabled={items.length < 2 || dirty} onPress={() => play(0, true)}><Shuffle/> {t("Shuffle")}</Button></div>
+      <PlaylistPlaybackActions count={items.length} disabled={dirty || save.isPending}
+        onPlay={shuffle => play(0, shuffle)}
+        onShorts={() => void navigate({ to: '/app/shorts', search: { playlistId: playlist.id } })}/>
     </header>
     <form className="playlist-create" onSubmit={event => { event.preventDefault(); if (dirty && !save.isPending) save.mutate(); }}>
       <label className="playlist-field"><span>{t("Playlist name")}</span><Input aria-label={t("Playlist name")} maxLength={100} value={name} onChange={event => setName(event.target.value)}/></label>

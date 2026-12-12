@@ -65,7 +65,7 @@ function PlaybackRoutes() {
   const shorts=useMatch({from:'/shorts',shouldThrow:false});
   const live=useMatch({from:'/live-tv',shouldThrow:false});
   const source:PlaybackSource|null=watch?{kind:'watch',mediaId:watch.params.mediaId,search:watch.search}
-    :shorts?{kind:'shorts',startId:shorts.search.startId}:live?{kind:'live-tv'}:null;
+    :shorts?{kind:'shorts',startId:shorts.search.startId,playlistId:shorts.search.playlistId}:live?{kind:'live-tv'}:null;
   const allowed=useAccount()?.user.permissions.play !== false;
   if(!allowed)return <>{source&&<PlaybackAccess>{null}</PlaybackAccess>}<Outlet/></>;
   return <PlaybackDock source={source} playbackPath={(watch??shorts??live)?.pathname} render={renderPlayback}><Outlet/></PlaybackDock>;
