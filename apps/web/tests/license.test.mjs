@@ -42,7 +42,9 @@ test('Settings → About offers the matching project source and a local full lic
   const settings = await readFile(new URL('../web/src/views/SettingsView.tsx', import.meta.url), 'utf8');
   const about = await readFile(new URL('../../../packages/web-ui/src/components/AboutSettings.tsx', import.meta.url), 'utf8');
   const source = pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, '');
-  assert.match(settings, /id:'about'/);
+  const navigation = await readFile(new URL('../../../packages/web-ui/src/components/SettingsNavigation.tsx', import.meta.url), 'utf8');
+  assert.match(navigation, /about: \{ id:'about'/);
+  assert.match(settings, /settingsItems\.about/);
   assert.match(settings, /<AboutSettings\/>/);
   assert.ok(about.includes('href="' + source + '"'));
   assert.ok(about.includes('href="/LICENSE.txt"'));

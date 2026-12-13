@@ -1,4 +1,9 @@
 {
+  "Included in hosting": "Включено в трансляцию",
+  "Not included in hosting": "Вне трансляции",
+  "Share {value0}": "Поделиться медиатекой «{value0}»",
+  "Changes apply immediately while hosting.": "Во время трансляции изменения вступают в силу сразу.",
+  "Sign in to manage sharing": "Войдите для управления доступом",
   "IP address": "IP-адрес",
   "This session": "Текущий сеанс",
   "Sign out session": "Завершить сеанс",
@@ -10,8 +15,6 @@
   "Libraries to host": "Медиатеки для трансляции",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "Зрители увидят только выбранные здесь медиатеки, к которым им разрешён доступ в управлении аккаунтами.",
   "Manage viewer accounts and library access for WebRTC hosting.": "Управляйте аккаунтами зрителей и доступом к медиатекам при трансляции через WebRTC.",
-  "Stop hosting to change accounts or library access.": "Чтобы изменить аккаунты или права доступа, остановите трансляцию.",
-  "Select at least one library for the new user.": "Выберите хотя бы одну медиатеку для нового пользователя.",
   "Host your library": "Поделиться медиатекой",
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "Настройте трансляцию по WebRTC для других устройств. Доступ откроется только после нажатия «Начать трансляцию».",
   "WebRTC requires a supported browser and HTTPS or localhost.": "Откройте сайт по HTTPS или на localhost в браузере с поддержкой WebRTC.",

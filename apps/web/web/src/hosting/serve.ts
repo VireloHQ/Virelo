@@ -1,6 +1,6 @@
 import { getStoredMedia, hasLibraryAccess, listCatalogMedia, localMediaFile, storedThumbnail } from '../local-library';
 import type { Library } from '../types';
-import { libraryKey, proof, randomSalt, type Account } from './accounts';
+import { canView, currentAccount, libraryKey, proof, randomSalt, type Account } from './accounts';
 import { blockSize, type SharedVideo } from './peer';
 import { tokenDigest, type startPublication } from './publication';
 
@@ -21,12 +21,12 @@ export async function snapshot(selected:Library[]) {
 }
 
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
-export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(username:string,digest:string)=>void) {
+export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(account:Account,digest:string)=>void) {
   const {sessions,persist,publication}=store;
   let digest = '';
   let token = '';
   let challenge:{nonce:string; account?:Account}|undefined;
-  let access:Catalog|undefined;
+  let authenticated=false;
   let queue = Promise.resolve(), pending = 0;
   const timer = setTimeout(close,60_000);
   dc.addEventListener('close',()=>clearTimeout(timer));
@@ -51,18 +51,44 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
     if (dc.readyState !== 'open') throw new Error();
   }
 
+  // The host owns the live allowlist. A viewer never supplies a path or a
+  // library ID. Recheck after asynchronous file reads and send-buffer waits.
+  function authorized(id:number) {
+    const session=sessions.get(digest);
+    const entry=videos.get(id);
+    return entry && session && session.expires>Date.now() && canView(session.account,libraryKey(entry.library)) ? entry : undefined;
+  }
+
+  async function sendCatalog(initial:boolean) {
+    const permissions=new Map<string,boolean>();
+    const account=sessions.get(digest)?.account;
+    if (!account) return close();
+    if (!initial) send({type:'catalog-start'});
+    for (const [id,entry] of [...videos]) {
+      const key=libraryKey(entry.library);
+      if (!canView(account,key)) continue;
+      if (!permissions.has(key)) permissions.set(key,await hasLibraryAccess(entry.library.id,entry.library.created_at));
+      if (!permissions.get(key)) continue;
+      await writable();
+      if (authorized(id)===entry) send({type:'video',video:entry.video});
+    }
+    if (!sessions.has(digest)) return close();
+    if (!initial) return send({type:'catalog-end'});
+    send({type:'ready',token,publication,name:account.name,displayName:account.displayName,expires:sessions.get(digest)?.expires});
+    onReady(account,digest);
+  }
+
   async function handle(data:string) {
     const message = JSON.parse(data);
     await writable();
-    if (!access) {
+    if (!authenticated) {
       if (message.type === 'login' && typeof message.name === 'string' && !challenge) {
         if (!allow()) return send({type:'busy'});
-        const account = accounts.find(user=>user.name === message.name);
+        const account = store.accounts.find(user=>user.enabled!==false && user.name===message.name);
         const nonce = crypto.randomUUID();
         challenge = {nonce,account};
         return send({type:'challenge',nonce,salt:account?.salt ?? randomSalt()});
       }
-      let account:Account;
       const now=Date.now();
       for (const [id,saved] of sessions) if (saved.expires<=now) sessions.delete(id);
       if (message.type==='resume') {
@@ -71,47 +97,31 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
         const saved = sessions.get(digest);
         if (!saved) return send({type:'expired'});
         token=message.token;
-        account=saved.account;
       } else {
         if (message.type !== 'proof' || typeof message.signature !== 'string' || !challenge) return close();
         const pending = challenge;
         challenge = undefined;
         if (!pending.account || !await proof(pending.account.verifier,room+'/'+pending.nonce,message.signature)) return send({type:'denied'});
-        account=pending.account;
+        const account=pending.account;
         token=crypto.randomUUID()+crypto.randomUUID();
         if (sessions.size>=128) sessions.delete(sessions.keys().next().value!);
         digest=await tokenDigest(token);
+        if (!currentAccount(store.accounts,account) || dc.readyState!=='open') return send({type:'denied'});
         sessions.set(digest,{account,expires:now+7*86400000});
         persist();
       }
       clearTimeout(timer);
-      const allowed = new Set<string>();
-      for (const {library} of videos.values()) {
-        const key = libraryKey(library);
-        if (allowed.has(key) || (account.name !== 'admin' && !account.libraries.includes(key))) continue;
-        if (!await hasLibraryAccess(library.id,library.created_at)) return close();
-        allowed.add(key);
-      }
-      access = new Map();
-      for (const [id,entry] of videos) {
-        if (!allowed.has(libraryKey(entry.library))) continue;
-        access.set(id,entry);
-        await writable();
-        send({type:'video',video:entry.video});
-      }
-      if (!sessions.has(digest)) return close();
-      send({type:'ready',token,publication,name:account.name,expires:sessions.get(digest)?.expires});
-      return onReady(account.name,digest);
+      authenticated=true;
+      return sendCatalog(true);
     }
 
     if (message.type==='logout') { sessions.delete(digest); persist(); return send({type:'signed-out'}); }
     if ((sessions.get(digest)?.expires ?? 0)<=Date.now()) return close();
     const {id,request,offset,length,type} = message;
     if (!Number.isSafeInteger(request) || !(type === 'read' || type === 'thumbnail')) return close();
-    const entry = access.get(id);
+    const entry = authorized(id);
     const missing = () => send({type:'end',request,ok:false});
     if (!entry) return missing();
-    // Requests carry opaque IDs and byte ranges only. Never accept a path from a viewer.
     const item = await getStoredMedia(id);
     if (!item || item.mtime !== entry.mtime || item.size !== entry.video.size ||
         item.library_id !== entry.library.id || !await hasLibraryAccess(item.library_id,entry.library.created_at)) return missing();
@@ -132,6 +142,7 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
     // Ordered responses never interleave. Bound both SCTP messages and the send buffer.
     for (let i=0;i<bytes.byteLength;i+=16384) {
       await writable();
+      if (authorized(id)!==entry) return missing();
       dc.send(bytes.slice(i,i+16384));
     }
     send({type:'end',request,ok:true});
@@ -142,6 +153,15 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
     queue = queue.then(async()=>{
       if (dc.readyState === 'open') await handle(data);
       pending--;
+    }).catch(close);
+  };
+
+  // Serialize catalog updates with binary replies so they cannot split a range.
+  return (keys:string[])=>{
+    const session=sessions.get(digest);
+    if (!authenticated || !session || !keys.some(key=>canView(session.account,key))) return;
+    queue=queue.then(async()=>{
+      if (dc.readyState==='open') await sendCatalog(false);
     }).catch(close);
   };
 }

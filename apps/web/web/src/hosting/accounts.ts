@@ -2,9 +2,26 @@ export const accountKey = 'virelo-web-host-accounts:v1';
 export const disabledKey = 'virelo-web-host-disabled:v1';
 export interface Account {
   name: string;
+  displayName?:string;
+  enabled?:boolean;
+  allLibraries?:boolean;
+  revision?:string;
   salt: string;
   verifier: string;
   libraries: string[];
+}
+
+// Earlier hosting accounts had no explicit status, revision or all-libraries flag.
+export function allLibraries(account:Account) {
+  return account.allLibraries ?? account.name==='admin';
+}
+
+export function canView(account:Account,key:string) {
+  return account.enabled!==false && (allLibraries(account) || account.libraries.includes(key));
+}
+
+export function currentAccount(accounts:Account[],saved:Pick<Account,'name'|'salt'|'revision'>) {
+  return accounts.find(a=>a.enabled!==false && a.name===saved.name && a.salt===saved.salt && a.revision===saved.revision);
 }
 
 export function libraryKey(library: {id:number; created_at:number}) {

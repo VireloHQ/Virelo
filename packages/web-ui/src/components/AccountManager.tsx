@@ -119,6 +119,21 @@ export function AccountActions({editing,pending,onCancel}:{editing:boolean; pend
   </div>;
 }
 
+export function AccountDisplayName({value,onChange,disabled}:{value:string;onChange:(value:string)=>void;disabled:boolean}) {
+  return <><label htmlFor="managed-display-name">{t("Display name")}</label>
+    <Input id="managed-display-name" maxLength={80} value={value} onChange={event=>onChange(event.target.value)} disabled={disabled}/></>;
+}
+
+export function AccountStatus({enabled,onChange,disabled,children}:{
+  enabled:boolean;onChange:(value:boolean)=>void;disabled:boolean;children?:ReactNode;
+}) {
+  return <fieldset className="account-permissions" disabled={disabled}><legend>{t("Role and status")}</legend>
+    {children}
+    <AccountToggle title={t("Account enabled")} checked={enabled} disabled={disabled} onChange={onChange}
+      description={t("Disabling signs this user out and blocks further access.")}/>
+  </fieldset>;
+}
+
 export function LibraryAccess<Id extends string|number>({libraries,selected,onChange,disabled,all,onAll,title,notice}:{
   libraries:{id:Id; label:string; path:string; persistent:number|boolean; disabled?:boolean; description?:string}[];
   selected:Id[]; onChange:(ids:Id[])=>void; disabled?:boolean; all?:boolean; onAll?:(value:boolean)=>void;

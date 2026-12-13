@@ -6,21 +6,19 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Button, Switch, TextArea } from '@heroui/react';
-import { ArrowLeft, Broadcast, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, Broadcast, CheckCircle, Database, ImageSquare, ShieldCheck, SlidersHorizontal, TerminalWindow, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
-import { SettingsNavigation } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
-import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
-import { QrCode } from '@phosphor-icons/react';
 import type { QueueBehavior, Settings } from '../types';
 import { useAccount } from '../components/AccountSession';
 import { AccountManager, AccountProfile } from '../components/AccountSettings';
@@ -32,21 +30,21 @@ import { AnnouncementSettings } from '../components/Notifications';
 import { Megaphone } from '@phosphor-icons/react';
 
 const settingsSections = [
-  { id:'account', label:'Account', description:'Your name, password and sign-in', icon:UserCircle, group:'General' },
-  { id:'libraries', label:'Libraries', description:'Folders and automatic scanning', icon:Folders, group:'General' },
-  { id:'playback', label:'Playback', description:'What plays next', icon:PlayCircle, group:'General' },
-  { id:'appearance', label:'Appearance', description:'Player style and accent color', icon:Palette, group:'General' },
-  { id:'sharing', label:'Sharing', description:'Links and QR codes for other devices', icon:QrCode, group:'General' },
+  settingsItems.account,
+  settingsItems.libraries,
+  settingsItems.playback,
+  settingsItems.appearance,
+  settingsItems.sharing,
   { id:'tools', label:'Advanced', description:'Media tool availability', icon:SlidersHorizontal, group:'General' },
-  { id:'about', label:'About', description:'Source and license', icon:Info, group:'General' },
+  settingsItems.about,
   accountSection,
-  { id:'activity', label:'Activity', description:'Online sessions and activity logs', icon:Eye, group:'Admin' },
+  settingsItems.activity,
   { id:'announcements', label:'Announcements', description:'Send messages to server users', icon:Megaphone, group:'Admin' },
   { id:'admin', label:'Admin', description:'Network access and monitoring', icon:ShieldCheck, group:'Admin' },
   { id:'server', label:'Server', description:'Address, port, and server controls', icon:TerminalWindow, group:'Admin' },
   { id:'network', label:'Metadata', description:'Titles, posters and artwork', icon:ImageSquare, group:'Admin' },
   { id:'live-tv', label:'Live TV', description:'Allowed Live TV sources', icon:Broadcast, group:'Admin' },
-  { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile, group:'Admin' },
+  settingsItems.shorts,
   { id:'data', label:'Data management', description:'Storage usage and playback cache', icon:Database, group:'Admin' },
   { id:'commands', label:'External tools', description:'Custom commands on this PC', icon:TerminalWindow, group:'Admin' },
 ] as const;

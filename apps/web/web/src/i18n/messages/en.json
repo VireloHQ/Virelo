@@ -1,4 +1,9 @@
 {
+  "Included in hosting": "Included in hosting",
+  "Not included in hosting": "Not included in hosting",
+  "Share {value0}": "Share {value0}",
+  "Changes apply immediately while hosting.": "Changes apply immediately while hosting.",
+  "Sign in to manage sharing": "Sign in to manage sharing",
   "IP address": "IP address",
   "This session": "This session",
   "Sign out session": "Sign out session",
@@ -10,8 +15,6 @@
   "Libraries to host": "Libraries to host",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "Viewers can only see libraries selected here and allowed in Account Manager.",
   "Manage viewer accounts and library access for WebRTC hosting.": "Manage viewer accounts and library access for WebRTC hosting.",
-  "Stop hosting to change accounts or library access.": "Stop hosting to change accounts or library access.",
-  "Select at least one library for the new user.": "Select at least one library for the new user.",
   "Host your library": "Host your library",
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC requires a supported browser and HTTPS or localhost.",

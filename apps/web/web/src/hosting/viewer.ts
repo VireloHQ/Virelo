@@ -4,7 +4,7 @@ import { blockSize, createPeer, signaling, type SharedVideo } from './peer';
 export type ViewerState =
   | {status:'connecting'|'offline'|'failed'|'pending'}
   | {status:'login'; error?:string}
-  | {status:'ready'; videos:SharedVideo[]; name:string};
+  | {status:'ready'; videos:SharedVideo[]; name:string; displayName?:string};
 
 function videoType(extension:string) {
   switch (extension.toLowerCase()) {
@@ -51,7 +51,9 @@ export function join(room:string, update:(state:ViewerState)=>void) {
     timeout=setTimeout(finish,1000);
   }
   const path = '/media/peer/'+crypto.randomUUID()+'/';
-  const videos = new Map<number,SharedVideo>();
+  let videos = new Map<number,SharedVideo>();
+  let incoming:Map<number,SharedVideo>|undefined;
+  let identity:{name:string;displayName?:string}|undefined;
   const pending = new Map<number,(data:ArrayBuffer|null)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
@@ -135,13 +137,19 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       password = '';
       clearTimeout(timeout);
       update({status:'login',error:msg.type === 'denied'?'Username or password is incorrect.':'Authentication is busy. Please try again shortly.'});
-    } else if (msg.type === 'video' && (!ready || reconnecting)) {
+    } else if (msg.type==='catalog-start' && ready && !incoming) {
+      incoming=new Map();
+    } else if (msg.type === 'video' && incoming) {
       const video = msg.video;
       if (!Number.isSafeInteger(video.id) || !Number.isSafeInteger(video.size) || video.size <= 0 ||
           typeof video.library !== 'string' || typeof video.title !== 'string' || typeof video.container !== 'string' ||
           (video.duration !== null && !Number.isFinite(video.duration))) return close('failed');
-      videos.set(video.id,video);
-    } else if (msg.type === 'ready' && (!ready || reconnecting)) {
+      incoming.set(video.id,video);
+    } else if (msg.type==='catalog-end' && identity && incoming) {
+      videos=incoming;
+      incoming=undefined;
+      update({status:'ready',...identity,videos:[...videos.values()]});
+    } else if (msg.type === 'ready' && incoming && (!ready || reconnecting)) {
       if (typeof msg.name!=='string'||typeof msg.token!=='string') return close('failed');
       clearTimeout(timeout);
       // Rebuild the catalog if a network outage hid a stop and restart.
@@ -151,13 +159,17 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       try {localStorage.setItem(storageKey,JSON.stringify({token:saved,expires:msg.expires,name:msg.name}));} catch { /* Session only. */ }
       attempts=0;
       reconnecting=false;
+      identity={name:msg.name,displayName:typeof msg.displayName==='string'?msg.displayName:undefined};
+      videos=incoming;
+      incoming=undefined;
       if (ready) {
+        update({status:'ready',...identity,videos:[...videos.values()]});
         for (const message of reads.values()) dc?.send(message);
         return;
       }
       ready = true;
       navigator.serviceWorker?.addEventListener('message',stream);
-      update({status:'ready',name:msg.name,videos:[...videos.values()]});
+      update({status:'ready',...identity,videos:[...videos.values()]});
     } else if (msg.type === 'end') {
       pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null);
       pending.delete(msg.request);
@@ -175,6 +187,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
     dc=undefined;
     previous?.close();
     bytes=0;
+    incoming=undefined;
     clearTimeout(timeout);
     if (++attempts>4) return close('offline');
     reconnecting=true;
@@ -182,6 +195,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
   }
 
   function negotiate(ws:WebSocket,name?:string) {
+    incoming=new Map();
     if (dc && name) {
       dc.send(JSON.stringify({type:'login',name}));
       return;

@@ -9,7 +9,7 @@ export function Header() {
   return <AppNavigation base="/app" account={viewer &&
     <Link to="/app/settings" search={{section:'account'}} aria-label={t("Account")}>
       <span className="navigation-account-avatar"><UserCircle weight="duotone" aria-hidden="true"/></span>
-      <span className="navigation-account-copy"><strong>{viewer.name}</strong></span>
+      <span className="navigation-account-copy"><strong>{viewer.displayName||viewer.name}</strong></span>
       <CaretRight className="navigation-account-arrow" aria-hidden="true"/>
     </Link>}/>;
 }

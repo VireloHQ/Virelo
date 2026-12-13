@@ -1,4 +1,9 @@
 {
+  "Included in hosting": "已加入分享",
+  "Not included in hosting": "未加入分享",
+  "Share {value0}": "分享 {value0}",
+  "Changes apply immediately while hosting.": "分享期间的更改会立即生效。",
+  "Sign in to manage sharing": "登录以管理分享",
   "IP address": "IP 地址",
   "This session": "当前会话",
   "Sign out session": "强制退出",
@@ -10,8 +15,6 @@
   "Libraries to host": "本次分享的媒体库",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "观看者只能访问此处选中且已在账号管理中获准访问的媒体库。",
   "Manage viewer accounts and library access for WebRTC hosting.": "管理 WebRTC 分享的观看者账号和媒体库访问权限。",
-  "Stop hosting to change accounts or library access.": "请先停止分享，再更改账号或媒体库访问权限。",
-  "Select at least one library for the new user.": "请为新用户至少选择一个媒体库。",
   "Host your library": "分享媒体库",
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "设置 WebRTC 分享，方便在其他设备上观看。点击“开始分享”之前不会公开任何内容。",
   "WebRTC requires a supported browser and HTTPS or localhost.": "请在支持 WebRTC 的浏览器中使用 HTTPS 或 localhost。",

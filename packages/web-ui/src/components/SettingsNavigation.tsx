@@ -1,7 +1,18 @@
 import { t, useLocale } from '@edition/i18n';
-import { CaretRight, type Icon } from '@phosphor-icons/react';
+import { CaretRight, DeviceMobile, Eye, Folders, Info, Palette, PlayCircle, QrCode, UserCircle, type Icon } from '@phosphor-icons/react';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import { cssTimeToMilliseconds } from '../utils/motion-time';
+
+export const settingsItems = {
+  account: { id:'account', label:'Account', description:'Your name, password and sign-in', icon:UserCircle, group:'General' },
+  libraries: { id:'libraries', label:'Libraries', description:'Folders and automatic scanning', icon:Folders, group:'General' },
+  playback: { id:'playback', label:'Playback', description:'What plays next', icon:PlayCircle, group:'General' },
+  appearance: { id:'appearance', label:'Appearance', description:'Player style and accent color', icon:Palette, group:'General' },
+  sharing: { id:'sharing', label:'Sharing', description:'Links and QR codes for other devices', icon:QrCode, group:'General' },
+  about: { id:'about', label:'About', description:'Source and license', icon:Info, group:'General' },
+  activity: { id:'activity', label:'Activity', description:'Online sessions and activity logs', icon:Eye, group:'Admin' },
+  shorts: { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile, group:'Admin' },
+} as const;
 
 interface SettingsSection {
   id: string;

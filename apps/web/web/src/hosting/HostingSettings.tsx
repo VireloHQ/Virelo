@@ -1,14 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, Switch } from '@heroui/react';
-import { Broadcast, Stop, UsersThree } from '@phosphor-icons/react';
+import { Broadcast, Folders, Stop, UsersThree } from '@phosphor-icons/react';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
-import { LibraryAccess } from '@virelo/web-ui/components/AccountManager.tsx';
+import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { useMutation } from '@tanstack/react-query';
 import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { accountKey, createAccount, derive, disabledKey, libraryKey, type Account } from './accounts';
 import { resetHosting } from './publication';
-import { publish, stopHosting, useHost, useInvitation, useOnlineSessions } from './host';
+import { publish, resetSelection, setLibraryShared, stopHosting, updateHostAccounts, useHost, useInvitation, useOnlineSessions, useSharedLibraries } from './host';
 import './hosting.css';
 
 function readAccounts():Account[] {
@@ -18,13 +19,13 @@ function readAccounts():Account[] {
   } catch { return []; }
 }
 
-// Keep the unlock and the session selection across settings panels, never across visits.
+// Re-authenticate on a new visit. The live library list belongs to the tab.
 export function useHostingSettings() {
   const host = useHost();
   const [accounts,setAccounts] = useState(readAccounts);
   const [enabled,setEnabled] = useState(()=>!!accounts.length && !localStorage.getItem(disabledKey));
   const [unlocked,setUnlocked] = useState(false);
-  const [selection,setSelection] = useState<string[]>([]);
+  const selection=useSharedLibraries();
   const active = host.status === 'live' || host.status === 'reconnecting' || host.status === 'starting';
 
   useEffect(()=>{
@@ -32,7 +33,7 @@ export function useHostingSettings() {
       if (event.key && event.key !== accountKey && event.key !== disabledKey) return;
       const next = readAccounts();
       setUnlocked(false);
-      setSelection([]);
+      if (!next.length || localStorage.getItem(disabledKey)) resetSelection();
       setAccounts(next);
       setEnabled(!!next.length && !localStorage.getItem(disabledKey));
     }
@@ -47,16 +48,17 @@ export function useHostingSettings() {
     } catch { /* Storage errors surface when saving an account. */ }
     setEnabled(on);
     setUnlocked(false);
-    setSelection([]);
+    resetSelection();
   }
   function save(next:Account[]) {
-    if (active || localStorage.getItem(disabledKey) || JSON.stringify(readAccounts()) !== JSON.stringify(accounts)) throw new Error('This account changed elsewhere. Reload the user before saving.');
+    if ((active && !next.length) || localStorage.getItem(disabledKey) || JSON.stringify(readAccounts()) !== JSON.stringify(accounts)) throw new Error('This account changed elsewhere. Reload the user before saving.');
     if (next.length) localStorage.setItem(accountKey,JSON.stringify(next));
     else { resetHosting(localStorage); localStorage.removeItem(accountKey); }
+    updateHostAccounts(next);
     setAccounts(next);
     if (!next.length) enable(false);
   }
-  return {host,active,accounts,enabled,enable,unlocked,setUnlocked,selection,setSelection,save,
+  return {host,active,accounts,enabled,enable,unlocked,setUnlocked,selection,save,
     showManager:enabled && accounts.length>0};
 }
 
@@ -118,11 +120,23 @@ export function ResetAccounts({settings}:{settings:HostingState}) {
   </ConfirmationDialog>;
 }
 
-export function HostingSettings({libraries,settings,onManage,onActivity}:{
-  libraries:Library[];settings:HostingState;onManage:()=>void;onActivity:()=>void;
+export function LibrarySharingSwitch({library,settings}:{library:Library;settings:HostingState}) {
+  const mutation=useMutation({mutationFn:(on:boolean)=>setLibraryShared(library,on)});
+  const selected=settings.selection.includes(libraryKey(library));
+  return <div>
+    <LibrarySettingSwitch label={t("Sharing")} accessibleLabel={t("Share {value0}",{value0:library.label})}
+      selected={selected} describedBy="library-sharing-help"
+      disabled={!settings.unlocked || settings.host.status==='starting' || mutation.isPending || (!selected && !library.connected)}
+      onChange={value=>mutation.mutate(value)}/>
+    {mutation.isError && <LibrarySettingMessage error>{t("Could not save this library setting.")}</LibrarySettingMessage>}
+  </div>;
+}
+
+export function HostingSettings({libraries,settings,onManage,onActivity,onLibraries}:{
+  libraries:Library[];settings:HostingState;onManage:()=>void;onActivity:()=>void;onLibraries:()=>void;
 }) {
   useLocale();
-  const {host,active,enabled,unlocked,accounts,selection,setSelection} = settings;
+  const {host,active,enabled,unlocked,accounts,selection} = settings;
   const invitation = useInvitation();
   const sessions = useOnlineSessions();
   const available = isSecureContext && !!globalThis.RTCPeerConnection;
@@ -140,21 +154,30 @@ export function HostingSettings({libraries,settings,onManage,onActivity}:{
         </Switch>
       </div>
       {!available && <p>{t("WebRTC requires a supported browser and HTTPS or localhost.")}</p>}
+      {enabled && available && (active || unlocked) && <>
+        <div className="setting-row settings-action-row">
+          <div className="setting-copy"><strong>{t("Libraries to host")}</strong>
+            <p>{selected.length ? selected.map(lib=>lib.label).join(' · ') : t("No folders selected.")}</p>
+          </div>
+          <Button variant="secondary" onPress={onLibraries}><Folders/>{t("Library settings")}</Button>
+        </div>
+        <div className="setting-row settings-action-row">
+          <div className="setting-copy"><strong>{t("Library access")}</strong>
+            <p>{t("Manage viewer accounts and library access for WebRTC hosting.")}</p>
+          </div>
+          <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>
+        </div>
+      </>}
       {active ? <div className="account-editor-actions">
         <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
         <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
       </div> : enabled && available && (unlocked ? <>
-        <LibraryAccess title={t("Libraries to host")} notice={t("Viewers can only see libraries selected here and allowed in Account Manager.")}
-          libraries={libraries.map(lib=>({...lib,id:libraryKey(lib),disabled:!lib.connected,
-            description:!lib.connected?t("Folder access needs to be restored."):undefined}))}
-          selected={selected.map(libraryKey)} onChange={setSelection}/>
         <p className="account-notice">{t("Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.")}</p>
         {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
         {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}
         <div className="account-editor-actions">
           <Button isDisabled={!selected.length} onPress={()=>void publish(accounts,selected)}><Broadcast/>{t("Start hosting")}</Button>
-          <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>
         </div>
       </> : <HostSignIn settings={settings}/>)}
     </section>

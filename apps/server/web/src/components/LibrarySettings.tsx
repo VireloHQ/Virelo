@@ -8,7 +8,7 @@ import { api } from '../api';
 import { useAccount } from './AccountSession';
 import { ScanProgress } from '@virelo/web-ui/components/ScanProgress.tsx';
 import { HomeVisibilitySwitch } from '@virelo/web-ui/components/HomeVisibilitySwitch.tsx';
-import { LibrarySettingsItem, LibrarySettingsList, LibrarySettingMessage, LibrarySettingSwitch, RemoveLibraryButton } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { LibraryGroups, LibrarySettingsItem, LibrarySettingsList, LibrarySettingMessage, LibrarySettingSwitch, RemoveLibraryButton } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { scanMessage } from '../i18n/scan-status';
 import type { Library } from '../types';
 
@@ -29,8 +29,6 @@ export function LibrarySettings({children,scanSettingsPending=false}:{children?:
   const pick = useMutation({mutationFn:api.pickFolder,onSuccess:result=>{if(result.path)setPath(result.path);}});
   const remove = useMutation({mutationFn:api.removeLibrary,onSuccess:refresh});
   const startScan = useMutation({mutationFn:api.startScan,onSuccess:()=>client.invalidateQueries({queryKey:['scan']})});
-  const temporary = libraries.data?.filter(library=>!library.persistent) ?? [];
-  const saved = libraries.data?.filter(library=>library.persistent) ?? [];
   const saveLibrary = (library:Library) => save.mutate({path:library.path,label:library.label});
   const list = (items:Library[], temporary=false) => <LibrarySettingsList metadata={Boolean(session?.user.isAdmin)} canRemove={canManage}>{items.map(library=>
     <LibrarySettingsItem key={library.id} label={library.label}
@@ -57,13 +55,9 @@ export function LibrarySettings({children,scanSettingsPending=false}:{children?:
     </form>}
     {(pick.error||save.error)&&<p className="error-copy" role="alert">{t(pick.error?.message||save.error?.message||'')}</p>}
     {libraries.isError&&<p className="error-copy" role="alert"><Trans message="Could not load libraries. {value0}" values={{value0:<button onClick={()=>void libraries.refetch()}>{t("Try again")}</button>}}/></p>}
-    {temporary.length>0&&<section className="library-group" aria-labelledby="temporary-libraries-title">
-      <h3 id="temporary-libraries-title">{t("Temporary folders")}</h3><p>{t("Available for this run only. Save a folder to keep it when Virelo starts elsewhere.")}</p>{list(temporary,true)}
-    </section>}
-    <section className="library-group" aria-labelledby="saved-libraries-title">
-      <h3 id="saved-libraries-title">{t("Saved libraries")}</h3><p>{t("Available every time this server starts, regardless of the startup folder.")}</p>
-      {saved.length ? list(saved) : <p className="account-notice">{t("No saved libraries yet.")}</p>}
-    </section>
+    <LibraryGroups libraries={libraries.data??[]} renderList={list} showEmptySaved
+      temporaryNote={t("Available for this run only. Save a folder to keep it when Virelo starts elsewhere.")}
+      savedNote={t("Available every time this server starts, regardless of the startup folder.")}/>
     {session?.user.isAdmin&&Boolean(libraries.data?.length)&&<p id="library-metadata-help" className="settings-library-note">{t("Turn off online metadata for a library to remove its matched titles, descriptions and artwork. Original videos and generated thumbnails stay.")}</p>}
     {session?.user.isAdmin&&<details className="library-previous" onToggle={event=>setShowPrevious(event.currentTarget.open)}>
       <summary>{t("Previously used folders")}</summary><p>{t("Folders from earlier runs are not active. Save one to add it back. Existing watch history and favorites are retained.")}</p>

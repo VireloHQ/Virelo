@@ -1,5 +1,8 @@
 .app-shell .peer-host { margin-top:24px; }
 .host-sign-in { width:min(100%,420px); }
-.peer-host .account-permissions { margin-top:0; }
+.peer-host .setting-copy, .library-host-unlock { min-width:0; overflow-wrap:anywhere; }
+.library-host-unlock { margin:12px 0; }
+.library-host-unlock summary { cursor:pointer; font-weight:600; }
+.library-host-unlock .host-sign-in { padding-block:20px; }
 .peer-host .account-editor-actions { margin-top:12px; }
 .host-sign-in input[readonly] { color:var(--text-muted); }

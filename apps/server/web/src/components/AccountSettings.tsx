@@ -8,7 +8,7 @@ import { api } from '../api';
 import { useAccount } from './AccountSession';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { AccountToggle } from '@virelo/web-ui/components/AccountToggle.tsx';
-import { AccountManagerPanel, AccountList, AccountIdentity, AccountTabs, accountTabs, AccountActions, AllUsersButton, LibraryAccess } from '@virelo/web-ui/components/AccountManager.tsx';
+import { AccountManagerPanel, AccountList, AccountIdentity, AccountDisplayName, AccountStatus, AccountTabs, accountTabs, AccountActions, AllUsersButton, LibraryAccess } from '@virelo/web-ui/components/AccountManager.tsx';
 import { ActivityView, ManagedUserData } from './AccountAdministration';
 import type { Account, AccountPermissions } from '../../../src/auth-types';
 import type { Library } from '../types';
@@ -110,12 +110,11 @@ function AccountEditor({user,libraries,selfId,tab,onTab,onSaved,onCancel}: {user
       {tab==='profile'&&<><AccountIdentity editing={!!user} disabled={save.isPending}
         username={draft.username} onUsername={username=>setDraft({...draft,username})}
         password={password} onPassword={setPassword} confirmation={confirmation} onConfirm={setConfirmation}>
-        <label htmlFor="managed-display-name">{t("Display name")}</label><Input id="managed-display-name" maxLength={80} value={draft.displayName} onChange={event=>setDraft({...draft,displayName:event.target.value})} disabled={save.isPending}/>
+        <AccountDisplayName value={draft.displayName} onChange={displayName=>setDraft({...draft,displayName})} disabled={save.isPending}/>
       </AccountIdentity>
-      <fieldset className="account-permissions" disabled={save.isPending}><legend>{t("Role and status")}</legend>
+      <AccountStatus enabled={draft.enabled} onChange={enabled=>setDraft({...draft,enabled})} disabled={save.isPending}>
       <AccountToggle title={t("Administrator")} checked={draft.isAdmin} disabled={save.isPending} onChange={value=>setDraft({...draft,isAdmin:value,permissions:value?draft.permissions:{...viewerPermissions}})} description={t("Allow account management and server configuration. This is full administrative trust, not just library access.")}/>
-      <AccountToggle title={t("Account enabled")} checked={draft.enabled} disabled={save.isPending} onChange={value=>setDraft({...draft,enabled:value})} description={t("Disabling signs this user out and blocks further access.")}/>
-      </fieldset></>}
+      </AccountStatus></>}
       {tab==='libraries'&&<LibraryAccess libraries={libraries} disabled={save.isPending}
         all={draft.allLibraries} onAll={allLibraries=>setDraft({...draft,allLibraries})}
         selected={draft.libraryIds} onChange={libraryIds=>setDraft({...draft,libraryIds})}/>}

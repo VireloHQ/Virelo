@@ -1,19 +1,24 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { Button } from '@heroui/react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AccountEntry, SignInFields } from '@virelo/web-ui/components/AccountEntry.tsx';
 import { t, useLocale } from '../i18n';
 import { shareLink } from '../utils/share';
 import { join, type ViewerState } from './viewer';
 import { mountCatalog } from './catalog';
+import { clearViewerThumbnail } from '../local-library';
 
 export default function SharedLibrary({children}:{children:ReactNode}) {
   useLocale();
   const room = /^#share=([0-9a-f]{32})$/.exec(location.hash)?.[1];
   const [state,set] = useState<ViewerState>({status:'connecting'});
   const session = useRef<ReturnType<typeof join>|null>(null);
+  const client=useQueryClient();
   useEffect(()=>{
     if (!room) { set({status:'offline'}); return; }
     let disposed=false;
+    let visible:Set<number>|undefined;
+    let pending=Promise.resolve();
     try {
       const active = session.current = join(room,next=>{
         if (disposed) return;
@@ -22,14 +27,35 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
           set(next);
           return;
         }
-        void mountCatalog(active,next).then(()=>{if (!disposed) set(next);})
-          .catch(()=>active.close('failed'));
+        pending=pending.then(async()=>{
+          if (disposed) return;
+          await mountCatalog(active,next);
+          if (disposed) return;
+          const ids=new Set(next.videos.map(video=>video.id));
+          if (visible) {
+            // Multiple tabs share IndexedDB, but each has its own query cache.
+            const removed=new Set([...visible].filter(id=>!ids.has(id)));
+            removed.forEach(id=>{
+              clearViewerThumbnail(id);
+              client.removeQueries({queryKey:['thumbnail',id]});
+            });
+            // Reset restricted detail/player queries instead of retaining their
+            // previous success value when the new lookup returns "not found".
+            if (removed.size) await client.resetQueries({predicate:query=>{
+              const [key,id]=query.queryKey;
+              return (key==='media' && removed.has(Number(id))) || ['playlist','watch-queue','queue-session','shorts'].includes(String(key));
+            }});
+            await client.invalidateQueries({predicate:query=>query.queryKey[0]!=='thumbnail'});
+          }
+          visible=ids;
+          if (!disposed) set(next);
+        }).catch(()=>active.close('failed'));
       });
       const leave = ()=>active.close('offline');
       window.addEventListener('pagehide',leave);
       return ()=>{ disposed=true; active.close(); window.removeEventListener('pagehide',leave); };
     } catch { set({status:'failed'}); }
-  },[room]);
+  },[room,client]);
 
   useEffect(()=>{
     if (!room || state.status!=='offline') return;

@@ -1,4 +1,9 @@
 {
+  "Included in hosting": "공유 대상",
+  "Not included in hosting": "공유 대상 아님",
+  "Share {value0}": "{value0} 공유",
+  "Changes apply immediately while hosting.": "공유 중에는 변경 사항이 즉시 적용됩니다.",
+  "Sign in to manage sharing": "로그인하여 공유 관리",
   "IP address": "IP 주소",
   "This session": "현재 세션",
   "Sign out session": "강제 로그아웃",
@@ -10,8 +15,6 @@
   "Libraries to host": "이번에 공유할 라이브러리",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "여기서 선택한 라이브러리 중 계정 관리에서 허용된 항목만 시청할 수 있습니다.",
   "Manage viewer accounts and library access for WebRTC hosting.": "WebRTC 공유용 시청자 계정과 라이브러리 접근 권한을 관리합니다.",
-  "Stop hosting to change accounts or library access.": "계정이나 라이브러리 접근 권한을 변경하려면 공유를 중지하세요.",
-  "Select at least one library for the new user.": "새 사용자가 접근할 라이브러리를 하나 이상 선택하세요.",
   "Host your library": "내 라이브러리 공유",
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "다른 기기에서 볼 수 있도록 WebRTC 공유를 설정하세요. 공유 시작을 누르기 전에는 아무것도 공유되지 않습니다.",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC 지원 브라우저에서 HTTPS 또는 localhost를 사용하세요.",

@@ -9,7 +9,10 @@ const DB_NAME = 'virelo-web';
 // A viewer never opens the device owner's database or file handles.
 export const viewing = typeof location !== 'undefined' && location.hash.startsWith('#share=');
 let viewerDatabase = '';
-export let viewer: {path:string;room:string;name:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export let viewer: {path:string;room:string;name:string;displayName?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export function clearViewerThumbnail(id:number) {
+  if (viewing) releaseMediaUrls(id);
+}
 export function bindViewer(session:NonNullable<typeof viewer>) {
   if (!viewing) throw new Error();
   viewer=session;
@@ -426,6 +429,7 @@ export async function renameLocalLibrary(id:number, value:unknown, path:unknown=
     const updated=folder?{...library,folderLabels:{...library.folderLabels,[folder]:label}}:{...library,label};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
+    if (!folder && typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
     return toLibrary(updated,await permissionState(updated)==='granted');
   });
 }
@@ -565,6 +569,7 @@ async function runScan(libraryIds?: number[], requestPermission = false) {
     throw error;
   }
   // Adding/reconnecting waits only for baseline metadata and thumbnails, never for loudness.
+  if (!libraryIds && typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
   const status = scanStatus;
   void startAudioAnalysis(status).then(() => prepareLegacyThumbnails(status, legacyThumbnails)).catch(() => {});
 }
@@ -832,15 +837,20 @@ export async function saveStoredMedia(item: StoredMedia) {
 }
 
 // Read and write in the same transaction: progress, likes and resets must not overwrite each other.
-export async function updateStoredMedia(id: number, update: (item: StoredMedia) => void) {
+export function updateStoredMedia(id:number, update:(item:StoredMedia)=>void):Promise<StoredMedia>;
+export function updateStoredMedia(id:number, update:(item:StoredMedia)=>void, options:{skipMissing:true}):Promise<StoredMedia|undefined>;
+export async function updateStoredMedia(id: number, update: (item: StoredMedia) => void, options?:{skipMissing:true}) {
   const db = await openDatabase();
-  return new Promise<StoredMedia>((resolve, reject) => {
+  return new Promise<StoredMedia|undefined>((resolve, reject) => {
     const transaction = db.transaction('media', 'readwrite');
     const store = transaction.objectStore('media');
-    let result: StoredMedia;
+    let result: StoredMedia|undefined;
     const request = store.get(id);
     request.onsuccess = () => {
-      if (!request.result) { transaction.abort(); return; }
+      if (!request.result) {
+        if (!options?.skipMissing) transaction.abort();
+        return;
+      }
       result = request.result as StoredMedia;
       update(result);
       store.put(result);

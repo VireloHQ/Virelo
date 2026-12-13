@@ -5,7 +5,7 @@ import type { join, ViewerState } from './viewer';
 // Materialize only approved fields. Existing Home, queue, playlist, favorites and
 // playback queries keep their normal IndexedDB contracts in a separate database.
 export async function mountCatalog(session:ReturnType<typeof join>, state:Extract<ViewerState,{status:'ready'}>) {
-  bindViewer({...session,name:state.name});
+  bindViewer({...session,name:state.name,displayName:state.displayName});
   const db=await openDatabase();
   try {
     await new Promise<void>((resolve,reject)=>{
@@ -14,7 +14,9 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
       tx.onabort=()=>reject(tx.error);
       const media=tx.objectStore('media'), libraries=tx.objectStore('libraries');
       const current=media.getAll();
-      current.onsuccess=()=>{
+      const folders=libraries.getAll();
+      folders.onsuccess=()=>{
+        const hidden=new Set(folders.result.filter(lib=>lib.hideOnHome).map(lib=>lib.id));
         const prior=new Map<number,MediaItem>(current.result.map(item=>[item.id,item]));
         const added=new Set<number>();
         media.clear();
@@ -23,7 +25,7 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
           const library_id=video.libraryId;
           if (!Number.isSafeInteger(library_id) || library_id<1) continue;
           if (!added.has(library_id)) {
-            libraries.put({id:library_id,label:video.library,path:video.library,created_at:library_id,persistent:false});
+            libraries.put({id:library_id,label:video.library,path:video.library,created_at:library_id,persistent:false,hideOnHome:hidden.has(library_id)});
             added.add(library_id);
           }
           const old=prior.get(video.id);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createAccount, proof, derive, attemptLimit, libraryKey } from '../web/src/hosting/accounts.ts';
+import { createAccount, proof, derive, attemptLimit, libraryKey, canView, currentAccount } from '../web/src/hosting/accounts.ts';
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
 import { startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
 
@@ -23,6 +23,34 @@ test('hosting survives reload with fresh grants but never restores revoked crede
   assert.equal(startPublication(storage,[{...account,salt:'changed'}]).sessions.size,0);
   resetHosting(storage);
   assert.notEqual(startPublication(storage,[account]).secret,first.secret);
+});
+
+test('live changes revoke only the edited account and invalidate dormant logins',()=>{
+  const data=new Map();
+  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)};
+  const admin={name:'admin',salt:'owner',libraries:[]};
+  const guest={name:'guest',salt:'one',libraries:['first']};
+  const other={name:'other',salt:'two',allLibraries:true,libraries:[]};
+  const host=startPublication(storage,[admin,guest]);
+  const expires=Date.now()+60000;
+  host.sessions.set('owner',{account:admin,expires});
+  host.sessions.set('guest',{account:guest,expires});
+  host.persist();
+  assert.deepEqual(host.updateAccounts([admin,guest,other]),[]);
+  assert.ok(currentAccount(host.accounts,other));
+  assert.ok(canView(admin,'second'));
+  assert.ok(canView(other,'second'));
+  assert.ok(!canView(guest,'second'));
+  assert.ok(!canView({...admin,allLibraries:false},'first'));
+  assert.ok(!canView({...other,enabled:false},'first'));
+  const changed={...guest,revision:'edit',libraries:['second']};
+  assert.deepEqual(host.updateAccounts([admin,changed,other]),['guest']);
+  assert.equal(currentAccount(host.accounts,guest),undefined);
+  assert.deepEqual([...host.sessions.keys()],['owner']);
+  const restored=startPublication(storage,[admin,changed,other]);
+  assert.deepEqual([...restored.sessions.keys()],['owner']);
+  restored.sessions.set('guest2',{account:changed,expires});
+  assert.deepEqual(restored.updateAccounts([admin,other]),['guest2']);
 });
 
 test('only the publishing tab can recover its original invitation',async()=>{
