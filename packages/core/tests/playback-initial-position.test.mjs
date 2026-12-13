@@ -177,6 +177,7 @@ test('browser settings default missing/corrupt values off, preserve saved choice
   const defaults = code.match(/const DEFAULT_SETTINGS: Settings = \{[\s\S]*?\n\};/)[0];
   const functions = code.slice(code.indexOf('export async function readSettings()'), code.indexOf('export function browserCapabilities()'));
   const { readSettings, writeSettings } = await pure(defaults + functions + `
+    const viewer = undefined;
     async function readStore() { return globalThis.${key}.stored; }
     async function writeStore(_name, value) { globalThis.${key}.writes++; globalThis.${key}.stored = value; }
     function cancelAudioAnalysis() {}

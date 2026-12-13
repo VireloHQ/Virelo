@@ -89,14 +89,16 @@ try {
   const travelId=await host.evaluate(async()=>{
     const db=await new Promise(resolve=>{const req=indexedDB.open('virelo-web');req.onsuccess=()=>resolve(req.result);});
     try {
-      const tx=db.transaction(['media','playlists'],'readwrite');
+      const tx=db.transaction(['media','playlists','settings'],'readwrite');
       const media=tx.objectStore('media');
       const request=media.getAll();
       let id;
       request.onsuccess=()=>{
         const item=request.result.find(video=>video.title.includes('Travel'));
         id=item.id;
-        media.put({...item,liked:1});
+        media.put({...item,liked:1,progress_position:11,progress_duration:15,progress_updated_at:Date.now()});
+        tx.objectStore('settings').put([{key:'queue-owner',updatedAt:Date.now(),
+          state:{ids:[id],manualIds:[id],sourceIds:[id],selectedId:id,shuffled:false}}],'queue-sessions');
         tx.objectStore('playlists').add({name:'Host originals',revision:1,createdAt:1,updatedAt:1,mediaIds:[id]});
       };
       await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
@@ -167,6 +169,11 @@ try {
   await host.locator('#settings-nav-libraries').click();
   assert.ok(await host.getByRole('switch',{name:'Share Travel'}).isChecked());
   await toggleLibrary('Share Private');
+  await toggleLibrary('Show Private on Home');
+  await host.locator('#settings-nav-shorts').click();
+  await toggleLibrary('Show Travel in Shorts');
+  await toggleLibrary('Include landscape videos');
+  await host.getByRole('switch',{name:'Include landscape videos',checked:true}).waitFor();
   await host.locator('#settings-nav-sharing').click();
   await button(host,'Start hosting').waitFor();
   assert.equal(await host.locator('.peer-host .account-permissions').count(),0);
@@ -199,6 +206,25 @@ try {
   const sibling=await guest.context().newPage();
   await sibling.goto(url);
   await sibling.locator('.home-feature').waitFor();
+  assert.equal(await sibling.getByRole('heading',{name:'Continue watching'}).count(),0);
+  const personalState=async ({room,user,id})=>{
+    const db=await new Promise((resolve,reject)=>{
+      const req=indexedDB.open('virelo-viewer-'+room+'-'+user);
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+    try {
+      const tx=db.transaction(['media','libraries','settings']);
+      const media=tx.objectStore('media').get(id);
+      const folders=tx.objectStore('libraries').getAll();
+      const settings=tx.objectStore('settings').get('current');
+      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
+      const travel=folders.result.find(l=>l.label==='Travel');
+      return [media.result?.progress_position,travel?.hideOnHome,travel?.hideInShorts,settings.result?.shortsIncludeLandscapes];
+    } finally { db.close(); }
+  };
+  const stateOf=(page,user)=>page.evaluate(personalState,{room:url.split('#share=')[1],user,id:travelId});
+  assert.deepEqual(await stateOf(sibling,'guest'),[0,false,true,true]);
   await button(host,'Online now (1)').waitFor();
   assert.equal(await guest.evaluate(s=>JSON.stringify(localStorage).includes(s),secret),false);
   await guest.getByRole('link',{name:'Library',exact:true}).last().click();
@@ -234,8 +260,12 @@ try {
   await guest.waitForFunction(()=>document.querySelector('.player video')?.currentTime > 12.1);
   assert.ok(await guest.evaluate(async()=>!(await (await caches.open('virelo-web-shell-public-1')).keys()).some(k=>k.url.includes('/media/peer/'))));
   const second = await newPage(1024);
-  await second.goto(sharedRoute('playlists'));
+  await second.goto(url);
   await signIn(second,'admin',secret);
+  await second.getByRole('heading',{name:'Continue watching'}).waitFor();
+  await second.locator('a[href*="resumeSession=queue-owner"]').first().waitFor();
+  assert.deepEqual(await stateOf(second,'admin'),[11,false,true,true]);
+  await second.goto(sharedRoute('playlists'));
   await second.getByRole('heading',{name:'Host originals'}).waitFor();
   await second.getByRole('link').filter({hasText:'Host originals'}).click();
   await second.getByText('Travel Example',{exact:true}).first().waitFor();
@@ -294,6 +324,32 @@ try {
   assert.equal(await second.locator('.library-settings-item').count(),2);
   assert.equal(await button(second,'Add folder').count(),0);
   assert.equal(await second.locator('.library-settings-item-actions').count(),0);
+  const privateHome=second.getByRole('switch',{name:'Show Private on Home'});
+  assert.equal(await privateHome.isChecked(),false);
+  await privateHome.press('Space');
+  await second.locator('#settings-nav-shorts').click();
+  const travelShorts=second.getByRole('switch',{name:'Show Travel in Shorts'});
+  assert.equal(await travelShorts.isChecked(),false);
+  await travelShorts.press('Space');
+  await host.locator('#settings-nav-shorts').click();
+  await host.getByRole('switch',{name:'Show Travel in Shorts',checked:true}).waitFor();
+  const waitForGuest=async check=>{
+    const deadline=Date.now()+8000;
+    while (!check(await stateOf(guest,'guest'))) {
+      if (Date.now()>deadline) throw new Error('Guest did not receive updated Shorts settings');
+      await guest.waitForTimeout(100);
+    }
+  };
+  await waitForGuest(state=>state[2]===false);
+  const landscape=second.getByRole('switch',{name:'Include landscape videos',exact:true});
+  assert.ok(await landscape.isChecked());
+  await landscape.press('Space');
+  await host.getByRole('switch',{name:'Include landscape videos',checked:false}).waitFor();
+  await waitForGuest(state=>state[3]===false);
+  assert.equal((await stateOf(guest,'guest'))[1],false);
+  await host.locator('#settings-nav-libraries').click();
+  await host.getByRole('switch',{name:'Show Private on Home',checked:true}).waitFor();
+  await host.locator('#settings-nav-activity').click();
   await second.locator('#settings-nav-account').click();
   await button(second,'Sign out').click();
   await second.locator('[name=password]').waitFor();
@@ -358,6 +414,7 @@ try {
   const otherTab=await second.context().newPage();
   await otherTab.goto(sharedRoute('playlists'));
   await otherTab.getByRole('heading',{name:'Guest saves'}).waitFor();
+  assert.ok((await stateOf(otherTab,'guest'))[0]>10,'second guest device receives saved playback position');
   assert.equal(await otherTab.getByText('Host originals').count(),0);
   await otherTab.goto(sharedRoute('title/'+travelId));
   await otherTab.locator('.detail-actions .favorite-button[aria-pressed="true"]').waitFor();
@@ -423,7 +480,7 @@ try {
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));
   assert.deepEqual(errors,[]);
-  console.log('PASS: host code, same-account collections, live library and user changes, targeted revocation, session restoration, recovery, playback, seek, QR, stop and stable restart.');
+  console.log('PASS: host code, same-account collections, Home, queue resume, shared Shorts settings, live library and user changes, targeted revocation, session restoration, recovery, playback, seek, QR, stop and stable restart.');
 } catch(error) {
   for(const page of [host,guest]) console.log((await page.locator('body').innerText()).slice(-600));
   console.log(errors,frames.map(f=>f.startsWith('{')?Object.keys(JSON.parse(f)):f));

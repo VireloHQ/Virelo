@@ -110,6 +110,11 @@ export async function publish(accounts:Account[], libraries:Library[]) {
   const allow = attemptLimit();
   let socket:WebSocket|undefined, closed = false;
   const rescan=()=>{void refreshSharedCatalog().catch(()=>{if (!closed) stop(true);});};
+  let metadataTimer:ReturnType<typeof setTimeout>|undefined;
+  function metadataChanged() {
+    clearTimeout(metadataTimer);
+    metadataTimer=setTimeout(rescan,500);
+  }
   const changed = (event:StorageEvent) => {
     if (event.key===accountKey && live && event.newValue) {
       try {
@@ -131,6 +136,8 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     window.removeEventListener('pagehide',stopHosting);
     window.removeEventListener('storage',changed);
     window.removeEventListener('virelo-library-rescanned',rescan);
+    window.removeEventListener('virelo-title-metadata-changed',metadataChanged);
+    clearTimeout(metadataTimer);
     clearTimeout(timer);
     clearInterval(heartbeat);
     socket?.close();
@@ -198,6 +205,7 @@ export async function publish(accounts:Account[], libraries:Library[]) {
       }
     };
     window.addEventListener('virelo-library-rescanned',rescan);
+    window.addEventListener('virelo-title-metadata-changed',metadataChanged);
     let room = '', url = '', retries = 0;
     function connect() {
       if (closed) return;

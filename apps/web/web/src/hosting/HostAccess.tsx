@@ -1,6 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { removeCollections } from './collections';
+import { removeCollections, type CollectionChange } from './collections';
 import { viewer } from '../local-library';
 import { accountKey, disabledKey, type Account } from './accounts';
 import { resetHosting } from './publication';
@@ -88,10 +88,36 @@ export function HostAccess({children}:{children:ReactNode}) {
   const settings=useAccess();
   const client=useQueryClient();
   useEffect(()=>{
-    const refresh=()=>{
-      void client.resetQueries({queryKey:['favorite-state'],predicate:q=>!(q.state.data as {pending?:boolean})?.pending});
-      void client.invalidateQueries({predicate:query=>
-        ['home','media','playlist','playlists','favorites','library','watch-queue'].includes(String(query.queryKey[0]))});
+    const refresh=(event:Event)=>{
+      const change=(event as CustomEvent<CollectionChange>).detail;
+      if (change.appearance) {
+        void client.invalidateQueries({queryKey:['appearance']});
+        return;
+      }
+      if (change.queue) {
+        void client.invalidateQueries({queryKey:['queue-sessions']});
+        return;
+      }
+      if (change.policy) {
+        void client.invalidateQueries({queryKey:['settings']});
+        void client.invalidateQueries({queryKey:['shorts']});
+        return;
+      }
+      if (change.libraryId!==undefined) {
+        void client.invalidateQueries({queryKey:['libraries']});
+        void client.invalidateQueries({queryKey:change.field==='hideInShorts'?['shorts']:['shorts','row']});
+        void client.invalidateQueries({queryKey:['home']});
+        return;
+      }
+      if (change.liked!==undefined) {
+        void client.resetQueries({queryKey:['favorite-state',change.id],predicate:q=>!(q.state.data as {pending?:boolean})?.pending});
+      }
+      const keys=change.id===undefined ? ['playlist','playlists','queue-sessions'] : ['home','media','favorites','playlist','watch-queue'];
+      void client.invalidateQueries({
+        predicate:q=>keys.includes(String(q.queryKey[0])),
+        refetchType:change.progress ? 'none' : 'active'
+      });
+      if (change.progress) void client.invalidateQueries({queryKey:['home']});
     };
     window.addEventListener('virelo-collection-refresh',refresh);
     return ()=>window.removeEventListener('virelo-collection-refresh',refresh);

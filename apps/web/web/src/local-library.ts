@@ -474,10 +474,18 @@ export function setShortsLibraryHidden(id:number, hidden:boolean) {
   return setLibraryVisibility(id,'hideInShorts',hidden);
 }
 
-function setLibraryVisibility(id:number, field:'hideOnHome'|'hideInShorts', hidden:boolean) {
+export type VisibilityField='hideOnHome'|'hideInShorts';
+
+async function setLibraryVisibility(id:number,field:VisibilityField,hidden:boolean) {
+  if (viewer?.collection) await viewer.collection({op:'visibility',libraryId:id,field,hidden});
+  await cacheLibraryVisibility(id,field,hidden);
+  if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',libraryId:id,field,hidden}}));
+}
+
+export function cacheLibraryVisibility(id:number,field:VisibilityField,hidden:boolean,valid=()=>true) {
   return editLibraries(async()=>{
     const library=await readStore<StoredLibrary>('libraries',id);
-    if(!library)throw new Error('Library not found.');
+    if(!library || !valid())throw new Error('Library not found.');
     const updated={...library,[field]:hidden};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
@@ -1153,7 +1161,29 @@ export async function readSettings() {
   };
 }
 
+export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'queueBehavior'|'queueResumePosition'>;
+
+export function playbackPolicy(settings:PlaybackPolicy):PlaybackPolicy {
+  return {
+    shortsIncludeLandscapes:settings.shortsIncludeLandscapes,
+    queueBehavior:settings.queueBehavior,
+    queueResumePosition:settings.queueResumePosition
+  };
+}
+
 export async function writeSettings(settings: Partial<Settings>) {
+  if (viewer?.collection) {
+    await viewer.collection({op:'policy',settings});
+    return cacheSettings(settings);
+  }
+  const next=await cacheSettings(settings);
+  if (!viewer && typeof window!=='undefined') {
+    window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',policy:playbackPolicy(next)}}));
+  }
+  return next;
+}
+
+export async function cacheSettings(settings: Partial<Settings>) {
   if (Object.hasOwn(settings, 'queueResumePosition') && typeof settings.queueResumePosition !== 'boolean') throw new Error('Invalid settings.');
   const next = { ...await readSettings(), ...settings };
   next.audioAnalysisEnabled = next.audioAnalysisEnabled === true;

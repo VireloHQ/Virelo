@@ -12,7 +12,17 @@ export function writeAppearance(value: Appearance): Appearance {
   return appearance;
 }
 
+let remote:import('../hosting/collections').CollectionRequest | undefined;
+export function bindAppearance(request:typeof remote) {
+  remote=request;
+}
+
 export const appearanceStorageApi = {
-  appearance: async () => readAppearance(),
-  saveAppearance: async (value: Appearance) => writeAppearance(value)
+  appearance: async () => remote ? normalizeAppearance((await remote({op:'appearance'})).appearance) : readAppearance(),
+  saveAppearance: async (value:Appearance) => {
+    if (remote) return normalizeAppearance((await remote({op:'appearance',value})).appearance);
+    const saved=writeAppearance(value);
+    if (typeof window!=='undefined') window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',appearance:true}}));
+    return saved;
+  }
 };

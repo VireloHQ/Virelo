@@ -136,14 +136,22 @@ export const api = {
   mediaSource: localMediaUrl,
   mediaFile: localMediaFile,
   progress: async (id: number, position: number, duration: number) => {
-    // A removed library can unmount the player after its media row is gone.
-    await updateStoredMedia(id, (item) => {
-      item.progress_position = Number.isFinite(position) ? Math.max(0, position) : 0;
-      item.progress_updated_at = Date.now();
-      item.progress_duration = Number.isFinite(duration) ? Math.max(0, duration) : 0;
-      item.progress_completed = item.progress_duration > 0 && item.progress_position / item.progress_duration >= 0.92 ? 1 : 0;
-      item.updated_at = Date.now();
-    }, {skipMissing:true});
+    position=Number.isFinite(position) ? Math.max(0,position) : 0;
+    duration=Number.isFinite(duration) ? Math.max(0,duration) : 0;
+    const progress={position,duration,updatedAt:Date.now(),completed:duration>0 && position/duration>=0.92};
+    if (viewer?.collection) {
+      // A final pause can arrive after the host has revoked access or stopped.
+      try { await viewer.collection({op:'progress',id,position,duration}); }
+      catch { return; }
+    }
+    const saved=await updateStoredMedia(id,item=>{
+      item.progress_position=position;
+      item.progress_duration=duration;
+      item.progress_updated_at=progress.updatedAt;
+      item.progress_completed=Number(progress.completed);
+      item.updated_at=progress.updatedAt;
+    },{skipMissing:true});
+    if (saved && !viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,progress}}));
   }
 };
 

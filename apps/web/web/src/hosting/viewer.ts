@@ -1,11 +1,12 @@
+import type { PlaybackPolicy } from '../local-library';
 import { derive, proof } from './accounts';
-import type { CollectionRequest, CollectionResult } from './collections';
+import type { CollectionChange, CollectionRequest, CollectionResult } from './collections';
 import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
 export type ViewerState =
   | {status:'connecting'|'offline'|'failed'|'pending'}
   | {status:'login'; error?:string}
-  | {status:'ready'; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
+  | {status:'ready'; policy?:PlaybackPolicy; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
 
 function videoType(extension:string) {
   switch (extension.toLowerCase()) {
@@ -17,7 +18,7 @@ function videoType(extension:string) {
   }
 }
 
-export function join(room:string, update:(state:ViewerState)=>void, onCollectionChange:(id?:number,liked?:boolean)=>void) {
+export function join(room:string, update:(state:ViewerState)=>void, onCollectionChange:(change:Omit<CollectionChange,'owner'>)=>void) {
   const storageKey = 'virelo-viewer:'+room;
   let socket:WebSocket;
   let saved = '', publication = '';
@@ -147,7 +148,10 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     }
     const msg = JSON.parse(data);
     if (msg.type==='collection-change' && ready) {
-      if (msg.id===undefined || (videos.has(msg.id) && typeof msg.liked==='boolean')) onCollectionChange(msg.id,msg.liked);
+      if (msg.id!==undefined && !videos.has(msg.id)) return;
+      if (msg.libraryId!==undefined && (typeof msg.hidden!=='boolean' ||
+          (msg.field!=='hideOnHome' && msg.field!=='hideInShorts'))) return;
+      onCollectionChange(msg);
       return;
     }
     if (msg.type==='collection' && ready) {
@@ -208,13 +212,13 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       videos=incoming;
       incoming=undefined;
       if (ready) {
-        update({status:'ready',...identity,videos:[...videos.values()]});
+        update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
         for (const message of reads.values()) dc?.send(message);
         return;
       }
       ready = true;
       navigator.serviceWorker?.addEventListener('message',stream);
-      update({status:'ready',...identity,videos:[...videos.values()]});
+      update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
     } else if (msg.type === 'end') {
       pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null);
       pending.delete(msg.request);

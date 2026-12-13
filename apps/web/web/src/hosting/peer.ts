@@ -1,5 +1,17 @@
 export interface Signal {peer:string; sdp?:string; ice?:RTCIceCandidateInit; close?:boolean; ip?:string}
+export interface SharedProgress {
+  position:number;
+  duration:number;
+  updatedAt:number;
+  completed:boolean;
+}
 export interface SharedVideo {
+  progress?:SharedProgress;
+  hideOnHome?:boolean;
+  hideInShorts?:boolean;
+  addedAt?:number;
+  overview?:string;
+  genres?:string;
   id:number; library:string; title:string; duration:number|null; size:number; container:string;
   liked?:boolean;
   libraryId:number; width:number|null; height:number|null; kind:string; year:number|null;

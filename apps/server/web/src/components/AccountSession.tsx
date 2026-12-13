@@ -30,7 +30,7 @@ function PrivateSession({ session, children, queueClientRef }: { session: Sessio
       if (document.visibilityState !== 'visible') return;
       void client.resetQueries({queryKey:['favorite-state'],predicate:q=>!(q.state.data as {pending?:boolean})?.pending});
       void client.invalidateQueries({predicate:q=>
-        ['home','media','favorites','playlist','playlists'].includes(String(q.queryKey[0]))});
+        ['home','media','favorites','playlist','playlists','libraries','queue-sessions','settings','shorts'].includes(String(q.queryKey[0]))});
     };
     window.addEventListener('visibilitychange',refreshCollections);
     return () => window.removeEventListener('visibilitychange',refreshCollections);

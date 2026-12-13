@@ -1,7 +1,7 @@
-import { getStoredMedia, hasLibraryAccess, listCatalogMedia, localMediaFile, storedThumbnail } from '../local-library';
+import { getStoredMedia, hasLibraryAccess, listCatalogMedia, localMediaFile, playbackPolicy, readSettings, storedThumbnail } from '../local-library';
 import type { Library } from '../types';
 import { canView, currentAccount, libraryKey, proof, randomSalt, type Account } from './accounts';
-import { favorites, handleCollection, ownerKey, type CollectionChange } from './collections';
+import { accountSnapshot, handleCollection, ownerKey, type CollectionChange } from './collections';
 import { blockSize, splitCollection, type SharedVideo } from './peer';
 import { tokenDigest, type startPublication } from './publication';
 
@@ -13,7 +13,8 @@ export async function snapshot(selected:Library[]) {
     if (!library || !item.size) continue;
     videos.set(item.id,{
       library,mtime:item.mtime,
-      video:{id:item.id,libraryId:library.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
+      video:{id:item.id,addedAt:item.added_at,libraryId:library.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
+        overview:item.overview?.slice(0,3000),genres:item.genres?.slice(0,800),
         kind:item.kind,width:item.width,height:item.height,year:item.year,series:item.series_title?.slice(0,300)??null,season:item.season,episode:item.episode,
         duration:item.duration,size:item.size,container:item.container ?? ''}
     });
@@ -53,8 +54,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     if (dc.readyState !== 'open') throw new Error();
   }
 
-  // The host owns the live allowlist. A viewer never supplies a path or a
-  // library ID. Recheck after asynchronous file reads and send-buffer waits.
+  // Recheck the live allowlist after asynchronous file reads and send-buffer waits.
   function authorized(id:number) {
     const session=sessions.get(digest);
     const entry=videos.get(id);
@@ -63,15 +63,21 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
 
   const visible=new Set<number>();
   const allowed=(id:number)=>visible.has(id) && !!authorized(id);
+  const libraryAllowed=(id:number)=>{
+    for (const mediaId of visible) if (authorized(mediaId)?.library.id===id) return true;
+    return false;
+  };
   const changed=(event:Event)=>{
     const change=(event as CustomEvent<CollectionChange>).detail;
     const account=sessions.get(digest)?.account;
-    if (!account || change.owner!==ownerKey(account)) return;
+    const global=change.field==='hideInShorts' || change.policy!==undefined;
+    if (!account || (!global && change.owner!==ownerKey(account))) return;
     queue=queue.then(()=>{
       if (dc.readyState!=='open' || !sessions.has(digest)) return;
-      if (change.id===undefined || allowed(change.id)) {
-        send({type:'collection-change',id:change.id,liked:change.liked});
-      }
+      if (change.id!==undefined && !allowed(change.id)) return;
+      if (change.libraryId!==undefined && !libraryAllowed(change.libraryId)) return;
+      const {id,liked,progress,libraryId,field,hidden,queue,policy,appearance}=change;
+      send({type:'collection-change',id,liked,progress,libraryId,field,hidden,queue,policy,appearance});
     }).catch(close);
   };
   dc.addEventListener('close',()=>window.removeEventListener('virelo-collection',changed));
@@ -81,7 +87,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     const account=sessions.get(digest)?.account;
     if (!account) return close();
     if (initial && collectionsEnabled) window.addEventListener('virelo-collection',changed);
-    const likes=collectionsEnabled ? await favorites(account) : undefined;
+    const personal=collectionsEnabled ? await accountSnapshot(account) : undefined;
     visible.clear();
     if (!initial) send({type:'catalog-start'});
     for (const [id,entry] of [...videos]) {
@@ -92,12 +98,14 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       await writable();
       if (authorized(id)===entry) {
         visible.add(id);
-        send({type:'video',video:{...entry.video,liked:likes?.has(id)}});
+        send({type:'video',video:{...entry.video,...personal?.(id,entry.library.id)}});
       }
     }
     if (!sessions.has(digest)) return close();
     if (!initial) return send({type:'catalog-end'});
-    send({type:'ready',collections:collectionsEnabled,token,publication,name:account.name,displayName:account.displayName,avatar:account.avatar,expires:sessions.get(digest)?.expires});
+    const policy=playbackPolicy(await readSettings());
+    if (!sessions.has(digest)) return close();
+    send({type:'ready',policy,collections:collectionsEnabled,token,publication,name:account.name,displayName:account.displayName,avatar:account.avatar,expires:sessions.get(digest)?.expires});
     onReady(account,digest);
   }
 
@@ -145,7 +153,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     if ((sessions.get(digest)?.expires ?? 0)<=Date.now()) return close();
     const {id,request,offset,length,type} = message;
     if (type==='collection' && collectionsEnabled) {
-      if (typeof message.part!=='string' || !Number.isSafeInteger(request) || partial.length+message.part.length>190000) return close();
+      if (typeof message.part!=='string' || !Number.isSafeInteger(request) || partial.length+message.part.length>530000) return close();
       if (partialRequest!==undefined && partialRequest!==request) return close();
       partialRequest=request;
       partial+=message.part;
@@ -156,11 +164,12 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       const account=sessions.get(digest)!.account;
       const valid=()=>dc.readyState==='open' && (sessions.get(digest)?.expires??0)>Date.now();
       try {
-        const result=await handleCollection(account,command,allowed,valid);
+        const result=await handleCollection(account,command,allowed,valid,libraryAllowed);
         for (const frame of splitCollection(request,result)) {
           await writable();
           if (!valid()) return;
-          if (result.rows.some(row=>row.mediaIds.some(id=>!allowed(id)))) {
+          if (result.rows.some(row=>row.mediaIds.some(id=>!allowed(id))) ||
+              result.queues?.some(row=>row.state.sourceIds.some(id=>!allowed(id)))) {
             throw new Error('One or more videos are unavailable.');
           }
           dc.send(frame);
@@ -201,7 +210,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   }
 
   dc.onmessage = ({data}) => {
-    if (typeof data !== 'string' || data.length > (authenticated ? 52000 : 1024) || ++pending > 40) return close();
+    if (typeof data !== 'string' || data.length > (authenticated ? 52000 : 1024) || ++pending > (authenticated ? 80 : 40)) return close();
     queue = queue.then(async()=>{
       if (dc.readyState === 'open') await handle(data);
       pending--;

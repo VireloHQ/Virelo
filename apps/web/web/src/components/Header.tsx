@@ -12,7 +12,7 @@ export function Header() {
   const host=useHostingSettings();
   const admin=host.unlocked && host.accounts[0];
   const settings=(section:string)=>()=>{void navigate({to:'/app/settings',search:{section}});};
-  const user=viewer ? {username:viewer.name,displayName:viewer.displayName,avatar:viewer.avatar} :
+  const user=viewer ? {username:viewer.name,displayName:viewer.displayName,avatar:viewer.avatar,isAdmin:viewer.name==='admin'} :
     admin ? {username:admin.name,displayName:admin.displayName,avatar:admin.avatar,isAdmin:true} : undefined;
   const sharing={label:t("Sharing"),icon:QrCode,open:settings('sharing')};
   const actions=viewer ? [
