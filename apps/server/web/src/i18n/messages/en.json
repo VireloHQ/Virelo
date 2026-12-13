@@ -1,4 +1,6 @@
 {
+  "Connected since": "Connected since",
+  "No viewers are connected.": "No viewers are connected.",
   "DNS blocked": "DNS blocked",
   "The server DNS returned a non-public address for this Live TV source.": "The server DNS returned a non-public address for this Live TV source.",
   "Live TV settings": "Live TV settings",

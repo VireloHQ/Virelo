@@ -8,7 +8,7 @@ import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { accountKey, createAccount, derive, disabledKey, libraryKey, type Account } from './accounts';
 import { resetHosting } from './publication';
-import { publish, stopHosting, useHost, useInvitation } from './host';
+import { publish, stopHosting, useHost, useInvitation, useOnlineSessions } from './host';
 import './hosting.css';
 
 function readAccounts():Account[] {
@@ -118,12 +118,13 @@ export function ResetAccounts({settings}:{settings:HostingState}) {
   </ConfirmationDialog>;
 }
 
-export function HostingSettings({libraries,settings,onManage}:{
-  libraries:Library[];settings:HostingState;onManage:()=>void;
+export function HostingSettings({libraries,settings,onManage,onActivity}:{
+  libraries:Library[];settings:HostingState;onManage:()=>void;onActivity:()=>void;
 }) {
   useLocale();
   const {host,active,enabled,unlocked,accounts,selection,setSelection} = settings;
   const invitation = useInvitation();
+  const sessions = useOnlineSessions();
   const available = isSecureContext && !!globalThis.RTCPeerConnection;
   const selected = libraries.filter(lib=>lib.connected && selection.includes(libraryKey(lib)));
   return <>
@@ -141,6 +142,7 @@ export function HostingSettings({libraries,settings,onManage}:{
       {!available && <p>{t("WebRTC requires a supported browser and HTTPS or localhost.")}</p>}
       {active ? <div className="account-editor-actions">
         <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
+        <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
       </div> : enabled && available && (unlocked ? <>
         <LibraryAccess title={t("Libraries to host")} notice={t("Viewers can only see libraries selected here and allowed in Account Manager.")}

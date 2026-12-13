@@ -77,7 +77,8 @@ export class AccountActivity {
     this.pruneLive();
     const digest=sessionDigest(value),key=digest+':'+input.tabId,previous=this.live.get(key);
     if(!previous&&(this.live.size>=1024||[...this.live.values()].filter(entry=>entry.userId===user.id).length>=32))throw new AccountError('Too many active sessions. Try again later.',429);
-    const entry={id:previous?.id??randomUUID(),userId:user.id,digest,lastSeen:Date.now(),state:input.state,mediaId:input.mediaId,position:input.position};
+    const now=Date.now();
+    const entry={id:previous?.id??randomUUID(),userId:user.id,digest,connectedAt:previous?.connectedAt??now,lastSeen:now,state:input.state,mediaId:input.mediaId,position:input.position};
     if(previous?.mediaId!==entry.mediaId&&previous?.mediaId!=null)this.record(user.id,'playback.stopped',null,previous.mediaId,true);
     if(entry.mediaId!==null&&(previous?.mediaId!==entry.mediaId||previous.state!==entry.state))
       this.record(user.id,entry.state==='playing'?(previous?.mediaId===entry.mediaId?'playback.resumed':'playback.started'):(previous?.mediaId===entry.mediaId?'playback.paused':'playback.opened'),null,entry.mediaId,true);

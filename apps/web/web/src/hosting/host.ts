@@ -5,6 +5,7 @@ import { shareLink } from '../utils/share';
 import { accountKey, attemptLimit, disabledKey, type Account } from './accounts';
 import { createPeer, signaling, type Signal } from './peer';
 import { hostKey, startPublication } from './publication';
+import type { OnlineSession } from '@virelo/web-ui/components/OnlineSessions.tsx';
 import { serve, snapshot } from './serve';
 
 const listeners = new Set<()=>void>();
@@ -14,6 +15,12 @@ let state:State = {status:'idle'};
 let stop:(failed?:boolean)=>void = ()=>{};
 const set = (next:State) => { state = next; listeners.forEach(notify=>notify()); };
 export const useHost = () => useSyncExternalStore(subscribe,()=>state);
+let online:OnlineSession[]=[];
+export const useOnlineSessions = () => useSyncExternalStore(subscribe,()=>online);
+function updateSessions(next:OnlineSession[]) {
+  online=next;
+  listeners.forEach(notify=>notify());
+}
 export const stopHosting = () => stop();
 
 export function useInvitation(videoId?:number) {
@@ -44,6 +51,7 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     clearTimeout(timer);
     clearInterval(heartbeat);
     socket?.close();
+    updateSessions([]);
     peers.forEach(peer=>peer.stop());
     set({status:failed?'failed':'idle'});
   };
@@ -99,9 +107,13 @@ export async function publish(accounts:Account[], libraries:Library[]) {
         if (message.close && peers.get(id)?.connected) return;
         if (!peers.has(id) && message.sdp && peers.size < 8) {
           const peer = createPeer(ws,id,
-            dc=>serve(dc,room,accounts,videos,allow,peer.close,sessions),
+            dc=>serve(dc,room,accounts,videos,allow,peer.close,sessions,username=>{
+              if (!closed && peers.get(id)===peer && peer.connected)
+                updateSessions([...online,{id,username,connectedAt:Date.now()}]);
+            }),
             ()=>{
               peers.delete(id);
+              if (!closed) updateSessions(online.filter(entry=>entry.id!==id));
               if (!closed && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({peer:id,close:true}));
             });
           peers.set(id,peer);

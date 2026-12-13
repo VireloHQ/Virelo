@@ -1,5 +1,7 @@
 import { viewer } from '../local-library';
-import { UserCircle } from '@phosphor-icons/react';
+import { Eye, UserCircle } from '@phosphor-icons/react';
+import { OnlineSessions } from '@virelo/web-ui/components/OnlineSessions.tsx';
+import { useOnlineSessions } from '../hosting/host';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
@@ -24,7 +26,7 @@ import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
-import { HostingSettings, useHostingSettings } from '../hosting/HostingSettings';
+import { HostSignIn, HostingSettings, useHostingSettings } from '../hosting/HostingSettings';
 import { HostingAccounts } from '../hosting/HostingAccounts';
 import { QrCode } from '@phosphor-icons/react';
 import type { QueueBehavior } from '../types';
@@ -53,13 +55,15 @@ const QUEUE_OPTIONS = [
 const viewerSections = [{id:'account',label:'Account',description:'Shared library',icon:UserCircle} as const,
   ...settingsSections.filter(s=>['appearance','playback','about'].includes(s.id))];
 
-type SettingsSectionId = 'account' | (typeof settingsSections)[number]['id'] | typeof accountSection.id;
+const activitySection = {id:'activity',label:'Activity',description:'Online now',icon:Eye,group:'Admin'} as const;
+type SettingsSectionId = 'account' | 'activity' | (typeof settingsSections)[number]['id'] | typeof accountSection.id;
 
 export function SettingsView() {
   useLocale();
   const hosting = useHostingSettings();
+  const sessions = useOnlineSessions();
   const sections = viewer ? viewerSections : hosting.showManager
-    ? [...settingsSections.map(section=>({...section,group:'General'})),{...accountSection,description:'Manage viewer accounts and library access for WebRTC hosting.'}]
+    ? [...settingsSections.map(section=>({...section,group:'General'})),{...accountSection,description:'Manage viewer accounts and library access for WebRTC hosting.'},activitySection]
     : settingsSections;
   const client = useQueryClient();
   const settingsQuery = useQuery({ queryKey:['settings'], queryFn:api.settings });
@@ -71,7 +75,7 @@ export function SettingsView() {
     const value = new URLSearchParams(window.location.search).get('section');
     return sections.find(section => section.id === value)?.id ?? (viewer?'account':'libraries');
   });
-  if (activeSection==='accounts' && !hosting.showManager) setActiveSection('sharing');
+  if ((activeSection==='accounts'||activeSection==='activity') && !hosting.showManager) setActiveSection('sharing');
   const [mobileDetail,setMobileDetail]=useState(() => sections.some(section=>section.id===new URLSearchParams(window.location.search).get('section')));
   const openSection=(id:string)=>{
     setActiveSection(id as SettingsSectionId);
@@ -122,7 +126,14 @@ export function SettingsView() {
             <Button variant="secondary" onPress={viewer.logout}>{t("Sign out")}</Button></div>
         </section>}
         {activeSection==='appearance'&&<AppearanceSettings/>}
-        {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []} settings={hosting} onManage={()=>openSection('accounts')}/>}
+        {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []} settings={hosting} onManage={()=>openSection('accounts')} onActivity={()=>openSection('activity')}/>}
+        {activeSection==='activity' && <section id="settings-panel-activity" className="settings-card settings-section" aria-labelledby="settings-title-activity">
+          <div className="settings-card-head"><div><h2 id="settings-title-activity" tabIndex={-1}>{t("Activity")}</h2>
+            <p>{t("Each signed-in viewing tab counts as one connection. Saved logins are excluded.")}</p></div>
+            <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
+          </div>
+          {hosting.unlocked ? <OnlineSessions sessions={sessions}/> : <HostSignIn settings={hosting}/>}
+        </section>}
         {activeSection === 'accounts' && <HostingAccounts libraries={libraries.data ?? []} settings={hosting} onSharing={()=>openSection('sharing')}/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}
         {activeSection === 'web-app' && <AppSettings/>}

@@ -373,6 +373,9 @@ online/playback status and retained sign-in, playback and operation logs. It is
 off by default. Users receive a notice before sign-in and in the application;
 sessions are recorded only after acknowledging the current notice. **Activity**
 shows current sessions and past events, with user filtering and log deletion.
+**Online now** counts active tabs. **Connected since** starts at the first
+acknowledged heartbeat. A tab may remain listed for up to 90 seconds after its
+last update. A saved login alone does not count as online.
 Retention defaults to 30 days (7/30/90 selectable), with at most 10,000 events.
 Playback state is client-reported, not a tamper-proof audit. See [PRIVACY.md](PRIVACY.md)
 for the exact collection and deletion behavior.

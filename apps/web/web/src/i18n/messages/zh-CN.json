@@ -1,4 +1,7 @@
 {
+  "Connected since": "连接时间",
+  "No viewers are connected.": "暂无观看者连接。",
+  "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "每个已登录的观看标签页计为一个连接。不计入仅保存的登录信息。",
   "Libraries to host": "本次分享的媒体库",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "观看者只能访问此处选中且已在账号管理中获准访问的媒体库。",
   "Manage viewer accounts and library access for WebRTC hosting.": "管理 WebRTC 分享的观看者账号和媒体库访问权限。",

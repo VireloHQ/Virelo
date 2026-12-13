@@ -1,4 +1,7 @@
 {
+  "Connected since": "Connected since",
+  "No viewers are connected.": "No viewers are connected.",
+  "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "Each signed-in viewing tab counts as one connection. Saved logins are excluded.",
   "Libraries to host": "Libraries to host",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "Viewers can only see libraries selected here and allowed in Account Manager.",
   "Manage viewer accounts and library access for WebRTC hosting.": "Manage viewer accounts and library access for WebRTC hosting.",

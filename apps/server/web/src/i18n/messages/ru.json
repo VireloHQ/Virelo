@@ -1,4 +1,6 @@
 {
+  "Connected since": "Начало сеанса",
+  "No viewers are connected.": "Нет подключённых зрителей.",
   "DNS blocked": "Заблокировано DNS",
   "The server DNS returned a non-public address for this Live TV source.": "DNS сервера вернул непубличный адрес для этого источника прямого эфира.",
   "Live TV settings": "Настройки прямого эфира",

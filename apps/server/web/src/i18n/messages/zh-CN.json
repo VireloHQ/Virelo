@@ -1,4 +1,6 @@
 {
+  "Connected since": "连接时间",
+  "No viewers are connected.": "暂无观看者连接。",
   "DNS blocked": "DNS 已阻止",
   "The server DNS returned a non-public address for this Live TV source.": "服务器的 DNS 为此直播源返回了非公网地址。",
   "Live TV settings": "直播电视设置",

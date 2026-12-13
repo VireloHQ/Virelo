@@ -1,4 +1,6 @@
 {
+  "Connected since": "接続開始",
+  "No viewers are connected.": "接続中の視聴者はいません。",
   "DNS blocked": "DNSでブロック",
   "The server DNS returned a non-public address for this Live TV source.": "サーバーのDNSが、この配信元に対して公開されていないIPアドレスを返しました。",
   "Live TV settings": "ライブTV設定",

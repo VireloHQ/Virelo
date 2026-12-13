@@ -139,6 +139,7 @@ try {
   await guest.goto(url);
   await signIn(guest,'guest','incorrect');
   await guest.getByText('Username or password is incorrect.').waitFor();
+  await button(host,'Online now (0)').waitFor();
   assert.equal(await guest.locator('.app-shell .topbar').count(),0);
   await signIn(guest,'guest',secret+'2');
   await guest.locator('.home-feature').waitFor();
@@ -173,9 +174,19 @@ try {
   await second.goto(url);
   await signIn(second,'admin',secret);
   await second.locator('.home-feature').waitFor();
+  await button(host,'Online now (2)').click();
+  const online = host.locator('.online-sessions');
+  await online.getByText('Connected since').waitFor();
+  await online.getByText('guest',{exact:true}).waitFor();
+  await online.getByText('admin',{exact:true}).waitFor();
+  assert.equal(await online.locator('tbody tr').count(),2);
+  assert.equal(await second.locator('#settings-nav-activity').count(),0);
   await second.locator('.settings-button:visible').first().click();
+  assert.equal(await second.locator('#settings-nav-activity').count(),0);
   await button(second,'Sign out').click();
   await second.locator('[name=password]').waitFor();
+  await online.getByText('admin',{exact:true}).waitFor({state:'detached'});
+  assert.equal(await online.locator('tbody tr').count(),1);
   assert.equal(await second.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('virelo-viewer:'))),false);
   await host.locator('a[href="/app/library"]:visible').first().click();
   await host.locator('.media-card-link').filter({hasText:'Travel'}).first().click();
@@ -187,7 +198,16 @@ try {
   await second.locator('.player video').waitFor();
   await host.locator('.settings-button:visible').first().click();
   await host.locator('#settings-nav-sharing').click();
+  await button(host,'Online now (2)').click();
+  await host.locator('#settings-panel-activity [name=password]').fill(secret);
+  await button(host,'Sign in').click();
+  await online.locator('tbody tr').nth(1).waitFor();
+  assert.equal(await online.getByText('guest',{exact:true}).count(),2);
+  await host.locator('#settings-nav-sharing').click();
   await button(host,'Stop hosting').click();
+  await host.locator('#settings-nav-activity').click();
+  await online.getByText('No viewers are connected.').waitFor();
+  await host.locator('#settings-nav-sharing').click();
   for (const page of [guest,second,waiting]) {
     await page.getByText('Hosting has stopped or this link is unavailable.').waitFor();
     assert.equal(await page.locator('video,[name=password]').count(),0);
@@ -195,8 +215,6 @@ try {
   await guest.reload();
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.equal(await link(host),base+'/app');
-  await host.locator('[name=password]').fill(secret);
-  await button(host,'Sign in').click();
   await toggleLibrary('Travel');
   await button(host,'Start hosting').click();
   await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();

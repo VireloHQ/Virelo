@@ -1,3 +1,4 @@
+import { OnlineSessions } from '@virelo/web-ui/components/OnlineSessions.tsx';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale, getLocale } from '../i18n';
 import { useState } from 'react';
@@ -75,11 +76,7 @@ export function ActivityView({userId}:{userId?:number}) {
     <div className="admin-section-heading"><h3><Eye aria-hidden="true"/> {userId?t("User activity"):t("Overview")}</h3><Button variant="ghost" isPending={activity.isFetching} onPress={()=>void activity.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh")}</Button></div>
     {activity.error&&<p className="error-copy" role="alert">{t(activity.error.message)}</p>}
     {activity.data&&!activity.data.policy.enabled&&<p className="admin-information"><Trans message="Monitoring is off. No new activity is being collected. {value0}." values={{value0:<a href="/settings#admin">{t("Manage monitoring in Admin")}</a>}}/></p>}
-    {activity.data?.policy.enabled&&<><h4>{t("Online now")}</h4>
-      <div className="admin-table-scroll"><table className="admin-table"><thead><tr><th scope="col">{t("User")}</th><th scope="col">{t("Status")}</th><th scope="col">{t("Video")}</th><th scope="col">{t("Last seen")}</th></tr></thead><tbody>
-        {online.map(entry=><tr key={entry.id}><th scope="row">{entry.displayName}<small>@{entry.username}</small></th><td>{entry.state==='playing'?t("Playing"):entry.state==='paused'?t("Paused"):t("Online")}</td><td>{entry.title??'—'}{entry.mediaId!==null&&<small>{Math.floor(entry.position/60)}:{String(Math.floor(entry.position%60)).padStart(2,'0')}</small>}</td><td>{time(entry.lastSeen)}</td></tr>)}
-        {online.length===0&&<tr><td colSpan={4}>{t("No recently active sessions. A session is shown for up to 90 seconds after its last update.")}</td></tr>}
-      </tbody></table></div></>}
+    {activity.data?.policy.enabled && <OnlineSessions sessions={online} monitoring/>}
     <div className="admin-section-heading"><h4>{t("Activity log")}</h4>{userId===undefined&&<Select label={t("Filter activity by user")} value={filter} options={[{value:'all',label:t('All users')},...(users.data??[]).map(user=>({value:String(user.id),label:user.displayName}))]} onChange={value=>{setFilter(value);setCursors([]);}}/>}</div>
     <div className="admin-table-scroll"><table className="admin-table activity-events"><thead><tr><th scope="col">{t("Time")}</th><th scope="col">{t("User")}</th><th scope="col">{t("Action")}</th><th scope="col">{t("Details")}</th></tr></thead><tbody>
       {activity.data?.events.map(event=><tr key={event.id}><td>{time(event.createdAt)}</td><td>{event.actorName}</td><td>{t(actionNames[event.action]??'Account activity')}</td><td>{event.title??event.targetName??(event.targetId?t("Account #{value0}", { value0: event.targetId }):'—')}</td></tr>)}

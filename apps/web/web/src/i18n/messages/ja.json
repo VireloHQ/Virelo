@@ -1,4 +1,7 @@
 {
+  "Connected since": "接続開始",
+  "No viewers are connected.": "接続中の視聴者はいません。",
+  "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "ログインして視聴中のタブごとに1接続として表示します。保存されたログイン情報だけでは表示されません。",
   "Libraries to host": "今回配信するライブラリ",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "ここで選んだライブラリのうち、アカウント管理で許可したものだけを各ユーザーが視聴できます。",
   "Manage viewer accounts and library access for WebRTC hosting.": "WebRTC配信の視聴者と、各ユーザーが閲覧できるライブラリを管理します。",

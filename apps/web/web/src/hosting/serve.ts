@@ -21,7 +21,7 @@ export async function snapshot(selected:Library[]) {
 }
 
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
-export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>) {
+export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(username:string)=>void) {
   const {sessions,persist,publication}=store;
   let digest = '';
   let token = '';
@@ -99,7 +99,8 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
         await writable();
         send({type:'video',video:entry.video});
       }
-      return send({type:'ready',token,publication,name:account.name,expires:sessions.get(digest)?.expires});
+      send({type:'ready',token,publication,name:account.name,expires:sessions.get(digest)?.expires});
+      return onReady(account.name);
     }
 
     if (message.type==='logout') { sessions.delete(digest); persist(); return send({type:'signed-out'}); }
