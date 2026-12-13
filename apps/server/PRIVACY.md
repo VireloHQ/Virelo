@@ -8,6 +8,10 @@ Virelo does not include telemetry, analytics, advertising, cloud account registr
 
 New installations match filenames against Cinemeta during library scans and cache the returned metadata and artwork locally. Online matching and artwork downloads can be disabled independently by an administrator in Settings. Network access to the server requires an account, but HTTP does not encrypt traffic: use HTTPS or a trusted VPN on untrusted networks.
 
+## Profile pictures
+
+The browser converts a chosen image to a cropped 128 × 128 JPEG before sending it to the self-hosted server. Only the small image or the selected face and color are stored in the account database. The picture is visible to its owner and to account administrators. Deleting the account removes its picture.
+
 ## Sharing, playback loudness and server announcements
 
 Share links and QR codes are generated locally. They do not contain session

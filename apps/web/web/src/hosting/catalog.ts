@@ -5,7 +5,7 @@ import type { join, ViewerState } from './viewer';
 // Materialize only approved fields. Existing Home, queue, playlist, favorites and
 // playback queries keep their normal IndexedDB contracts in a separate database.
 export async function mountCatalog(session:ReturnType<typeof join>, state:Extract<ViewerState,{status:'ready'}>) {
-  bindViewer({...session,name:state.name,displayName:state.displayName});
+  bindViewer({...session,name:state.name,displayName:state.displayName,avatar:state.avatar});
   const db=await openDatabase();
   try {
     await new Promise<void>((resolve,reject)=>{

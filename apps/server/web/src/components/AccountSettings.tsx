@@ -1,3 +1,4 @@
+import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import type { Library } from '../types';
 export function AccountProfile() {
   useLocale();
   const session = useAccount();
+  const [avatar,setAvatar]=useState(session?.user.avatar);
   const [username,setUsername] = useState(session?.user.username || ''), [displayName,setDisplayName] = useState(session?.user.displayName || '');
   const [currentPassword,setCurrentPassword] = useState(''), [password,setPassword] = useState(''), [confirmation,setConfirmation] = useState('');
   const [error,setError] = useState(''), [message,setMessage] = useState(''), [pending,setPending] = useState(false);
@@ -28,7 +30,7 @@ export function AccountProfile() {
     if (!currentPassword) {setError('Enter your current password to save changes.');return;}
     busy.current = true; setPending(true);
     try {
-      await api.updateAccount({username,displayName,currentPassword,password:password||undefined});
+      await api.updateAccount({avatar,username,displayName,currentPassword,password:password||undefined});
       setCurrentPassword('');setPassword('');setConfirmation('');setMessage('Account updated. Other sessions have been signed out.');
       await session.refresh();
     } catch (error) {setError(error instanceof Error?error.message:'Could not update this account.');}
@@ -38,6 +40,7 @@ export function AccountProfile() {
     <div className="account-profile-header"><div><h2 id="settings-title-account" tabIndex={-1}>{session.user.displayName}</h2><p>{session.user.isAdmin?t("Administrator"):t("User")} · @{session.user.username}</p></div>
       <Button variant="secondary" isDisabled={pending} onPress={()=>{setError('');void session.logout().catch(()=>setError('Could not sign out. Check the server connection and try again.'));}}>{t("Sign out")}</Button></div>
     <form className="account-form" noValidate onSubmit={event=>{event.preventDefault();void submit();}}>
+      <AvatarPicker value={avatar} name={username} disabled={pending} onChange={setAvatar}/>
       <label htmlFor="account-name">{t("Display name")}</label><Input id="account-name" autoComplete="nickname" value={displayName} onChange={event=>setDisplayName(event.target.value)} maxLength={80} disabled={pending}/>
       <label htmlFor="account-username">{t("Username")}</label><Input id="account-username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={event=>setUsername(event.target.value)} maxLength={64} disabled={pending}/>
       <label htmlFor="account-current-password">{t("Current password")}</label><Input id="account-current-password" type="password" autoComplete="current-password" value={currentPassword} onChange={event=>setCurrentPassword(event.target.value)} disabled={pending}/>
@@ -92,7 +95,7 @@ const editorTabs=[...accountTabs,{id:'permissions',label:'Permissions',icon:Shie
 function AccountEditor({user,libraries,selfId,tab,onTab,onSaved,onCancel}: {user?:Account;libraries:Library[];selfId:number;tab:string;onTab:(id:string)=>void;onSaved:(user?:Account)=>Promise<void>;onCancel:()=>void}) {
   useLocale();
   const client=useQueryClient();
-  const [draft,setDraft] = useState(()=>user ?? {username:'',displayName:'',isAdmin:false,enabled:true,allLibraries:false,libraryIds:[] as number[],permissions:{...viewerPermissions}});
+  const [draft,setDraft] = useState<Omit<Account,'id'|'createdAt'|'revision'>&{revision?:number}>(()=>user ?? {username:'',displayName:'',isAdmin:false,enabled:true,allLibraries:false,libraryIds:[] as number[],permissions:{...viewerPermissions}});
   const [password,setPassword] = useState(''), [confirmation,setConfirmation] = useState(''), [error,setError] = useState('');
   const tabs=user?editorTabs:editorTabs.slice(0,3);
   const save = useMutation({mutationFn:()=>api.saveAccount({...draft,displayName:draft.displayName.trim()||draft.username,password:password||undefined},user?.id),onSuccess:async result=>{setPassword('');setConfirmation('');await onSaved(result);}});
@@ -107,7 +110,7 @@ function AccountEditor({user,libraries,selfId,tab,onTab,onSaved,onCancel}: {user
     <AccountTabs tabs={tabs} tab={tab} onTab={onTab}/>
     <div id="user-editor-panel" role="tabpanel" aria-labelledby={'user-tab-'+tab} tabIndex={0}>
     {user&&tab==='data'?<ManagedUserData user={user}/>:user&&tab==='activity'?<ActivityView userId={user.id}/>:<form noValidate onSubmit={event=>{event.preventDefault();if(!save.isPending)submit();}}>
-      {tab==='profile'&&<><AccountIdentity editing={!!user} disabled={save.isPending}
+      {tab==='profile'&&<><AccountIdentity avatar={draft.avatar} onAvatar={avatar=>setDraft({...draft,avatar})} editing={!!user} disabled={save.isPending}
         username={draft.username} onUsername={username=>setDraft({...draft,username})}
         password={password} onPassword={setPassword} confirmation={confirmation} onConfirm={setConfirmation}>
         <AccountDisplayName value={draft.displayName} onChange={displayName=>setDraft({...draft,displayName})} disabled={save.isPending}/>

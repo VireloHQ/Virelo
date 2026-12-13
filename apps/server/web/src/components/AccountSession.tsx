@@ -9,7 +9,7 @@ import type { Account, AuthStatus } from '../../../src/auth-types';
 import '../accounts.css';
 import { ActivityDisclosure, ActivityReporter } from './ActivityDisclosure';
 import { AccountLanguage } from './AccountLanguage';
-import { AccountEntry, SignInFields } from '@virelo/web-ui/components/AccountEntry.tsx';
+import { AccountEntry, SignInFields, AvatarPicker } from '@virelo/web-ui/components/AccountEntry.tsx';
 
 interface SessionContext { user: Account; localAccess: boolean; monitoring?:AuthStatus['monitoring']; refresh: () => Promise<void>; logout: () => Promise<void> }
 const Context = createContext<SessionContext | null>(null);
@@ -87,6 +87,7 @@ export function AccountSession({ children }: {children:ReactNode}) {
 
 function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus)=>void}) {
   useLocale();
+  const [avatar,setAvatar]=useState<string>();
   const [username,setUsername] = useState(''), [displayName,setDisplayName] = useState('');
   const [password,setPassword] = useState(''), [confirmation,setConfirmation] = useState('');
   const [pending,setPending] = useState(false), [error,setError] = useState('');
@@ -102,7 +103,7 @@ function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus
     if (!username.trim() || !password) { setError('Enter your username and password.'); return; }
     if (setup && password !== confirmation) { setError('The passwords do not match.'); return; }
     busy.current = true; setPending(true);
-    try { onDone(await (setup ? api.setupAccount({username,displayName:displayName.trim() || username,password}) : api.signIn({username,password,noticeVersion:status.monitoring?.revision}))); }
+    try { onDone(await (setup ? api.setupAccount({avatar,username,displayName:displayName.trim() || username,password}) : api.signIn({username,password,noticeVersion:status.monitoring?.revision}))); }
     catch (error) { setError(error instanceof Error ? error.message : 'Could not sign in. Try again.'); }
     finally { busy.current = false; setPending(false); }
   };
@@ -110,6 +111,7 @@ function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus
     <h1>{setup?t("Create administrator"):t("Welcome back")}</h1>
     <p>{setup?t("Create the administrator who manages accounts and library access. Existing favorites and watch history will belong to this account."):t("Sign in to your Virelo server. Accounts are stored on this PC, not in the cloud.")}</p>
     <ActivityDisclosure policy={status.monitoring}/>
+    {setup && <AvatarPicker value={avatar} name={username} disabled={pending} onChange={setAvatar}/>}
     <SignInFields pending={pending} setup={setup} username={username} password={password} onUsername={setUsername} onPassword={setPassword}>
     {setup && <><label htmlFor="sign-in-name">{t("Display name")}</label><Input id="sign-in-name" autoComplete="nickname" maxLength={80} value={displayName} onChange={event=>setDisplayName(event.target.value)} disabled={pending}/></>}
     </SignInFields>

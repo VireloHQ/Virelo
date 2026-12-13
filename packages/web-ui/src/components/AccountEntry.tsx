@@ -31,3 +31,5 @@ export function SignInFields({pending,setup,username,password,onUsername,onPassw
       maxLength={256} value={password} onChange={event=>onPassword?.(event.target.value)} required={invitation} disabled={pending}/>
   </>;
 }
+
+export { AvatarPicker } from './AvatarPicker';

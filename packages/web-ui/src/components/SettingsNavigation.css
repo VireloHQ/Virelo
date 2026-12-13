@@ -75,3 +75,43 @@
   .app-shell .settings-section .settings-action-row { flex-direction:column; align-items:stretch; }
   .app-shell .settings-picker { min-width:0; width:100%; }
 }
+
+/* Align the rule with the heading baseline area, leaving the first row open. */
+.settings-section :is(.library-scan-settings,.library-group,.admin-setting-group,.managed-user-data)>h3,
+.settings-section .appearance-form :is(legend,.appearance-color>label),
+.settings-section .admin-section-heading :is(h3,h4),
+.settings-section .data-usage-heading h3,
+.settings-section .online-sessions h4,
+.settings-section .account-permissions>legend {
+  display:flex;align-items:center;gap:12px;min-width:0;flex:1;
+  font-size:16px;font-weight:600;line-height:1.5;letter-spacing:-.015em;
+}
+.settings-section :is(.library-scan-settings,.library-group,.admin-setting-group,.managed-user-data)>h3::after,
+.settings-section .appearance-form :is(legend,.appearance-color>label)::after,
+.settings-section .admin-section-heading :is(h3,h4)::after,
+.settings-section .data-usage-heading h3::after,
+.settings-section .online-sessions h4::after,
+.settings-section .account-permissions>legend::after {
+  content:"";height:1px;flex:1;min-width:12px;background:var(--line-strong);
+}
+.settings-section .account-permissions>legend,.settings-section .appearance-form legend { width:100%;padding-inline-end:0; }
+.settings-section .account-permissions { border-top:0; }
+.settings-section .library-scan-settings { padding:24px 0 0; border:0; margin-top:0; }
+.app-shell .settings-section .library-scan-settings h3+.setting-row { border:0; padding-top:12px; }
+.app-shell .settings-section .library-scan-settings .scan-strip { padding:16px 0 0; border:0; }
+.settings-section .library-scan-settings>p { margin:12px 0 0; }
+.settings-section :is(.library-group,.admin-setting-group)>h3 {margin-block:0 10px;}
+.settings-section .account-editor h3 {overflow-wrap:anywhere;}
+.app-shell .settings-section .setting-copy { min-width:0; overflow-wrap:anywhere; }
+.app-shell .settings-section .setting-row > .button {flex-shrink:0; max-width:100%; white-space:normal;}
+.settings-section .account-editor-tabs { scrollbar-width:thin; }
+.settings-section .account-manager-head,.settings-section .account-profile-header {gap:16px;}
+.settings-section .account-manager-head .button {flex:none;}
+.settings-section .account-profile-header h2 {font-size:24px;font-weight:600;line-height:1.25;}
+@media(max-width:600px){
+  .app-shell .settings-section .setting-row {padding-block:18px;gap:14px;}
+  .settings-section .account-editor-actions .button { flex:1 1 auto; white-space:normal; }
+
+  .settings-section .admin-setting-group {padding:14px;}
+  .settings-section .account-manager-head .button {width:100%;}
+}

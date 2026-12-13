@@ -48,7 +48,7 @@ async function accountEnvironment(t, signOut) {
     '@virelo/web-ui/store.ts': 'export const useUIStore={setState(){}};',
     './ActivityDisclosure': 'export const ActivityDisclosure=()=>null,ActivityReporter=()=>null;',
     './AccountLanguage': 'export const AccountLanguage=()=>null;',
-    '@virelo/web-ui/components/AccountEntry.tsx': 'export const AccountEntry=()=>null,SignInFields=()=>null;'
+    '@virelo/web-ui/components/AccountEntry.tsx': 'export const AccountEntry=()=>null,SignInFields=()=>null,AvatarPicker=()=>null;'
   });
   const mount = instance => {
     for (const setup of [...instance.layout, ...instance.passive]) {

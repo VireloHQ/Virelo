@@ -3,6 +3,8 @@ import { Button, Input } from '@heroui/react';
 import { ArrowLeft, Folders, MagnifyingGlass, PencilSimple, Plus, ShieldCheck, UserCircle, UsersThree, type Icon } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
 import { AccountToggle } from './AccountToggle';
+import { Avatar } from './Avatar';
+import { AvatarPicker } from './AvatarPicker';
 import './AccountForm.css';
 import './AccountManager.css';
 
@@ -24,7 +26,7 @@ export function AccountManagerPanel({description,onAdd,children}:{
 }
 
 interface UserRow<Id> {
-  id:Id; username:string; displayName?:string; isAdmin:boolean;
+  id:Id; username:string; displayName?:string; avatar?:string; isAdmin:boolean;
   allLibraries:boolean; libraryIds:readonly (string|number)[]; enabled?:boolean;
 }
 
@@ -53,9 +55,11 @@ export function AccountList<Id extends string|number>({users,selfId,search,onSea
           const name = user.displayName || user.username;
           return <tr key={user.id}>
             <th scope="row">
+              <div className="profile-identity"><Avatar name={user.username} value={user.avatar} size={36}/><div>
               <strong>{name}{user.id===selfId&&<span className="account-you">{t("You")}</span>}</strong>
               {user.displayName && <small>@{user.username}</small>}
               <small className="account-mobile-summary">{role} · {showStatus && <>{status} · </>}{user.allLibraries?t("All libraries"):t('{count} libraries',{count})}</small>
+              </div></div>
             </th>
             <td><span className="account-role-badge">{user.isAdmin?<ShieldCheck aria-hidden="true"/>:<UserCircle aria-hidden="true"/>}{role}</span></td>
             <td>{user.allLibraries?t("All libraries"):t("{value0} selected",{value0:count})}</td>
@@ -92,13 +96,14 @@ export function AllUsersButton({onPress}:{onPress:()=>void}) {
   return <Button variant="ghost" onPress={onPress}><ArrowLeft aria-hidden="true"/> {t("All users")}</Button>;
 }
 
-export function AccountIdentity({username,onUsername,maxLength=64,password,onPassword,confirmation,onConfirm,editing,disabled,children,hint,passwordMaxLength}:{
-  username:string; onUsername?:(name:string)=>void; maxLength?:number; password:string; onPassword:(password:string)=>void;
+export function AccountIdentity({avatar,onAvatar,username,onUsername,maxLength=64,password,onPassword,confirmation,onConfirm,editing,disabled,children,hint,passwordMaxLength}:{
+  avatar?:string;onAvatar:(value:string)=>void;username:string; onUsername?:(name:string)=>void; maxLength?:number; password:string; onPassword:(password:string)=>void;
   confirmation:string; onConfirm:(password:string)=>void; editing:boolean; disabled:boolean; children?:ReactNode; hint?:string; passwordMaxLength?:number;
 }) {
   useLocale();
   return <fieldset className="account-permissions account-identity" disabled={disabled}><legend>{t("Profile")}</legend>
     <div className="account-form">
+      <AvatarPicker value={avatar} name={username} disabled={disabled} onChange={onAvatar}/>
       <label htmlFor="managed-username">{t("Username")}</label>
       <Input id="managed-username" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={maxLength} value={username} readOnly={!onUsername} onChange={event=>onUsername?.(event.target.value)} disabled={disabled}/>
       {children}

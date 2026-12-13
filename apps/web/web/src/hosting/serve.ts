@@ -74,7 +74,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     }
     if (!sessions.has(digest)) return close();
     if (!initial) return send({type:'catalog-end'});
-    send({type:'ready',token,publication,name:account.name,displayName:account.displayName,expires:sessions.get(digest)?.expires});
+    send({type:'ready',token,publication,name:account.name,displayName:account.displayName,avatar:account.avatar,expires:sessions.get(digest)?.expires});
     onReady(account,digest);
   }
 

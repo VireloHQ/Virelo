@@ -8,7 +8,8 @@ import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { allLibraries, createAccount, libraryKey, type Account } from './accounts';
 import { signOutViewer, useOnlineSessions } from './host';
-import { HostSignIn, ResetAccounts, type HostingState } from './HostingSettings';
+import { HostSignIn, ResetAccounts } from './HostingSettings';
+import type { HostingState } from './HostAccess';
 
 type Props = {settings:HostingState; libraries:Library[]};
 
@@ -20,7 +21,7 @@ export function HostingAccounts({settings,libraries,onSharing}:Props & {onSharin
   const editing=selected==='new'||(selected && accounts.includes(selected)) ? selected : null;
   const known = new Set(libraries.map(libraryKey));
   const rows = accounts.map(user=>({
-    id:user.name,username:user.name,displayName:user.displayName||user.name,isAdmin:user.name==='admin',enabled:user.enabled!==false,
+    id:user.name,username:user.name,avatar:user.avatar,displayName:user.displayName||user.name,isAdmin:user.name==='admin',enabled:user.enabled!==false,
     allLibraries:allLibraries(user),libraryIds:user.libraries.filter(id=>known.has(id))
   }));
   return <div id="settings-panel-accounts" className="settings-card settings-section">
@@ -43,6 +44,7 @@ export function HostingAccounts({settings,libraries,onSharing}:Props & {onSharin
 function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;close:()=>void}) {
   const sessions=useOnlineSessions();
   const [tab,setTab] = useState('profile');
+  const [avatar,setAvatar]=useState(user?.avatar);
   const [username,setUsername] = useState(user?.name ?? '');
   const [displayName,setDisplayName] = useState(user?.displayName ?? '');
   const [enabled,setEnabled] = useState(user?.enabled!==false);
@@ -67,7 +69,7 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
     setSaving(true);
     try {
       const credentials=user && !password ? user : await createAccount(name,password,selected);
-      const next:Account={...credentials,name,displayName:displayName.trim()||name,enabled:admin||enabled,
+      const next:Account={...credentials,avatar,name,displayName:displayName.trim()||name,enabled:admin||enabled,
         allLibraries:all,libraries:all?[]:selected,revision:crypto.randomUUID()};
       if (!form.isConnected) return;
       settings.save(user ? settings.accounts.map(item=>item===user?next:item) : [...settings.accounts,next]);
@@ -84,7 +86,7 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
       <div id="user-editor-panel" role="tabpanel" aria-labelledby={'user-tab-'+tab} tabIndex={0}>
         {user && tab==='activity' ? <OnlineSessions sessions={sessions.filter(s=>s.username===user.name)} onSignOut={signOutViewer}/> :
         <form noValidate onSubmit={submit}>
-          {tab==='profile' ? <><AccountIdentity editing={!!user} disabled={saving} username={username} maxLength={48} passwordMaxLength={256}
+          {tab==='profile' ? <><AccountIdentity avatar={avatar} onAvatar={setAvatar} editing={!!user} disabled={saving} username={username} maxLength={48} passwordMaxLength={256}
             onUsername={admin?undefined:setUsername} password={password} onPassword={setPassword}
             confirmation={confirmation} onConfirm={setConfirmation} hint={t("Use at least 12 characters.")}>
             <AccountDisplayName value={displayName} onChange={setDisplayName} disabled={saving}/>

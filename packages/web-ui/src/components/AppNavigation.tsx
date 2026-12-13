@@ -168,8 +168,8 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
             aria-label={t("Settings")} aria-current={pathname===base+'/settings'?'page':undefined} onPress={()=>void navigate({to:base+'/settings'})}>
             <Gear size={28}/><span className="navigation-settings-label">{t("Settings")}</span>
           </Button>
+          {account}
         </div>
-        {account&&<div className="navigation-account">{account}</div>}
       </div>
     </header>
   );

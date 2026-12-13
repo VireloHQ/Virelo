@@ -3,6 +3,7 @@ export const disabledKey = 'virelo-web-host-disabled:v1';
 export interface Account {
   name: string;
   displayName?:string;
+  avatar?:string;
   enabled?:boolean;
   allLibraries?:boolean;
   revision?:string;

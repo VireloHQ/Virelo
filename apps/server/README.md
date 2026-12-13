@@ -356,6 +356,8 @@ Local-only startup explains how to enable network access. Displayed addresses do
 
 The npm server requires a local Virelo account. On first use (including upgrades), open the server's localhost address **on the PC running Virelo** to create the first administrator. Remote devices cannot claim an unconfigured server. Existing favorites and watch history are copied to this first account; video files and libraries are preserved.
 
+The profile icon beside Settings opens your account and sign-out actions. **Edit profile picture** lets you choose a face and background color or upload a JPEG, PNG or WebP up to 12 MB. Drag or use arrow keys to adjust the crop, then choose **Use this picture** and save the account. Administrators can also set a picture during initial setup and when creating or editing a user.
+
 In **Settings → Account Manager**, administrators can search the user table and
 edit each account through Profile, Libraries, Permissions, Data and Activity tabs.
 They can add, disable or delete users, reset passwords, promote administrators,

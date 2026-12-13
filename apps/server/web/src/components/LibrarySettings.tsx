@@ -67,9 +67,9 @@ export function LibrarySettings({children,scanSettingsPending=false}:{children?:
         <Button variant="secondary" isDisabled={save.isPending} onPress={()=>saveLibrary(library)}>{t("Save library")}</Button></div>)}</div>
       {previous.data?.length===0&&<p>{t("No previous folders.")}</p>}
     </details>}
-    {children}
     <section className="library-scan library-scan-settings" aria-labelledby="library-scan-title">
       <h3 id="library-scan-title">{t("Scan")}</h3>
+      {children}
       <p>{t("Find new videos and restore missing thumbnails.")}</p>
       <div className="scan-strip">{scan.data?.running ? <ScanProgress status={scan.data} compact/> : <div><CheckCircle/><span><strong>{scanMessage(scan.data)}</strong></span></div>}
         {session?.user.permissions.scanLibraries&&<Button variant="secondary" isDisabled={scanSettingsPending||Boolean(scan.data?.running)||startScan.isPending} onPress={()=>startScan.mutate()}>{t("Scan")}</Button>}

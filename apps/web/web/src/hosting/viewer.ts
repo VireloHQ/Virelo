@@ -4,7 +4,7 @@ import { blockSize, createPeer, signaling, type SharedVideo } from './peer';
 export type ViewerState =
   | {status:'connecting'|'offline'|'failed'|'pending'}
   | {status:'login'; error?:string}
-  | {status:'ready'; videos:SharedVideo[]; name:string; displayName?:string};
+  | {status:'ready'; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
 
 function videoType(extension:string) {
   switch (extension.toLowerCase()) {
@@ -53,7 +53,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
   const path = '/media/peer/'+crypto.randomUUID()+'/';
   let videos = new Map<number,SharedVideo>();
   let incoming:Map<number,SharedVideo>|undefined;
-  let identity:{name:string;displayName?:string}|undefined;
+  let identity:{name:string;displayName?:string;avatar?:string}|undefined;
   const pending = new Map<number,(data:ArrayBuffer|null)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
@@ -159,7 +159,8 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       try {localStorage.setItem(storageKey,JSON.stringify({token:saved,expires:msg.expires,name:msg.name}));} catch { /* Session only. */ }
       attempts=0;
       reconnecting=false;
-      identity={name:msg.name,displayName:typeof msg.displayName==='string'?msg.displayName:undefined};
+      identity={name:msg.name,displayName:typeof msg.displayName==='string'?msg.displayName:undefined,
+        avatar:typeof msg.avatar==='string' && msg.avatar.length<=12288?msg.avatar:undefined};
       videos=incoming;
       incoming=undefined;
       if (ready) {

@@ -5,7 +5,9 @@ import { libraryKey } from '../hosting/accounts';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
-import { useState } from 'react';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Avatar } from '@virelo/web-ui/components/Avatar.tsx';
+import { useHostingSettings } from '../hosting/HostAccess';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Switch } from '@heroui/react';
 import { ArrowLeft, ArrowsClockwise, CheckCircle, FolderPlus, HardDrives, ImageSquare, ShieldCheck, WarningCircle } from '@phosphor-icons/react';
@@ -26,7 +28,7 @@ import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
-import { HostSignIn, HostingSettings, LibrarySharingSwitch, useHostingSettings } from '../hosting/HostingSettings';
+import { HostSignIn, HostingSettings, LibrarySharingSwitch } from '../hosting/HostingSettings';
 import { HostingAccounts } from '../hosting/HostingAccounts';
 import type { Library, QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
@@ -79,19 +81,18 @@ export function SettingsView() {
   const capabilities = useQuery({ queryKey:['capabilities'], queryFn:api.capabilities });
   const scan = useQuery({ queryKey:['scan'], queryFn:api.scanStatus, refetchInterval:(query)=>query.state.data?.running ? 400 : 2_000 });
   const form = settingsQuery.data;
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
-    const value = new URLSearchParams(window.location.search).get('section');
-    return sections.find(section => section.id === value)?.id ?? (viewer?'account':'libraries');
-  });
-  if ((activeSection==='accounts'||activeSection==='activity') && !hosting.showManager) setActiveSection('sharing');
-  const [mobileDetail,setMobileDetail]=useState(() => sections.some(section=>section.id===new URLSearchParams(window.location.search).get('section')));
+  const navigate=useNavigate();
+  const search=useLocation({select:location=>location.searchStr});
+  const requested=new URLSearchParams(search).get('section');
+  const selectedSection=sections.find(section=>section.id===requested)?.id;
+  const activeSection:SettingsSectionId=selectedSection??(viewer?'account':'libraries');
+  const mobileDetail=!!selectedSection;
   const openSection=(id:string)=>{
-    setActiveSection(id as SettingsSectionId);
-    setMobileDetail(true);
+    void navigate({to:'/app/settings',search:{section:id}});
     if(window.matchMedia('(max-width: 900px)').matches) window.requestAnimationFrame(()=>document.querySelector<HTMLElement>(`#settings-title-${id}`)?.focus());
   };
   const closeSection=()=>{
-    setMobileDetail(false);
+    void navigate({to:'/app/settings',search:{}});
     window.requestAnimationFrame(()=>document.getElementById(`settings-nav-${activeSection}`)?.focus());
   };
 
@@ -150,7 +151,7 @@ export function SettingsView() {
       <div className="settings-content">
         <button type="button" className="settings-back" onClick={closeSection}><ArrowLeft aria-hidden="true"/> {t("All settings")}</button>
         {activeSection==='account' && viewer && <section id="settings-panel-account" className="settings-card settings-section account-profile">
-          <div className="account-profile-header"><div><h2 id="settings-title-account" tabIndex={-1}>{viewer.displayName||viewer.name}</h2><p>{t("User")} · @{viewer.name}</p></div>
+          <div className="account-profile-header"><div className="profile-identity"><Avatar value={viewer.avatar} name={viewer.name} size={52}/><div><h2 id="settings-title-account" tabIndex={-1}>{viewer.displayName||viewer.name}</h2><p>{t("User")} · @{viewer.name}</p></div></div>
             <Button variant="secondary" onPress={viewer.logout}>{t("Sign out")}</Button></div>
         </section>}
         {activeSection==='appearance'&&<AppearanceSettings/>}
@@ -191,10 +192,10 @@ export function SettingsView() {
             </div>
             <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
           </div>}
-          {hosting.showManager && !hosting.unlocked && <details className="library-host-unlock">
-            <summary>{t("Sign in to manage sharing")}</summary>
+          {hosting.showManager && !hosting.unlocked && <div className="setting-row library-host-unlock">
+            <span>{t("Sign in to manage sharing")}</span>
             <HostSignIn settings={hosting}/>
-          </details>}
+          </div>}
           {libraries.data?.length ? (hosting.showManager
             ? <LibraryGroups libraries={libraries.data} renderList={libraryList}/>
             : libraryList(libraries.data)) : libraries.data?.length === 0 ? <p className="settings-empty-copy">{t("No folders selected.")}</p> : null}

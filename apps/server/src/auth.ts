@@ -61,7 +61,8 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (admin && !user.isAdmin) throw new AccountError('Administrator access is required.', 403);
     return user;
   };
-  const status = (request: FastifyRequest): AuthStatus => ({ setupRequired: !accounts.hasAccounts(), localAccess: directLocal(request), user: request.account, monitoring:activity.policy() });
+  const status = (request: FastifyRequest): AuthStatus => ({ setupRequired: !accounts.hasAccounts(), localAccess: directLocal(request),
+    user:request.account ? {...request.account,avatar:accounts.avatar(request.account.id)} : null, monitoring:activity.policy() });
   const beginSession = (request: FastifyRequest, reply: FastifyReply, user: Account) => {
     const value=accounts.createSession(user);
     cookie(reply, request, value);
@@ -143,7 +144,7 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (accounts.hasAccounts()) throw new AccountError('Setup is already complete.', 409);
     throttle(request);
     const body = object(request.body), password = await hashPassword(body.password);
-    return beginSession(request, reply, accounts.save({ username: body.username, displayName: body.displayName }, password, undefined, true));
+    return beginSession(request, reply, accounts.save({ username: body.username, displayName: body.displayName, avatar:body.avatar }, password, undefined, true));
   });
   app.post('/api/auth/login', async (request, reply) => {
     throttle(request);
@@ -179,7 +180,7 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (!await verifyPassword(body.currentPassword, accounts.passwordHash(user.id))) throw new AccountError('Current password is incorrect.', 400);
     const password = body.password === undefined ? undefined : await hashPassword(body.password);
     fresh(request);
-    const updated = accounts.save({ username: body.username, displayName: body.displayName }, password, user.id);
+    const updated = accounts.save({ username: body.username, displayName: body.displayName, avatar:body.avatar }, password, user.id);
     disconnect(user.id);
     activity.record(user.id,'account.profile_updated',user.id,null,request.activityAcknowledged);
     return beginSession(request, reply, updated);

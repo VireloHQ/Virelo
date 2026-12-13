@@ -86,11 +86,12 @@ try {
   assert.equal(await hosting.isChecked(),false);
   assert.equal(await host.locator('#settings-nav-accounts').count(),0);
   await host.locator('.peer-host .switch').click();
-  assert.equal(await hosting.isChecked(),true);
   assert.equal(await button(host,'Start hosting').count(),0);
   await host.locator('[name=password]').fill(secret);
   await host.locator('[name=confirm]').fill(secret);
   await button(host,'Create administrator').click();
+  await host.locator('.profile-trigger .profile-avatar').waitFor();
+  assert.equal(await hosting.isChecked(),true);
   const toggleLibrary = name=>host.getByRole('switch',{name,exact:true}).press('Space');
   await button(host,'Library settings').click();
   assert.equal(await host.getByRole('switch',{name:'Share Travel'}).isChecked(),false);
@@ -108,6 +109,19 @@ try {
   await host.setViewportSize({width:1280,height:850});
   await button(host,'Add user').click();
   await host.locator('[name=username]').fill('guest');
+  await button(host,'Edit profile picture').click();
+  const avatar=await host.evaluate(()=>{
+    const canvas=document.createElement('canvas');canvas.width=480;canvas.height=320;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#3b9972';ctx.fillRect(0,0,480,320);
+    ctx.fillStyle='#ffcf30';ctx.fillRect(120,120,180,80);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await host.locator('.avatar-dialog input[type=file]').setInputFiles({name:'picture.png',mimeType:'image/png',buffer:Buffer.from(avatar,'base64')});
+  await host.locator('.avatar-preview canvas').waitFor();
+  await button(host,'Use this picture').click();
+  const optimized=await host.locator('.avatar-edit img').getAttribute('src');
+  assert.ok(optimized.length<=12288 && optimized.startsWith('data:image/jpeg;base64,'));
   await host.locator('[name=password]').fill(secret+'2');
   await host.locator('[name=confirm]').fill(secret+'2');
   await host.getByRole('tab',{name:'Libraries'}).click();
@@ -148,6 +162,7 @@ try {
   assert.equal(await guest.locator('.app-shell .topbar').count(),0);
   await signIn(guest,'guest',secret+'2');
   await guest.locator('.home-feature').waitFor();
+  assert.equal(await guest.locator('.profile-trigger img').getAttribute('src'),optimized);
   const sibling=await guest.context().newPage();
   await sibling.goto(url);
   await sibling.locator('.home-feature').waitFor();
@@ -299,8 +314,11 @@ try {
   await host.locator('.settings-button:visible').first().click();
   await host.locator('#settings-nav-sharing').click();
   await button(host,'Online now (2)').click();
-  await host.locator('#settings-panel-activity [name=password]').fill(secret);
-  await button(host,'Sign in').click();
+  await host.locator('.profile-trigger').click();
+  await button(host.locator('.profile-menu'),'Sign out').click();
+  await host.locator('.profile-trigger').click();
+  await host.locator('.host-sign-in [name=password]').fill(secret);
+  await button(host.locator('.host-sign-in'),'Sign in').click();
   await online.locator('tbody tr').nth(1).waitFor();
   assert.equal(await online.getByRole('row').filter({hasText:'guest'}).count(),2);
   await online.getByRole('button',{name:'Sign out session'}).last().click();

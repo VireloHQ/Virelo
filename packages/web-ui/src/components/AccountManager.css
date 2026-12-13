@@ -18,7 +18,8 @@
 .account-toggle .switch { flex:none; }
 .account-toggle .switch__content { min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
 .account-notice { padding:12px 0; color:var(--text-muted); line-height:1.6; font-size:13px; }
-.settings-nav-group { margin:20px 16px 6px; padding-top:18px; border-top:1px solid var(--line-strong); color:var(--text-muted); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.settings-nav-group { display:flex; align-items:center; gap:12px; margin:20px 16px 6px; padding-top:10px; color:var(--text-muted); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.settings-nav-group::after {content:"";height:1px;flex:1;background:var(--line);}
 .settings-nav-group:first-of-type { margin-top:0; padding-top:0; border:0; }
 .account-list-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin:20px 0 16px; }
 .account-list-tools>span { font-size:13px; color:var(--text-muted); }

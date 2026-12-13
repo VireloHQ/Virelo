@@ -17,7 +17,9 @@ Normally they open the app or a page in the same browser profile. During hosting
 
 The hosting tab shows the current connection count and, in the administrator's Activity view, the username, IP address and start time of each active login. Cloudflare forwards the address observed at WebSocket setup to the host during negotiation. It can be a VPN, proxy or shared address. The list lives in memory and is cleared when hosting stops. IPs are excluded from saved login records and no viewing activity log is created.
 
-**Settings → Sharing → Host your library** enables **Account Manager** after administrator setup. Usernames, salted password verifiers and viewer library grants are stored in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
+The user icon or **Settings → Sharing → Host your library** opens administrator setup. Usernames, salted password verifiers, profile pictures and viewer library grants are stored in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
+
+The browser crops and re-encodes a custom profile picture into a 128 × 128 JPEG before saving it. The original file stays on the device. After sign-in the host sends the viewer their own profile picture over the WebRTC data channel.
 
 **Start hosting** connects to a same-origin Cloudflare Worker. It derives a room ID from a random key saved in the hosting browser’s local storage and forwards WebRTC connection descriptions and network candidates over WebSockets. Cloudflare's STUN service helps establish a direct connection. Cloudflare sees connection information, including IP addresses. The signaling application stores no persistent room records. Opening an invitation checks the room. Submitting the login form or resuming a saved session establishes a peer connection, which can expose each device's IP address to the other even if authentication fails.
 

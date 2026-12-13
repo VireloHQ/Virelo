@@ -50,6 +50,30 @@ function name(value: unknown, label: string, limit: number) {
 export const usernameKey = (value: string) => value.normalize('NFKC').trim().toLowerCase();
 export const sessionDigest = (value: string) => createHash('sha256').update(value).digest('hex');
 
+// Accept only a face + RGB value or the small square JPEG produced by the editor.
+export function validAvatar(value:unknown):value is string {
+  if (typeof value!=='string' || value.length>12288) return false;
+  if (/^[0-5]-[0-9a-f]{6}$/i.test(value)) return true;
+  const prefix='data:image/jpeg;base64,';
+  if (!value.startsWith(prefix)) return false;
+  const raw=Buffer.from(value.slice(prefix.length),'base64');
+  if (raw.length<16 || prefix+raw.toString('base64')!==value ||
+      raw.readUInt16BE(0)!==0xffd8 || raw.readUInt16BE(raw.length-2)!==0xffd9) return false;
+  let square=false;
+  for (let i=2;i+4<raw.length;) {
+    if (raw[i]!==0xff) return false;
+    const marker=raw[i+1],length=raw.readUInt16BE(i+2);
+    if (length<2 || i+2+length>raw.length) return false;
+    if (marker===0xda) return square;
+    if (marker===0xc0 || marker===0xc2) {
+      if (square || length<8 || raw.readUInt16BE(i+5)!==128 || raw.readUInt16BE(i+7)!==128) return false;
+      square=true;
+    } else if (![0xe0,0xe2,0xdb,0xc4,0xdd].includes(marker)) return false;
+    i+=2+length;
+  }
+  return false;
+}
+
 type Row = { id: number; username: string; display_name: string; password_hash: string; is_admin: number;
   enabled: number; all_libraries: number; permissions: string; revision: number; created_at: number };
 
@@ -72,6 +96,10 @@ export class Accounts {
       );
       CREATE INDEX IF NOT EXISTS account_sessions_user ON account_sessions(user_id);
       CREATE TABLE IF NOT EXISTS account_config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS account_avatars (
+        user_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        avatar TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS account_appearance (
         user_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         controller_style TEXT NOT NULL, accent_color TEXT NOT NULL
@@ -120,11 +148,15 @@ export class Accounts {
   }
   passwordHash(id: number) { return (this.db.prepare('SELECT password_hash FROM accounts WHERE id=?').get(id) as {password_hash: string} | undefined)?.password_hash; }
   findUsername(username: string) { return (this.db.prepare('SELECT id FROM accounts WHERE username_key=?').get(usernameKey(username)) as {id: number} | undefined)?.id; }
-  get(id: number): Account | undefined {
+  avatar(id:number) {
+    return (this.db.prepare('SELECT avatar FROM account_avatars WHERE user_id=?').get(id) as {avatar:string}|undefined)?.avatar;
+  }
+  get(id: number, includeAvatar=true): Account | undefined {
     const row = this.db.prepare('SELECT * FROM accounts WHERE id=?').get(id) as Row | undefined;
     if (!row) return;
     const permissions = { ...defaultPermissions, ...JSON.parse(row.permissions) } as AccountPermissions;
     return { id: row.id, username: row.username, displayName: row.display_name, isAdmin: Boolean(row.is_admin),
+      ...(includeAvatar ? {avatar:this.avatar(id)} : {}),
       enabled: Boolean(row.enabled), allLibraries: Boolean(row.all_libraries), revision: row.revision, createdAt: row.created_at,
       permissions: row.is_admin ? Object.fromEntries(Object.keys(defaultPermissions).map(key => [key, true])) as unknown as AccountPermissions : permissions,
       libraryIds: (this.db.prepare('SELECT library_id FROM account_libraries WHERE user_id=? ORDER BY library_id').all(id) as {library_id: number}[]).map(row => row.library_id) };
@@ -167,6 +199,10 @@ export class Accounts {
         id = Number(this.db.prepare(`INSERT INTO accounts(username,username_key,display_name,password_hash,is_admin,enabled,all_libraries,permissions,created_at) VALUES(?,?,?,?,?,?,?,?,?)`)
           .run(username, usernameKey(username), displayName, passwordHash, Number(isAdmin), Number(enabled), Number(allLibraries), JSON.stringify(permissions), Date.now()).lastInsertRowid);
       }
+      if (input.avatar!==undefined) {
+        if (!validAvatar(input.avatar)) throw new AccountError('Could not load this image. Try another file.');
+        this.db.prepare('INSERT INTO account_avatars(user_id,avatar) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET avatar=excluded.avatar').run(id!,input.avatar);
+      }
       this.db.prepare('DELETE FROM account_libraries WHERE user_id=?').run(id!);
       const grant = this.db.prepare('INSERT INTO account_libraries(user_id,library_id) VALUES(?,?)');
       for (const libraryId of new Set(libraryIds)) grant.run(id!, libraryId);
@@ -205,7 +241,7 @@ export class Accounts {
     const digest = sessionDigest(token);
     const row = this.db.prepare('SELECT * FROM account_sessions WHERE digest=?').get(digest) as {user_id: number; revision: number; expires_at: number; last_seen: number} | undefined;
     if (!row || row.expires_at <= now || row.last_seen + idleTime <= now) return;
-    const user = this.get(row.user_id);
+    const user = this.get(row.user_id,false);
     if (!user?.enabled || user.revision !== row.revision) return;
     if (row.last_seen + 60_000 < now) this.db.prepare('UPDATE account_sessions SET last_seen=? WHERE digest=?').run(now, digest);
     return user;

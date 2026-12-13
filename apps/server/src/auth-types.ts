@@ -9,6 +9,7 @@ export interface AccountPermissions {
 
 export interface Account {
   id: number;
+  avatar?: string;
   username: string;
   displayName: string;
   isAdmin: boolean;

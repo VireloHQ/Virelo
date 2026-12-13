@@ -22,7 +22,7 @@ Video files are read through browser file APIs. Local playback sends no media of
 
 ### WebRTC hosting
 
-1. Add or reconnect your video folders. In **Settings → Sharing**, turn on **Host your library** and set a unique password of at least 12 characters for `admin`. This does not start sharing.
+1. Add or reconnect your video folders. Open the user icon beside Settings or turn on **Settings → Sharing → Host your library**. Set a unique password of at least 12 characters for `admin`. This does not start sharing. Local playback is still account-free.
 2. In **Settings → Libraries**, turn on **Sharing** for the folders to publish. This switch is independent of **Show on Home** and **Online metadata**. New folders are private by default.
 3. In **Settings → Admin → Account Manager**, choose **Add user**. Enter credentials under **Profile** and grant access under **Libraries**. **All libraries, including future additions** covers only libraries you explicitly share. Without it, an empty selection grants no access. Give viewers their own credentials separately from the link.
 4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL and QR code. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
@@ -32,7 +32,11 @@ The host can change **Libraries → Sharing** during a session. Connected viewer
 
 As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
 
-Invitations open the standard Virelo interface after sign-in. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Personal state is separate for each invitation and user on that device. Viewers cannot manage host folders or accounts.
+The profile menu opens account management, activity and sharing for a signed-in host. Signing out of the local administrator locks those controls in this tab. Use **Stop hosting** to disconnect viewers. Reloading the page requires a fresh administrator sign-in.
+
+Choose a face and background color or crop an image under **Edit profile picture** when setting up the administrator, adding a user or editing a profile in Account Manager. Virelo accepts JPEG, PNG and WebP files up to 12 MB. Drag or use arrow keys to position the image and adjust the zoom. Save the account to keep the result.
+
+Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Personal state is separate for each invitation and user on that device. Viewers cannot manage host folders or accounts.
 
 On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
 
