@@ -7,12 +7,12 @@ import { shareLink, shareQr } from '@edition/utils/share';
 import './ConfirmationDialog.css';
 import '@edition/components/Communication.css';
 
-interface ShareProps { webOnly?:boolean; currentPage?:boolean; addresses?:()=>Promise<Array<{url:string;name:string}>>; onSetup?:()=>void; label?:string; path?:string; }
+interface ShareProps { webOnly?:boolean; currentPage?:boolean; invitation?:string; addresses?:()=>Promise<Array<{url:string;name:string}>>; onSetup?:()=>void; label?:string; path?:string; }
 function localAddress(origin:string) {
   const host=new URL(origin).hostname.toLowerCase();
   return ['localhost','[::1]','[::]','0.0.0.0'].includes(host)||host.endsWith('.localhost')||/^127(?:\.\d+){3}$/.test(host);
 }
-export function ShareButton({webOnly=false,currentPage=false,addresses,onSetup,label,path}:ShareProps) {
+export function ShareButton({webOnly=false,currentPage=false,invitation,addresses,onSetup,label,path}:ShareProps) {
   const locale=useLocale();
   const title=label?t(label):currentPage?t("Share page"):t("Share Virelo");
   const [open,setOpen]=useState(false),[options,setOptions]=useState<Array<{value:string;label:string}>>([]);
@@ -21,7 +21,8 @@ export function ShareButton({webOnly=false,currentPage=false,addresses,onSetup,l
   const [pageUrl,setPageUrl]=useState('');
   const pathname=path??window.location.pathname;
   const localOnly=!webOnly&&localAddress(origin);
-  const url=currentPage?pageUrl:localOnly?'':shareLink(origin,pathname,webOnly);
+  const url=invitation ?? (currentPage?pageUrl:localOnly?'':shareLink(origin,pathname,webOnly));
+  useEffect(()=>setCopied(false),[url]);
   const qr=qrImage.url===url?qrImage.data:'';
   const changeOpen=(value:boolean)=>{
     if(value){setPageUrl(currentPage?location.href:'');setOrigin(location.origin);setOptions([]);setError('');setCopied(false);setChecking(Boolean(addresses));}
@@ -52,7 +53,7 @@ export function ShareButton({webOnly=false,currentPage=false,addresses,onSetup,l
           <Modal.Header className="virelo-confirm-header communication-heading"><Modal.Heading className="virelo-confirm-title">{title}</Modal.Heading><Button isIconOnly variant="ghost" aria-label={t("Close share")} onPress={()=>setOpen(false)}><X/></Button></Modal.Header>
           <Modal.Body className="virelo-confirm-body communication-body">
             {localOnly ? <p>{checking?t("Checking network addresses…"):t("This address only works on this PC. To watch on another device, set up access on your local network.")}</p> : <>
-            <p>{currentPage?t("This video link only works in this browser profile. Other people and devices cannot open the video from it."):webOnly?t("Share the app. Your videos stay on this device."):t("Sign-in and library access are required.")}</p>
+            <p>{invitation?t("Sign-in and library access are required."):currentPage?t("This video link only works in this browser profile. Other people and devices cannot open the video from it."):webOnly?t("Share the app. Your videos stay on this device."):t("Sign-in and library access are required.")}</p>
             {options.length>1&&<Select label={t("Server address")} value={origin} options={options} onChange={value=>{setOrigin(value);setCopied(false);}}/>}
             <div className="share-qr">{qr?<img src={qr} alt={t("QR code for the share link")} width={256} height={256}/>:<p role="status">{t("Creating QR code…")}</p>}</div>
             <Input aria-label={t("Share link")} value={url} readOnly onFocus={event=>event.currentTarget.select()}/>
@@ -72,10 +73,10 @@ export function ShareButton({webOnly=false,currentPage=false,addresses,onSetup,l
   </Modal>;
 }
 
-export function SharingSettings({webOnly=false,addresses,onSetup}:ShareProps){
+export function SharingSettings({webOnly=false,addresses,onSetup,invitation}:ShareProps){
   useLocale();
   return <section id="settings-panel-sharing" className="settings-card settings-section" aria-labelledby="settings-title-sharing">
-    <div className="settings-card-head"><div><h2 id="settings-title-sharing" tabIndex={-1}>{t("Sharing")}</h2><p>{webOnly?t("Share the Virelo app with a link or QR code. Your local videos and libraries stay on this device."):t("Open this server on another device with a link or QR code. Existing sign-in and library permissions still apply.")}</p></div></div>
-    <ShareButton webOnly={webOnly} addresses={addresses} onSetup={onSetup}/>
+    <div className="settings-card-head"><div><h2 id="settings-title-sharing" tabIndex={-1}>{t("Sharing")}</h2><p>{webOnly&&!invitation?t("Share the Virelo app with a link or QR code. Your local videos and libraries stay on this device."):t("Open this server on another device with a link or QR code. Existing sign-in and library permissions still apply.")}</p></div></div>
+    <ShareButton webOnly={webOnly} invitation={invitation} addresses={addresses} onSetup={onSetup}/>
   </section>;
 }

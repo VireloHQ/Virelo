@@ -26,8 +26,8 @@
 | | Browser app | Self-hosted server |
 | --- | --- | --- |
 | Video files | Folders on this device | Folders on your server |
-| Where you watch | This device | Devices on your trusted network |
-| Accounts | None | Administrator and user accounts |
+| Where you watch | This device, or invited viewers over WebRTC | Devices on your trusted network |
+| Accounts | Optional for hosting, unnecessary for local viewing | Administrator and user accounts |
 | Movie / TV artwork | Locally generated thumbnails | Optional online title and artwork matching |
 
 ### In your browser
@@ -38,7 +38,7 @@ No installation or account required.
 2. Choose your video folder and grant read access.
 3. Browse, play, and build your first playlist.
 
-Your files stay on your device. Folder access and supported formats depend on your browser; this mode does not share your folder with other devices. The public browser app uses local thumbnails; online title and artwork matching requires a configured Web deployment.
+Your folders are private by default. For temporary read-only access from another device, see [WebRTC hosting](apps/web/README.md#webrtc-hosting). Folder access and supported formats depend on your browser. The public browser app uses local thumbnails. Online title and artwork matching requires a configured Web deployment.
 
 ### On your own server
 

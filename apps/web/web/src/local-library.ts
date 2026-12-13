@@ -780,6 +780,13 @@ export async function getStoredMedia(id: number) {
   return readStore<StoredMedia>('media', id);
 }
 
+// A removed folder's numeric ID can be reused. Recheck the original registration
+// and current permission before serving even a cached File or thumbnail.
+export async function hasLibraryAccess(id:number, createdAt:number) {
+  const library = await readStore<StoredLibrary>('libraries',id);
+  return !!library && library.created_at === createdAt && await permissionState(library) === 'granted';
+}
+
 export async function hydrateMediaIds(ids: number[]): Promise<MediaItem[]> {
   const db = await openDatabase();
   return new Promise<MediaItem[]>((resolve, reject) => {
@@ -990,14 +997,18 @@ export async function hydrateMedia(item: CatalogMedia, source:'lookup'|'snapshot
   return {...(source!=='none' ? catalogMetadata(snapshot?.original??item,match) : item),thumbnail_path};
 }
 
+export async function storedThumbnail(id:number) {
+  return (await readStore<StoredThumbnail>('thumbnails', id))?.blob ?? null;
+}
+
 async function localThumbnailUrl(id: number) {
   const cached = thumbnailUrls.get(id);
   if (cached) return cached;
-  const stored = await readStore<StoredThumbnail>('thumbnails', id);
-  if (!stored?.blob) return null;
+  const blob = await storedThumbnail(id);
+  if (!blob) return null;
   const existing = thumbnailUrls.get(id);
   if (existing) return existing;
-  const url = URL.createObjectURL(stored.blob);
+  const url = URL.createObjectURL(blob);
   thumbnailUrls.set(id, url);
   return url;
 }

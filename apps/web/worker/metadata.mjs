@@ -40,9 +40,13 @@ function normalize(result) {
   };
 }
 
+import { signal } from './rooms.mjs';
+export { SignalingRoom } from './rooms.mjs';
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/rtc/')) return signal(request,env);
     if (!url.pathname.startsWith('/api/metadata/')) return env.ASSETS.fetch(request);
     if (url.pathname !== SEARCH && url.pathname !== POSTER) return fail(404,'not-found');
     if (request.method !== 'POST') return fail(405,'method',{'Allow':'POST'});

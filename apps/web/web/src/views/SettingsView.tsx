@@ -21,7 +21,7 @@ import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
-import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
+import { HostingSettings } from '../hosting/HostingSettings';
 import { QrCode } from '@phosphor-icons/react';
 import type { QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
@@ -35,7 +35,7 @@ const settingsSections = [
   { id:'sharing', label:'Sharing', description:'App links and QR codes', icon:QrCode },
   { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile },
   { id:'backup', label:'Export / Import', description:'Settings and library backups', icon:Database },
-  { id:'privacy', label:'Privacy', description:'Your files stay on your device', icon:ShieldCheck },
+  { id:'privacy', label:'Privacy', description:'You control access', icon:ShieldCheck },
   { id:'web-app', label:'App', description:'Updates and installation', icon:AppWindow },
   { id:'about', label:'About', description:'Source and license', icon:Info }
 ] as const;
@@ -106,7 +106,7 @@ export function SettingsView() {
       <div className="settings-content">
         <button type="button" className="settings-back" onClick={closeSection}><ArrowLeft aria-hidden="true"/> {t("All settings")}</button>
         {activeSection==='appearance'&&<AppearanceSettings/>}
-        {activeSection === 'sharing' && <SharingSettings webOnly/>}
+        {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []}/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}
         {activeSection === 'web-app' && <AppSettings/>}
         {activeSection === 'about' && <AboutSettings/>}
@@ -168,9 +168,9 @@ export function SettingsView() {
         </section>}
 
         {activeSection === 'privacy' && <section id="settings-panel-privacy" className="settings-card settings-section compact-card" aria-labelledby="settings-title-privacy">
-          <div className="settings-card-head"><div><h2 id="settings-title-privacy" tabIndex={-1}>{t("Privacy")}</h2><p>{t("Video data stays on this device.")}</p></div></div>
+          <div className="settings-card-head"><div><h2 id="settings-title-privacy" tabIndex={-1}>{t("Privacy")}</h2><p>{t("You control access")}</p></div></div>
           <div className="privacy-facts">
-            <div><ShieldCheck/><span><strong>{t("No file uploads")}</strong><small>{t("Video data stays on this device.")}</small></span></div>
+            <div><ShieldCheck/><span><strong>{t("No file uploads")}</strong><small>{t("Only WebRTC hosting sends video directly to signed-in viewers.")}</small></span></div>
             <div><HardDrives/><span><strong>{t("Browser storage")}</strong><small>{t("Saved in this browser.")}</small></span></div>
             <div><WarningCircle/><span><strong>{t("You control access")}</strong><small>{t("Remove a library at any time or revoke site permissions in your browser.")}</small></span></div>
             <div><ShieldCheck/><span><strong>{t("Online metadata")}</strong><small>{t("Virelo contacts TMDB only for libraries you enable in Settings.")}</small></span></div>

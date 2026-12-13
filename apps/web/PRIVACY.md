@@ -1,6 +1,6 @@
 # Privacy
 
-Virelo Web runs in the browser and does not upload selected video files.
+Virelo Web runs in the browser. Local viewing sends no video files off your device. You can explicitly host selected libraries for other people.
 
 ## Stored on this device
 
@@ -11,7 +11,20 @@ The original video files remain in their existing folders. Playback uses tempora
 ## Network behavior
 
 Share links and QR codes are generated locally, without an external QR service.
-They open the app only; local media, playlist IDs and file handles are not included.
+Normally they open the app or a page in the same browser profile. During hosting, they contain an invitation, optionally with a video ID. Passwords are never embedded.
+
+### Optional WebRTC hosting
+
+**Settings → Sharing → Host your library** stores usernames, salted password verifiers and viewer library grants in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
+
+**Start hosting** connects to a same-origin Cloudflare Worker. It allocates a random room and forwards WebRTC connection descriptions and network candidates over WebSockets. Cloudflare's STUN service helps establish a direct connection. Cloudflare sees connection information, including IP addresses. The signaling application stores no persistent room records. Opening an invitation checks the room. Submitting the login form establishes a peer connection, which can expose each device's IP address to the other even if authentication fails.
+
+The host checks a one-time password proof over the encrypted data channel. Authorized viewers receive library labels, video titles, IDs, sizes, formats, durations, available thumbnails and requested bytes of the original videos directly from the host. Titles may be derived from filenames. The player does not send folder paths or file handles. The viewing tab streams ranges without placing them in the offline app cache.
+
+Share only with people you trust and use a unique password for each account. Viewers can save files. Stopping prevents future access through that link but cannot recall data already received.
+
+### Other features
+
 Optional live volume leveling processes decoded audio on this device and stores
 its on/off preference in localStorage. Optional scan-time audio analysis is
 disabled by default. When enabled, per-track integrated loudness and true-peak
@@ -24,7 +37,7 @@ for this browser and site origin. They are not shared or synced to another devic
 Deleting a playlist does not affect source videos, favorites or watch history.
 Clearing site data removes saved playlists as well as the local index.
 
-Virelo Web loads its application files from the site that hosts it. It does not include analytics, advertising or account registration. By default, it does not send video titles or filenames.
+Virelo Web loads its application files from the site that hosts it. It does not include analytics, advertising or cloud account registration. By default, it does not send video titles or filenames.
 
 Online metadata is off by default. **Settings → Libraries** asks for permission before enabling it for a specific library. When enabled, the same-origin Worker passes search titles derived from video basenames and the UI language to [TMDB](https://www.themoviedb.org/privacy-policy). Virelo may request a matched title's poster from TMDB's image service. Virelo does not send videos, original filenames, library identifiers, or folder paths for this feature. Lookups run when you enable a library and after that library is scanned, not just by opening the app. The Worker checks request rates and does not persist search terms in application storage.
 

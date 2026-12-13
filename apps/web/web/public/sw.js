@@ -86,9 +86,67 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// The URL is private to the requesting tab. Never fetch or cache peer media.
+// Each pull requests at most one block, so seeking doesn't queue a whole movie.
+function peerRequest(client, path, offset, length) {
+  return new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    const timer = setTimeout(() => { port1.close(); reject(); }, 30000);
+    port1.onmessage = ({data}) => {
+      clearTimeout(timer);
+      port1.close();
+      if (data) resolve(data);
+      else reject();
+    };
+    client.postMessage({type:'virelo-peer', path, offset, length}, [port2]);
+  });
+}
+
+function peerRange(range, size) {
+  if (!range) return [0, size-1];
+  const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!parts || (!parts[1] && !parts[2])) return;
+  const start = parts[1] ? Number(parts[1]) : Math.max(0, size-Number(parts[2]));
+  const end = parts[1] && parts[2] ? Math.min(size-1, Number(parts[2])) : size-1;
+  if (start <= end) return [start,end];
+}
+
+async function peerResponse(event, path) {
+  const client = event.clientId && await self.clients.get(event.clientId);
+  if (!client || event.request.destination !== 'video') return Response.error();
+  const {size, mime} = await peerRequest(client,path);
+  const range = event.request.headers.get('Range');
+  const bounds = peerRange(range,size);
+  if (!bounds) return new Response(null,{status:416, headers:{'Content-Range':'bytes */'+size}});
+  const [start,end] = bounds;
+  const headers = {
+    'Content-Type':mime, 'Content-Length':String(end-start+1), 'Accept-Ranges':'bytes',
+    'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff'
+  };
+  if (range) headers['Content-Range'] = 'bytes '+start+'-'+end+'/'+size;
+  let cursor = start, cancelled = false;
+  const stream = new ReadableStream({
+    async pull(controller) {
+      const length = Math.min(256*1024,end-cursor+1);
+      const data = await peerRequest(client,path,cursor,length);
+      if (cancelled) return;
+      if (data.byteLength !== length) return controller.error();
+      controller.enqueue(new Uint8Array(data));
+      cursor += length;
+      if (cursor > end) controller.close();
+    },
+    cancel() { cancelled = true; }
+  });
+  return new Response(stream,{status:range ? 206 : 200, headers});
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
+  if (url.origin === self.location.origin && url.pathname.startsWith('/media/peer/')) {
+    event.respondWith(peerResponse(event,url.pathname).catch(()=>Response.error()));
+    return;
+  }
 
   if (
     request.method !== 'GET'

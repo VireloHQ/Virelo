@@ -15,6 +15,12 @@ import { APP_ORIGIN, LEGACY_HOST } from './utils/app-location';
 import { captureInstallPrompt } from './utils/install-app';
 const LegacyMigration = React.lazy(() => import('./components/LegacyMigration').then(module => ({ default: module.LegacyMigration })));
 const legacyVisit = window.location.hostname === LEGACY_HOST && new URLSearchParams(window.location.search).get('legacy') !== '1';
+const SharedLibrary = React.lazy(() => import('./hosting/SharedLibrary'));
+const initialHash = window.location.hash;
+const invited = initialHash.startsWith('#share=');
+window.addEventListener('hashchange', () => {
+  if (location.hash !== initialHash && (invited || location.hash.startsWith('#share='))) location.reload();
+});
 
 if (!legacyVisit) captureInstallPrompt();
 
@@ -43,7 +49,9 @@ function App() {
 
   return (
     <>
-      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense> : <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>}
+      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense>
+        : invited ? <React.Suspense fallback={null}><SharedLibrary/></React.Suspense>
+        : <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>}
       {showSplash && <SplashScreen onDone={finishSplash} />}
     </>
   );

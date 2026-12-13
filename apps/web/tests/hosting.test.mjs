@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAccount, proof, derive, attemptLimit, libraryKey } from '../web/src/hosting/accounts.ts';
+import { SignalingRoom, signal } from '../worker/rooms.mjs';
+
+test('login proofs are scoped to one challenge and room, library grants to one registration', async()=>{
+  const account = await createAccount('viewer','a test password',[]);
+  const key = await derive('a test password',account.salt);
+  const signature = await proof(key,'room/nonce');
+  assert.equal(await proof(account.verifier,'room/nonce',signature),true);
+  assert.equal(await proof(account.verifier,'other/nonce',signature),false);
+  assert.equal(await proof(account.verifier,'room/other',signature),false);
+  assert.equal(await proof(await derive('other',account.salt),'room/nonce',signature),false);
+  assert.notEqual(libraryKey({id:1,created_at:5}),libraryKey({id:1,created_at:6}));
+});
+
+test('the login budget is shared by new connections and recovers after a minute',()=>{
+  const allow = attemptLimit();
+  for(let n=0;n<12;n++) assert.ok(allow(0));
+  assert.equal(allow(59999),false);
+  assert.ok(allow(60000));
+});
+
+test('signaling checks the route, origin, upgrade and quota before allocating a room',async()=>{
+  const request = (path,headers={})=>new Request('https://example.org/api/rtc/'+path,{headers});
+  const headers = {Origin:'https://example.org',Upgrade:'websocket'};
+  assert.equal((await signal(request('new/host',headers),{})).status,404);
+  assert.equal((await signal(request('new',{...headers,Origin:'https://other.example'}),{})).status,403);
+  assert.equal((await signal(request('new',{Origin:headers.Origin}),{})).status,426);
+  assert.equal((await signal(request('new',headers),{})).status,503);
+  const env = {ROOM_LIMIT:{limit:async()=>({success:false})},ROOMS:{}};
+  assert.equal((await signal(request('new',headers),env)).status,429);
+  const empty = new SignalingRoom({getWebSockets:()=>[]});
+  assert.equal(empty.fetch(new Request('https://room/'+'a'.repeat(32))).status,404);
+});
+
+test('signaling binds viewers to their own socket and closes all viewers on stop',()=>{
+  const socket = id=>({
+    id,readyState:1,received:[],close(){this.readyState=3;},
+    deserializeAttachment:()=>({id,remaining:5}),serializeAttachment(){},
+    send(data){this.received.push(JSON.parse(data));}
+  });
+  const host = socket('host'), first = socket('a'.repeat(32)), second = socket('b'.repeat(32));
+  const room = new SignalingRoom({getWebSockets:tag=>[first,second,host].filter(ws=>!tag || ws.id===tag)});
+  const ice = {candidate:'candidate:1',sdpMLineIndex:0};
+  room.webSocketMessage(first,JSON.stringify({peer:second.id,ice,extra:'ignored'}));
+  assert.deepEqual(host.received,[{peer:first.id,ice}]);
+  assert.deepEqual(second.received,[]);
+  room.webSocketMessage(host,JSON.stringify({peer:first.id,ice}));
+  assert.deepEqual(first.received,[{peer:first.id,ice}]);
+  room.webSocketMessage(second,new ArrayBuffer(1));
+  assert.equal(second.readyState,3);
+  room.webSocketClose(host);
+  assert.equal(first.readyState,3);
+});
