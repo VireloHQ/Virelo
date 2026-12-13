@@ -1,3 +1,4 @@
+import { HostAccess } from './hosting/HostAccess';
 import { createRootRoute, createRoute, createRouter, Outlet, redirect, useMatch } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { createRouteView, RouteErrorView, RouteNavigationGuard, RoutePendingView } from './components/RouteRecovery';
@@ -78,7 +79,7 @@ function Shell() {
     const id = window.setTimeout(() => { void pruneExpiredTitleMatches().catch(() => undefined); }, 1500);
     return () => window.clearTimeout(id);
   },[]);
-  return <MediaServicesProvider services={mediaServices}><AppearanceProvider><div className="app-shell" data-navigation={layout}><Header /><main className="page-shell"><BrowserScanWarning status={scan}/><PlaybackRoutes/></main><MobileNav /></div></AppearanceProvider></MediaServicesProvider>;
+  return <MediaServicesProvider services={mediaServices}><AppearanceProvider><HostAccess><div className="app-shell" data-navigation={layout}><Header /><main className="page-shell"><BrowserScanWarning status={scan}/><PlaybackRoutes/></main><MobileNav /></div></HostAccess></AppearanceProvider></MediaServicesProvider>;
 }
 
 function Root() {
@@ -138,8 +139,20 @@ export const initialLocale: Locale | null = (() => {
   if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
   return language;
 })();
+const invitation = typeof location==='undefined' ? null : /^#share=([0-9a-f]{32})(?:\/(\d+))?$/.exec(location.hash);
+if (invitation?.[2]) {
+  const base=location.origin===APP_ORIGIN?'':'/app';
+  window.history.replaceState(window.history.state,'',base+'/watch/'+invitation[2]+'#share='+invitation[1]);
+}
 export const router = createRouter({
-  rewrite: appLocationRewrite,
+  rewrite: invitation ? {
+    input: appLocationRewrite.input,
+    output: ({url})=>{
+      appLocationRewrite.output({url});
+      url.hash='share='+invitation[1];
+      return url;
+    }
+  } : appLocationRewrite,
   routeTree, defaultPreload: 'intent', scrollRestoration: true,
   defaultErrorComponent: RouteErrorView,
   defaultPendingComponent: () => <RoutePendingView viewForPath={viewForPath} />,

@@ -1,3 +1,4 @@
+import { viewing } from '../local-library';
 import { t, useLocale } from '../i18n';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -40,7 +41,7 @@ export function LibraryView() {
   const [sort, setSort] = useState<SortKey>('title');
   const [sortSeed]=useState(()=>Math.floor(Math.random()*4294967296));
   const navigate = useNavigate();
-  const canRename = true;
+  const canRename = !viewing;
   const addFolder = useAddVideoFolder();
 
   const librariesQ = useQuery({queryKey:['libraries'],queryFn:api.libraries});
@@ -97,7 +98,7 @@ export function LibraryView() {
       media.length ? <div className="media-grid">{media.map(item=><MediaCard key={item.id} item={item}/>)}</div> :
       (searching || emptyLibrary || emptyFolder) && <MediaEmptyState fill={!explorer || noLibraries} kind={searching?'search':'folder'} title={t(searching?"No matches":"No videos found")}>
         {searching ? <Button variant="secondary" onPress={()=>clearSearch('')}>{t("Clear search")}</Button> :
-          emptyLibrary && <>
+          emptyLibrary && !viewing && <>
             <p>{t("Videos will appear here after you add a folder.")}</p>
             <Button isPending={addFolder.isPending} onPress={()=>addFolder.mutate()}>{t("Choose folder")}</Button>
             {addFolder.error && addFolder.error.name !== 'AbortError' && <p role="alert" className="error-copy">{t(addFolder.error.message)}</p>}

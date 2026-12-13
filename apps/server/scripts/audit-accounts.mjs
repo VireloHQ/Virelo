@@ -1,5 +1,6 @@
 import { openPlaybackSetting } from './helpers/playback-settings.mjs';
 import { auditLibrarySettingsRow } from '../../../scripts/audit-library-settings-row.mjs';
+import { checkDialogFocus } from '../../../scripts/audit-dialog-focus.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -121,6 +122,12 @@ try {
   await page.goto(base);
   await page.getByRole('heading',{name:'Create administrator'}).waitFor();
   assert.equal(beforeSetup.some(url=>/\/api\/(?:home|media|libraries)/.test(url)),false,'catalog must not load before sign-in');
+  await page.getByRole('button',{name:'Edit profile picture'}).click();
+  const avatarDialog=page.locator('.avatar-dialog');
+  await avatarDialog.locator('.avatar-upload').waitFor();
+  await checkDialogFocus(page,avatarDialog);
+  await page.keyboard.press('Escape');
+  await avatarDialog.waitFor({state:'hidden'});
   await checkFieldFocus(page,'Username');await checkFieldFocus(page,'Password');
   await page.screenshot({path:join(repo,'node_modules/.cache/accounts-focus-setup.png')});
   await page.getByLabel('Username',{exact:true}).fill('owner');await page.getByLabel('Display name',{exact:true}).fill('Owner');
@@ -200,6 +207,9 @@ try {
     const layout=await page.evaluate(()=>{
       const sidebar=document.querySelector('.settings-sidebar'),heading=document.querySelector('.settings-heading h1'),brand=document.querySelector('.brand');
       const description=document.querySelector('#settings-nav-account small');
+      const manager=document.querySelector('#settings-nav-accounts strong');
+      if (manager.scrollWidth>manager.clientWidth || manager.offsetHeight>parseFloat(getComputedStyle(manager).lineHeight)+1)
+        throw new Error('Account Manager should fit on one line at '+innerWidth);
       return {sidebar:sidebar.getBoundingClientRect().width,heading:heading.getBoundingClientRect().left,brand:brand.getBoundingClientRect().left,
         description:description.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(description).lineHeight),overflow:document.documentElement.scrollWidth>innerWidth};
     });

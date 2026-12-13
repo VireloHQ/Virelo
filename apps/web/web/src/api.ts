@@ -133,13 +133,14 @@ export const api = {
   mediaSource: localMediaUrl,
   mediaFile: localMediaFile,
   progress: async (id: number, position: number, duration: number) => {
+    // A removed library can unmount the player after its media row is gone.
     await updateStoredMedia(id, (item) => {
       item.progress_position = Number.isFinite(position) ? Math.max(0, position) : 0;
       item.progress_updated_at = Date.now();
       item.progress_duration = Number.isFinite(duration) ? Math.max(0, duration) : 0;
       item.progress_completed = item.progress_duration > 0 && item.progress_position / item.progress_duration >= 0.92 ? 1 : 0;
       item.updated_at = Date.now();
-    });
+    }, {skipMissing:true});
   }
 };
 

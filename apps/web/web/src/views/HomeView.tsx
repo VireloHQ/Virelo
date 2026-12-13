@@ -1,3 +1,4 @@
+import { viewing } from '../local-library';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -51,7 +52,7 @@ function FilteredHome({filter}:{filter:HomeFilter}) {
   if(data?.total===0&&data.hiddenLibraryIds?.length)return <MediaEmptyState fill kind="home" heading="h1" title={t("Nothing to show on Home")}>
     <Link to="/app/settings" search={{section:"libraries"}} className={buttonVariants({variant:'secondary'})}>{t("Library settings")}</Link>
   </MediaEmptyState>;
-  if(!data||data.total===0)return <EmptyState/>;
+  if(!data||data.total===0)return viewing?<MediaEmptyState fill kind="home" title={t("No videos are available for this account. Ask an administrator to grant library access.")}/>:<EmptyState/>;
   const genres=hero?mediaGenres(hero.genres).slice(0,2):[];
   const metadata=hero?[hero.kind==='series'?t('Series'):hero.kind==='movie'?t('Movie'):null,hero.year,
     hero.kind==='series'&&hero.season!==null&&hero.episode!==null?'S'+hero.season+' · E'+hero.episode:
@@ -72,7 +73,7 @@ function FilteredHome({filter}:{filter:HomeFilter}) {
       <div className="home-filter">{filters.map(([value,label])=><button key={value} aria-pressed={filter===value}
         onClick={()=>setFilter(value)}>{t(label)}</button>)}</div>
     </nav>
-    {hero?<section ref={heroRef} className={'hero-banner home-feature'+(hero.backdrop_path||hero.thumbnail_path||hero.poster_path?'':' home-feature-text')} aria-label={t("Featured titles")} aria-roledescription="carousel" data-animate={animate}>
+    {hero?<section ref={heroRef} className={'hero-banner home-feature'+(viewing||hero.backdrop_path||hero.thumbnail_path||hero.poster_path?'':' home-feature-text')} aria-label={t("Featured titles")} aria-roledescription="carousel" data-animate={animate}>
       <FeaturedArtwork key={hero.id+':'+hero.backdrop_path+':'+hero.thumbnail_path+':'+hero.poster_path} item={hero}/>
       <div className="hero-vignette"/>
       <div className="hero-content">

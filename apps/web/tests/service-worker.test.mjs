@@ -96,6 +96,25 @@ function worker({ network = async () => response(), failure, putGate } = {}) {
   };
 }
 
+test('peer media is scoped to a viewer tab and never falls through to network or cache', async () => {
+  const sw = worker();
+  const event = sw.fetch('/media/peer/room/1',{destination:'video',headers:{Range:'bytes=1-'}});
+  assert.equal((await event.response).type,'error');
+  assert.deepEqual(sw.calls.fetch,[]);
+  assert.deepEqual(sw.calls.put,[]);
+});
+
+test('peer playback handles initial probes, suffixes, seeking and invalid ranges', () => {
+  const range = runInNewContext(source+'\npeerRange',{self:{addEventListener(){}}});
+  for (const [value,start,end] of [[null,0,99],['bytes=0-1',0,1],['bytes=60-',60,99],
+    ['bytes=5-1000',5,99],['bytes=-4',96,99],['bytes=-200',0,99]]) {
+    assert.deepEqual([...range(value,100)],[start,end]);
+  }
+  for (const value of ['bytes=100-','bytes=-0','bytes=5-1','bytes=-','bytes=0-3,7-8','bad']) {
+    assert.equal(range(value,100),undefined);
+  }
+});
+
 test('valid shell assets return immediately while waitUntil owns the cache write', async () => {
   let release;
   const putGate = new Promise((resolve) => { release = resolve; });

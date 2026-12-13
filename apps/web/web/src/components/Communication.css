@@ -2,13 +2,7 @@
 .communication-heading { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:12px; }
 .communication-heading .button { flex-shrink:0; min-width:40px; }
 .communication-body { display:grid; gap:18px; }
-.communication-body input { width:100%; min-width:0; font-size:14px; }
 .communication-body .communication-help { font-size:13px; color:#b9b6c0; }
-.share-qr { display:grid; place-items:center; min-height:256px; }
-.share-qr img { max-width:100%; object-fit:contain; border-radius:16px; }
-.share-trigger { min-height:44px; white-space:nowrap; }
-.share-trigger>svg { width:20px; height:20px; flex:none; }
-.communication-download { margin-right:auto; align-self:center; text-decoration:underline; text-underline-offset:4px; }
 .notification-badge { position:absolute; right:1px; top:1px; min-width:18px; padding:0 4px; line-height:18px; border-radius:10px; background:var(--color-brand,#ae93ff); color:#120e1a; font-size:11px; font-weight:700; }
 .notification-list { display:grid; gap:0; }
 .notification-item { padding:18px 0; border-bottom:1px solid #39363e; }

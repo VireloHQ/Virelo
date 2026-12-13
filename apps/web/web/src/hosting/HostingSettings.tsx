@@ -1,0 +1,165 @@
+import { useState, type FormEvent } from 'react';
+import { Button, Input, Modal, Switch } from '@heroui/react';
+import { ArrowCounterClockwise, Broadcast, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
+import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
+import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { useMutation } from '@tanstack/react-query';
+import { t, useLocale } from '../i18n';
+import type { Library } from '../types';
+import { accountKey, createAccount, derive, libraryKey } from './accounts';
+import { useNavigate } from '@tanstack/react-router';
+import { Avatar } from '@virelo/web-ui/components/Avatar.tsx';
+import '@virelo/web-ui/components/AccountForm.css';
+import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
+import type { HostingState } from './HostAccess';
+import { publish, setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
+import './hosting.css';
+
+export function HostSignIn({settings}:{settings:HostingState}) {
+  return <Button variant="secondary" onPress={settings.openLogin}>{t("Sign in")}</Button>;
+}
+
+export function HostLogin({settings}:{settings:HostingState}) {
+  useLocale();
+  const navigate=useNavigate();
+  const [avatar,setAvatar]=useState<string>();
+  const {accounts,active,save,signedIn} = settings;
+  const [error,setError] = useState('');
+  const [saving,setSaving] = useState(false);
+  const creating = !accounts.length;
+
+  async function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const password = String(data.get('password'));
+    setError('');
+    if (creating && password.trim().length < 12) return setError('Use at least 12 characters.');
+    if (creating && data.get('confirm') !== password) return setError('The passwords do not match.');
+    setSaving(true);
+    try {
+      if (creating) {
+        const admin = await createAccount('admin',password,[]);
+        if (!form.isConnected) return;
+        save([{...admin,avatar}]);
+      }
+      else {
+        const key = await derive(password,accounts[0].salt);
+        if (!form.isConnected) return;
+        if (key !== accounts[0].verifier || key !== JSON.parse(localStorage.getItem(accountKey)||'[]')[0]?.verifier) return setError('Username or password is incorrect.');
+      }
+      signedIn();
+      if (creating) void navigate({to:'/app/settings',search:{section:'sharing'}});
+    } catch { setError('Could not update this account.'); }
+    finally { setSaving(false); }
+  }
+  const title=creating?t("Create administrator"):t("Sign in");
+  return <Modal isOpen onOpenChange={open=>{if (!open && !saving) settings.dismissLogin();}}>
+    <Modal.Backdrop className="virelo-confirm-backdrop" isDismissable={!saving}>
+      <Modal.Container className="virelo-confirm-container" placement="center" size="sm" scroll="inside">
+        <Modal.Dialog className="virelo-confirm-dialog" aria-label={title}>
+          <Modal.Header className="virelo-confirm-header"><Modal.Heading className="virelo-confirm-title">{title}</Modal.Heading></Modal.Header>
+          <form className="host-sign-in" onSubmit={submit}>
+            <Modal.Body className="virelo-confirm-body account-form">
+              {creating ? <>
+                <p>{t("Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.")}</p>
+                <AvatarPicker name="admin" value={avatar} onChange={setAvatar} disabled={saving}/>
+                <label htmlFor="host-username">{t("Username")}</label>
+                <Input id="host-username" name="username" autoComplete="username" value="admin" readOnly/>
+              </> : <div className="profile-identity">
+                <Avatar name="admin" value={accounts[0].avatar} size={52}/>
+                <div><strong>{accounts[0].displayName || accounts[0].name}</strong><small>{t("Administrator")} · @{accounts[0].name}</small></div>
+                <input type="hidden" name="username" autoComplete="username" value="admin"/>
+              </div>}
+              <label htmlFor="host-password">{t("Password")}</label>
+              <Input id="host-password" name="password" type="password" autoComplete={creating?'new-password':'current-password'} autoFocus={!creating} required maxLength={256}/>
+              {creating && <><small>{t("Use at least 12 characters.")}</small>
+                <label htmlFor="host-confirm">{t("Confirm password")}</label>
+                <Input id="host-confirm" name="confirm" type="password" autoComplete="new-password" required maxLength={256}/></>}
+              {error && <p className="error-copy" role="alert">{t(error)}</p>}
+            </Modal.Body>
+            <div className="host-sign-in-actions">
+              <Button variant="secondary" type="button" isDisabled={saving} onPress={settings.dismissLogin}>{t("Cancel")}</Button>
+              <Button type="submit" isPending={saving}>{creating?t("Create administrator"):t("Sign in")}</Button>
+              {!active && !creating && !saving && <ResetAccounts settings={settings}/>}
+            </div>
+          </form>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  </Modal>;
+}
+
+export function ResetAccounts({settings}:{settings:HostingState}) {
+  return <ConfirmationDialog triggerVariant="danger-soft" triggerIcon={<ArrowCounterClockwise aria-hidden="true"/>} triggerLabel={t("Reset hosting accounts")}
+    title={t("Reset hosting accounts")} confirmLabel={t("Reset hosting accounts")}
+    onConfirm={async()=>settings.save([])}>
+    <p>{t("This removes all hosting accounts from this browser. Your library stays intact.")}</p>
+  </ConfirmationDialog>;
+}
+
+export function LibrarySharingSwitch({library,settings}:{library:Library;settings:HostingState}) {
+  const mutation=useMutation({mutationFn:(on:boolean)=>setLibraryShared(library,on)});
+  const selected=settings.selection.includes(libraryKey(library));
+  return <div>
+    <LibrarySettingSwitch label={t("Sharing")} accessibleLabel={t("Share {value0}",{value0:library.label})}
+      selected={selected} describedBy="library-sharing-help"
+      disabled={!settings.unlocked || settings.host.status==='starting' || mutation.isPending || (!selected && !library.connected)}
+      onChange={value=>mutation.mutate(value)}/>
+    {mutation.isError && <LibrarySettingMessage error>{t("Could not save this library setting.")}</LibrarySettingMessage>}
+  </div>;
+}
+
+export function HostingSettings({libraries,settings,onManage,onActivity,onLibraries}:{
+  libraries:Library[];settings:HostingState;onManage:()=>void;onActivity:()=>void;onLibraries:()=>void;
+}) {
+  useLocale();
+  const {host,active,enabled,unlocked,accounts,selection} = settings;
+  const invitation = useInvitation();
+  const sessions = useOnlineSessions();
+  const available = isSecureContext && !!globalThis.RTCPeerConnection;
+  const selected = libraries.filter(lib=>lib.connected && selection.includes(libraryKey(lib)));
+  return <>
+    <SharingSettings webOnly invitation={invitation}/>
+    <section className="settings-section peer-host">
+      <div className="setting-row">
+        <div className="setting-copy"><strong>{t("Host your library")}</strong>
+          <p>{active ? t("Keep this tab open. Stopping disconnects viewers. The same link works when you restart.") :
+            t("Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.")}</p></div>
+        <Switch aria-label={t("Host your library")} isSelected={enabled || active} isDisabled={active || !available}
+          onChange={on=>on?settings.openLogin():settings.enable(false)}>
+          <Switch.Content><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content>
+        </Switch>
+      </div>
+      {!available && <p>{t("WebRTC requires a supported browser and HTTPS or localhost.")}</p>}
+      {enabled && available && (active || unlocked) && <>
+        <div className="setting-row settings-action-row">
+          <div className="setting-copy"><strong>{t("Libraries to host")}</strong>
+            <p>{selected.length ? selected.map(lib=>lib.label).join(' · ') : t("No folders selected.")}</p>
+          </div>
+          <Button variant="secondary" onPress={onLibraries}><Folders/>{t("Library settings")}</Button>
+        </div>
+        <div className="setting-row settings-action-row">
+          <div className="setting-copy"><strong>{t("Library access")}</strong>
+            <p>{t("Manage viewer accounts and library access for WebRTC hosting.")}</p>
+          </div>
+          <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>
+        </div>
+      </>}
+      {active ? <div className="account-editor-actions">
+        <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
+        <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
+        <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
+      </div> : enabled && available && (unlocked ? <>
+        <p className="account-notice">{t("Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.")}</p>
+        {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
+        {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}
+        <div className="account-editor-actions">
+          <Button isDisabled={!selected.length} onPress={()=>void publish(accounts,selected)}><Broadcast/>{t("Start hosting")}</Button>
+        </div>
+      </> : <HostSignIn settings={settings}/>)}
+    </section>
+  </>;
+}

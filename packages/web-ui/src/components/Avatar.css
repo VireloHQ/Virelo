@@ -1,0 +1,13 @@
+.profile-avatar {
+  width:var(--avatar-size);height:var(--avatar-size);display:inline-grid;place-items:center;
+  position:relative;isolation:isolate;overflow:hidden;flex:none;vertical-align:middle;
+  border-radius:22%;color:white;user-select:none;
+}
+.profile-avatar::after {
+  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px #ffffff24;
+}
+.profile-avatar svg { width:100%;height:100%;background:linear-gradient(150deg,#ffffff25,transparent 52%,#16033844); }
+.profile-avatar img { width:100%;height:100%;object-fit:cover; }
+.profile-identity { display:flex;gap:12px;align-items:center;min-width:0;overflow-wrap:anywhere; }
+.profile-identity>div { min-width:0; }

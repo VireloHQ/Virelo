@@ -63,6 +63,13 @@ FFmpeg/ffprobe must be on PATH for playback audits. Run `npm run build` before
 Some component audits expect a running Vite development server; inspect the script's
 URL/environment options before running it. Never point audit tools at a personal library.
 
+Both editions share button and field focus styles in `packages/web-ui/src/heroui.css`.
+Keep a single visible indicator inside the control. HeroUI's default outer shadow
+can overlap a second outline and be clipped by a scrolling dialog. The account
+and sharing audits check rendered focus styles. With both editions built and
+local Wrangler serving Web on port 8873, `node scripts/audit-profiles.mjs`
+also checks the picture editor at desktop and narrow phone widths.
+
 After building, `node apps/server/scripts/audit-shorts-playback.mjs` checks real Shorts playback,
 quality conversion, embedded subtitles, seeking, favorites and clip transitions at
 desktop and touch widths using generated media and an isolated server. Set

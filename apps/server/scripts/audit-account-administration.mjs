@@ -66,16 +66,28 @@ try {
   await view.waitForFunction(()=>{const video=document.querySelector('.player video');return video&&!video.paused&&video.currentTime>0;});
   await page.goto(base+'/settings#activity');
   const online=page.locator('.admin-table').first();await online.getByRole('row').filter({hasText:'Viewer'}).filter({hasText:'Playing'}).waitFor();
+  await online.getByRole('columnheader',{name:'Connected since'}).waitFor();
+  const started=online.getByRole('row').filter({hasText:'Viewer'}).locator('[data-label="Connected since"]');
+  const connectedAt=await started.innerText();
+  assert.ok(connectedAt && !connectedAt.includes('Invalid'));
+  assert.equal(Number(await page.locator('.online-sessions h4 span').innerText()),await online.locator('tbody tr').count());
   assert.equal(await online.getByRole('row').filter({hasText:'Viewer'}).count(),1,'reloads reuse the same tab presence');
   await page.locator('.activity-events').getByRole('row').filter({hasText:'Started playback'}).waitFor();
   assert.equal((await guest.request.get(base+'/api/accounts/activity')).status(),403);
   await view.goto(base+'/settings#account');await view.locator('.account-profile').waitFor();
   assert.equal(await view.locator('#settings-nav-admin,#settings-nav-activity,#settings-nav-accounts').count(),0);
   await page.getByRole('button',{name:'Refresh',exact:true}).click();await online.getByRole('row').filter({hasText:'Viewer'}).filter({hasText:'Online'}).waitFor();
+  const target=online.getByRole('row').filter({hasText:'Viewer'});
+  await target.getByText('127.0.0.1',{exact:true}).waitFor();
+  assert.equal(await started.innerText(),connectedAt,'playback state changes preserve the session start time');
   for(const width of [1440,390]){
     await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'activity fits '+width);
     await page.screenshot({path:join(repo,`node_modules/.cache/admin-activity-${width}.png`)});
   }
+  await target.getByRole('button',{name:'Sign out session'}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'Sign out session'}).click();
+  await target.waitFor({state:'detached'});
+  await view.reload();await login(view,'viewer');
   await page.setViewportSize({width:1440,height:1000});await page.goto(base+'/settings#accounts');await page.getByRole('button',{name:'Edit Viewer',exact:true}).click();await page.getByRole('tab',{name:'Activity',exact:true}).click();await page.getByRole('button',{name:'Refresh',exact:true}).click();
   assert.equal(await page.locator('.activity-events').getByRole('row').filter({hasText:'Owner'}).count(),0,'user activity is filtered');
   await page.getByRole('tab',{name:'Data',exact:true}).click();await page.getByRole('button',{name:'Sign out devices',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Sign out devices',exact:true}).click();

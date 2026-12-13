@@ -11,15 +11,20 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/metadata/*"],
+    "run_worker_first": ["/api/metadata/*", "/api/rtc/*"],
     "not_found_handling": "404-page"
   },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "SignalingRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SignalingRoom"] }],
   "ratelimits": [
+    { "name": "ROOM_LIMIT", "namespace_id": "1907140061", "simple": { "limit": 30, "period": 60 } },
     { "name": "METADATA_CLIENT_LIMIT", "namespace_id": "1907140057", "simple": { "limit": 12, "period": 60 } },
     { "name": "METADATA_LOCATION_LIMIT", "namespace_id": "1907140058", "simple": { "limit": 180, "period": 60 } }
   ],
   "previews": {
+    "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "SignalingRoom" }] },
     "ratelimits": [
+      { "name": "ROOM_LIMIT", "namespace_id": "1907140062", "simple": { "limit": 30, "period": 60 } },
       { "name": "METADATA_CLIENT_LIMIT", "namespace_id": "1907140059", "simple": { "limit": 12, "period": 60 } },
       { "name": "METADATA_LOCATION_LIMIT", "namespace_id": "1907140060", "simple": { "limit": 60, "period": 60 } }
     ]

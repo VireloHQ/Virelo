@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { AccountError, Accounts, hashPassword, verifyPassword } from './accounts.js';
+import { AccountError, Accounts, hashPassword, sessionDigest, verifyPassword } from './accounts.js';
 import type { Account, AuthStatus, CatalogScope } from './auth-types.js';
 import type { VireloDB } from './db.js';
 import { requestHostname, isLoopbackAddress } from './request-security.js';
@@ -42,10 +42,10 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
   app.decorateRequest('catalogScope', null);
   app.decorateRequest('activityAcknowledged',0);
   const attempts = new Map<string, { count: number; until: number }>();
-  const streams = new Map<number, Set<{reply:FastifyReply;token:string|undefined}>>();
+  const streams = new Map<number, Set<{reply:FastifyReply;digest:string}>>();
   const disconnect = (id: number, session?:string) => {
     const active = streams.get(id);
-    active?.forEach(entry => { if (!session || entry.token === session) { entry.reply.raw.destroy(); active.delete(entry); } });
+    active?.forEach(entry => { if (!session || entry.digest === session) { entry.reply.raw.destroy(); active.delete(entry); } });
     if (!active?.size) streams.delete(id);
   };
   const throttle = (request: FastifyRequest) => {
@@ -61,7 +61,8 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (admin && !user.isAdmin) throw new AccountError('Administrator access is required.', 403);
     return user;
   };
-  const status = (request: FastifyRequest): AuthStatus => ({ setupRequired: !accounts.hasAccounts(), localAccess: directLocal(request), user: request.account, monitoring:activity.policy() });
+  const status = (request: FastifyRequest): AuthStatus => ({ setupRequired: !accounts.hasAccounts(), localAccess: directLocal(request),
+    user:request.account ? {...request.account,avatar:accounts.avatar(request.account.id)} : null, monitoring:activity.policy() });
   const beginSession = (request: FastifyRequest, reply: FastifyReply, user: Account) => {
     const value=accounts.createSession(user);
     cookie(reply, request, value);
@@ -108,8 +109,8 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
       if ((path.startsWith('/playback/') || /\/(?:transcode|quality|audio)\//.test(path)) && !user.permissions.transcode) return deny();
       if (/\/metadata(?:\/|$)/.test(path) && !user.permissions.manageMetadata) return deny();
       if (resource || path.endsWith('/stream')) {
-        const active = streams.get(user.id) || new Set<{reply:FastifyReply;token:string|undefined}>();
-        const entry = {reply,token:token(request)};
+        const active = streams.get(user.id) || new Set<{reply:FastifyReply;digest:string}>();
+        const entry = {reply,digest:sessionDigest(token(request)!)};
         active.add(entry); streams.set(user.id, active);
         reply.raw.once('close', () => { active.delete(entry); if (!active.size && streams.get(user.id) === active) streams.delete(user.id); });
       }
@@ -143,7 +144,7 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (accounts.hasAccounts()) throw new AccountError('Setup is already complete.', 409);
     throttle(request);
     const body = object(request.body), password = await hashPassword(body.password);
-    return beginSession(request, reply, accounts.save({ username: body.username, displayName: body.displayName }, password, undefined, true));
+    return beginSession(request, reply, accounts.save({ username: body.username, displayName: body.displayName, avatar:body.avatar }, password, undefined, true));
   });
   app.post('/api/auth/login', async (request, reply) => {
     throttle(request);
@@ -157,7 +158,7 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     return beginSession(request, reply, user);
   });
   app.post('/api/auth/logout', async (request, reply) => {
-    const value = token(request); if (value) { accounts.logout(value); if (request.account) disconnect(request.account.id,value); }
+    const value = token(request); if (value) { accounts.logout(value); if (request.account) disconnect(request.account.id,sessionDigest(value)); }
     if(request.account)activity.record(request.account.id,'auth.logout',null,null,request.activityAcknowledged);
     cookie(reply, request);
     return { ok: true };
@@ -179,7 +180,7 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
     if (!await verifyPassword(body.currentPassword, accounts.passwordHash(user.id))) throw new AccountError('Current password is incorrect.', 400);
     const password = body.password === undefined ? undefined : await hashPassword(body.password);
     fresh(request);
-    const updated = accounts.save({ username: body.username, displayName: body.displayName }, password, user.id);
+    const updated = accounts.save({ username: body.username, displayName: body.displayName, avatar:body.avatar }, password, user.id);
     disconnect(user.id);
     activity.record(user.id,'account.profile_updated',user.id,null,request.activityAcknowledged);
     return beginSession(request, reply, updated);
@@ -238,14 +239,20 @@ export function registerAccounts(app: FastifyInstance, db: VireloDB, isPublicHos
       mediaId=positive(body.mediaId,'video ID');
       if(!user.permissions.play||!db.getMedia(mediaId,accounts.scope(user)))throw new AccountError('Video unavailable.',404);
     }else if(body.mediaId!==null)throw new AccountError('Invalid activity report.');
-    return activity.heartbeat(user,token(request)!,{tabId:body.tabId,noticeVersion:body.noticeVersion,state:body.state,mediaId,position:body.position} as ActivityHeartbeat);
+    return activity.heartbeat(user,token(request)!,{tabId:body.tabId,noticeVersion:body.noticeVersion,state:body.state,mediaId,position:body.position} as ActivityHeartbeat,body.ipNotice===true?request.raw.socket.remoteAddress?.replace(/^::ffff:/i,''):undefined);
   });
   app.get('/api/accounts/monitoring',async()=>activity.policy());
   app.post('/api/accounts/monitoring',async request=>activity.configure(object(request.body),fresh(request,true).id));
   app.get('/api/accounts/activity',async request=>{
     fresh(request,true);
     const query=request.query as {userId?:string;before?:string};
-    return {policy:activity.policy(),active:activity.active(request.catalogScope!),...activity.events(request.catalogScope!,query.userId===undefined?undefined:positive(query.userId,'user ID'),query.before===undefined?undefined:positive(query.before,'cursor'))};
+    return {policy:activity.policy(),active:activity.active(request.catalogScope!,token(request)!),...activity.events(request.catalogScope!,query.userId===undefined?undefined:positive(query.userId,'user ID'),query.before===undefined?undefined:positive(query.before,'cursor'))};
+  });
+  app.delete<{Params:{id:string}}>('/api/accounts/activity/sessions/:id',async request=>{
+    fresh(request,true);
+    const target=activity.revokeSession(request.params.id,token(request)!);
+    disconnect(target.userId,target.digest);
+    return {ok:true};
   });
   app.delete('/api/accounts/activity',async request=>{
     const user=fresh(request,true);activity.clearEvents();activity.record(user.id,'activity.cleared',null,null,request.activityAcknowledged);return {ok:true};

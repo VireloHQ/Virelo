@@ -1,0 +1,8 @@
+.communication-body input { width:100%; min-width:0; font-size:14px; }
+.share-qr { display:grid; place-items:center; min-height:256px; }
+.share-qr img { max-width:100%; object-fit:contain; border-radius:16px; }
+.share-trigger { min-height:44px; white-space:nowrap; }
+.share-trigger>svg { width:20px; height:20px; flex:none; }
+.communication-download { margin-right:auto; align-self:center; text-decoration:underline; text-underline-offset:4px; }
+
+.communication-body .input.share-link { min-height:44px; border-radius:8px; }

@@ -18,11 +18,35 @@ Users arriving at `virelo.riyo.me/app` with saved data can export it before open
 
 This repository contains the standalone player. The official marketing website and setup pages are maintained separately and are not part of this open-source distribution. Building or self-hosting the player does not require private website source or credentials.
 
-Video files are read through browser file APIs. They are not copied to Virelo, uploaded to a server, or sent to a third party.
+Video files are read through browser file APIs. Local playback sends no media off the device.
+
+### WebRTC hosting
+
+1. Add or reconnect your video folders. Open the user icon beside Settings or turn on **Settings → Sharing → Host your library**. Set a unique password of at least 12 characters for `admin`. This does not start sharing. Local playback is still account-free.
+2. In **Settings → Libraries**, turn on **Sharing** for the folders to publish. This switch is independent of **Show on Home** and **Online metadata**. New folders are private by default.
+3. In **Settings → Admin → Account Manager**, choose **Add user**. Enter credentials under **Profile** and grant access under **Libraries**. **All libraries, including future additions** covers only libraries you explicitly share. Without it, an empty selection grants no access. Give viewers their own credentials separately from the link.
+4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL and QR code. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
+5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. The selection stays in this tab across navigation and stops. Closing or reloading ends the session and clears the selection. The next start in the same browser profile reuses the URL and QR. Reset hosting accounts or clear site data to retire the link.
+
+The host can change **Libraries → Sharing** during a session. Connected viewers see only folders both shared and allowed for their account. Turning a folder off blocks new reads and removes it from the viewer catalog. Already received data cannot be recalled. A manual scan refreshes the published catalog. No restart or new link is needed.
+
+As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
+
+The profile menu opens account management, activity and sharing for a signed-in host. Signing out of the local administrator locks those controls in this tab. Use **Stop hosting** to disconnect viewers. Reloading the page requires a fresh administrator sign-in.
+
+Choose a face and background color or crop an image under **Edit profile picture** when setting up the administrator, adding a user or editing a profile in Account Manager. Virelo accepts JPEG, PNG and WebP files up to 12 MB. Drag or use arrow keys to position the image and adjust the zoom. Save the account to keep the result.
+
+Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Personal state is separate for each invitation and user on that device. Viewers cannot manage host folders or accounts.
+
+On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
+
+The browser remembers a sign-in for up to seven days across stops and restarts. Use **Settings → Account → Sign out** on shared devices. Reopen the saved URL or choose **Try again** after hosting resumes. Changing a password or deleting an account invalidates its saved sign-ins. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
+
+Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Playback uses service workers and the viewing browser's native codecs. Conversion of a remote file is unavailable. See [Privacy](PRIVACY.md) before sharing.
 
 ## Features
 
-- Share the app using the labelled button in Settings → Sharing or beside video actions. The locally generated QR has rounded modules/corners and a centered Virelo logo embedded in the downloadable PNG. This opens Virelo on another device; it does not transfer local videos, folders, playlists or permissions.
+- Outside hosting, **Settings → Sharing** shares the app and video links work in the same browser profile. QR codes are generated locally and downloadable as PNG.
 - Optional **Settings → Playback → Volume leveling**, also available in the player's Audio menu, attenuates loud audio without amplifying quiet recordings. It is off by default, saved on this device and shared by normal videos, Shorts and selected tracks. Manual volume/mute still apply and the 30ms lookahead is unchanged.
 - **Settings → Libraries → Analyze audio during scans** optionally measures each audio track's integrated LUFS and true peak. It is off by default; long scans take longer. Cached measurements allow constant, non-positive gain targeting −18 LUFS with −3dB peak headroom, preserving each video's quiet/loud contrast. Unanalyzed tracks use live stereo estimates. Source files are never changed or uploaded; browser audio processing support is required.
   Browser analysis currently supports files smaller than 2 GB, up to 64 audio tracks, 8 channels and 192 kHz. Larger or unsupported recordings keep live leveling; the self-hosted server can analyze larger files with native FFmpeg.
@@ -37,7 +61,7 @@ Video files are read through browser file APIs. They are not copied to Virelo, u
 - Local AVI playback and thumbnails, including Xvid/DivX, with on-demand AVC/AAC conversion, selectable audio, quality changes and seeking. Original video files are never rewritten.
 - Responsive Home, Library, Favorites, Details, Player, and Shorts views.
 - In **Settings → App**, install Virelo as a web app or follow your browser's install instructions. **Check for updates** leaves the current tab running; choose **Reload to update** when you're ready to stop playback and switch to the new version.
-- No accounts, analytics, advertising, or video uploads.
+- No account required for local playback. No analytics, advertising or uploads to Virelo.
 
 ### Online metadata
 
@@ -51,7 +75,7 @@ Matched titles, years, descriptions and posters are stored only in this browser 
 
 ## Appearance
 
-Open **Settings → Appearance** to choose Virelo, Streamline, Theater or Centerstage controller layouts and an accent color. Custom colors are adjusted for readable controls. Appearance settings are stored in this browser; there are no accounts or server-side preferences. Controller layouts apply to normal videos; Shorts keep their vertical controls. No video files are changed.
+Open **Settings → Appearance** to choose Virelo, Streamline, Theater or Centerstage controller layouts and an accent color. Custom colors are adjusted for readable controls. Appearance settings are stored in this browser independently of hosting accounts. Controller layouts apply to normal videos. Shorts keep their vertical controls. No video files are changed.
 
 ## Browser behavior
 
@@ -180,7 +204,11 @@ Connect the existing `virelo-web` Worker to `VireloHQ/Virelo` with Workers Build
 
 Install dependencies from the repository root and include development dependencies. Preserve the existing Worker and both custom domains. See [Workers Builds monorepos](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/#monorepos) and [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
 
-Only `/api/metadata/*` uses the Worker script. Other routes and the offline player remain static. To enable search for a deployment, configure the TMDB **API Read Access Token** as the runtime secret `TMDB_READ_TOKEN`; set test credentials on the specific Preview rather than production or the shared Preview base. Do not add this token to client code or Git. Search fails closed without its secret and rate-limit bindings. For a static-only mirror, playback still works; online lookup is unavailable. Per-client and per-location limits protect the shared token, but Cloudflare's counters are not a strict global cap.
+The Worker handles `/api/metadata/*` and WebSocket signaling at `/api/rtc/*`. Hosting requires the `ROOMS` Durable Object binding, the initial `SignalingRoom` migration and `ROOM_LIMIT` from `wrangler.jsonc`. Preview environments use separate bindings. No video storage, signaling database writes or TURN credentials are needed. A static-only mirror can still play local files.
+
+To exercise the full flow locally, run `npm run build -w apps/web` then `npx wrangler dev --local --config apps/web/wrangler.jsonc --port 8873` at the repository root. In another terminal run `node apps/web/scripts/audit-hosting.mjs` with FFmpeg and Playwright Chromium available. The audit uses isolated profiles and generated video.
+
+To enable metadata search for a deployment, configure the TMDB **API Read Access Token** as the runtime secret `TMDB_READ_TOKEN`. Keep test credentials on the specific Preview. Do not add this token to client code or Git. Search fails closed without its secret and rate-limit bindings. Per-client and per-location limits protect the shared token, but Cloudflare's counters are not a strict global cap.
 
 TMDB attribution appears under **Settings → Privacy → Credits**. The unmodified logo in `web/public/brands/tmdb.svg` comes from [TMDB's official attribution page](https://www.themoviedb.org/about/logos-attribution) and is not covered by the app's AGPL.
 

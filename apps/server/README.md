@@ -356,6 +356,8 @@ Local-only startup explains how to enable network access. Displayed addresses do
 
 The npm server requires a local Virelo account. On first use (including upgrades), open the server's localhost address **on the PC running Virelo** to create the first administrator. Remote devices cannot claim an unconfigured server. Existing favorites and watch history are copied to this first account; video files and libraries are preserved.
 
+The profile icon beside Settings opens your account and sign-out actions. **Edit profile picture** lets you choose a face and background color or upload a JPEG, PNG or WebP up to 12 MB. Drag or use arrow keys to adjust the crop, then choose **Use this picture** and save the account. Administrators can also set a picture during initial setup and when creating or editing a user.
+
 In **Settings → Account Manager**, administrators can search the user table and
 edit each account through Profile, Libraries, Permissions, Data and Activity tabs.
 They can add, disable or delete users, reset passwords, promote administrators,
@@ -373,6 +375,13 @@ online/playback status and retained sign-in, playback and operation logs. It is
 off by default. Users receive a notice before sign-in and in the application;
 sessions are recorded only after acknowledging the current notice. **Activity**
 shows current sessions and past events, with user filtering and log deletion.
+**Online now** counts active logins, grouping tabs that share a session. **Connected since** starts at the first
+acknowledged heartbeat. A tab may remain listed for up to 90 seconds after its
+last update. A saved login alone does not count as online.
+The IP column shows the direct network peer, which may be a reverse proxy.
+**Sign out session** revokes the selected login and closes its active media
+streams. Tabs sharing the login are signed out together. Independent logins
+for the same account remain valid. Use normal sign-out for your own session.
 Retention defaults to 30 days (7/30/90 selectable), with at most 10,000 events.
 Playback state is client-reported, not a tamper-proof audit. See [PRIVACY.md](PRIVACY.md)
 for the exact collection and deletion behavior.

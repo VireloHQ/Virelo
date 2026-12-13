@@ -1,0 +1,5 @@
+.account-form { display:flex; flex-direction:column; align-items:stretch; gap:10px; }
+.account-form label { font-size:14px; font-weight:600; margin-top:12px; }
+.account-form small,.account-help { color:var(--text-muted); font-size:12px; line-height:1.5; }
+.account-form > .button { margin-top:16px; }
+.account-form .error-copy { color:#ffb4ab; margin-top:8px; }

@@ -9,7 +9,7 @@ import type { Account, AuthStatus } from '../../../src/auth-types';
 import '../accounts.css';
 import { ActivityDisclosure, ActivityReporter } from './ActivityDisclosure';
 import { AccountLanguage } from './AccountLanguage';
-import { LanguageSelect } from '@virelo/web-ui/components/LanguageSettings.tsx';
+import { AccountEntry, SignInFields, AvatarPicker } from '@virelo/web-ui/components/AccountEntry.tsx';
 
 interface SessionContext { user: Account; localAccess: boolean; monitoring?:AuthStatus['monitoring']; refresh: () => Promise<void>; logout: () => Promise<void> }
 const Context = createContext<SessionContext | null>(null);
@@ -77,20 +77,17 @@ export function AccountSession({ children }: {children:ReactNode}) {
     queueClientRef={queueClientRef}
     session={{user:query.data.user,localAccess:query.data.localAccess,monitoring:query.data.monitoring,refresh,logout}}>{children}</PrivateSession>;
   const connectionError = query.isError || (query.isPending && query.errorUpdatedAt > 0);
-  return <div className={`account-entry app-shell${query.isPending || connectionError ? ' account-connection' : ''}`}>
-    <header className="account-entry-header">
-      <a className="account-brand" href="/" aria-label={t("Virelo")}><img src="/virelo-icon-180.png?v=ribbon-1" alt=""/>{t("Virelo")}</a>
-      <LanguageSelect/>
-    </header>
+  return <AccountEntry home="/" connecting={query.isPending || connectionError}>
     {connectionError
       ? <section className="account-status" aria-labelledby="connection-error-title"><h1 id="connection-error-title">{t("Cannot reach your server")}</h1><p>{t("Check that Virelo is running, then try again.")}</p><Button isPending={query.isFetching} onPress={()=>void query.refetch()}>{query.isFetching ? t("Connecting…") : t("Try again")}</Button></section>
       : query.isPending ? <div className="account-status"><p role="status">{t("Connecting to your server…")}</p></div>
       : query.data && <SignIn key={String(query.data.setupRequired)} status={query.data} onDone={status=>{client.setQueryData(sessionKey,status);notify();}}/>}
-  </div>;
+  </AccountEntry>;
 }
 
 function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus)=>void}) {
   useLocale();
+  const [avatar,setAvatar]=useState<string>();
   const [username,setUsername] = useState(''), [displayName,setDisplayName] = useState('');
   const [password,setPassword] = useState(''), [confirmation,setConfirmation] = useState('');
   const [pending,setPending] = useState(false), [error,setError] = useState('');
@@ -106,7 +103,7 @@ function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus
     if (!username.trim() || !password) { setError('Enter your username and password.'); return; }
     if (setup && password !== confirmation) { setError('The passwords do not match.'); return; }
     busy.current = true; setPending(true);
-    try { onDone(await (setup ? api.setupAccount({username,displayName:displayName.trim() || username,password}) : api.signIn({username,password,noticeVersion:status.monitoring?.revision}))); }
+    try { onDone(await (setup ? api.setupAccount({avatar,username,displayName:displayName.trim() || username,password}) : api.signIn({username,password,noticeVersion:status.monitoring?.revision}))); }
     catch (error) { setError(error instanceof Error ? error.message : 'Could not sign in. Try again.'); }
     finally { busy.current = false; setPending(false); }
   };
@@ -114,9 +111,10 @@ function SignIn({ status, onDone }: {status:AuthStatus;onDone:(status:AuthStatus
     <h1>{setup?t("Create administrator"):t("Welcome back")}</h1>
     <p>{setup?t("Create the administrator who manages accounts and library access. Existing favorites and watch history will belong to this account."):t("Sign in to your Virelo server. Accounts are stored on this PC, not in the cloud.")}</p>
     <ActivityDisclosure policy={status.monitoring}/>
-    <label htmlFor="sign-in-username">{t("Username")}</label><Input id="sign-in-username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} value={username} onChange={event=>setUsername(event.target.value)} disabled={pending} autoFocus/>
+    {setup && <AvatarPicker value={avatar} name={username} disabled={pending} onChange={setAvatar}/>}
+    <SignInFields pending={pending} setup={setup} username={username} password={password} onUsername={setUsername} onPassword={setPassword}>
     {setup && <><label htmlFor="sign-in-name">{t("Display name")}</label><Input id="sign-in-name" autoComplete="nickname" maxLength={80} value={displayName} onChange={event=>setDisplayName(event.target.value)} disabled={pending}/></>}
-    <label htmlFor="sign-in-password">{t("Password")}</label><Input id="sign-in-password" type="password" autoComplete={setup?'new-password':'current-password'} maxLength={256} value={password} onChange={event=>setPassword(event.target.value)} disabled={pending}/>
+    </SignInFields>
     {setup && <><label htmlFor="sign-in-confirm">{t("Confirm password")}</label><Input id="sign-in-confirm" type="password" autoComplete="new-password" value={confirmation} onChange={event=>setConfirmation(event.target.value)} disabled={pending}/></>}
     {error && <p className="error-copy" role="alert">{t(error)}</p>}
     <Button type="submit" isPending={pending} isDisabled={pending}>{setup?t("Create administrator"):t("Sign in")}</Button>

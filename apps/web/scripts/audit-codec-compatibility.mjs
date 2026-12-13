@@ -107,7 +107,10 @@ try {
     await page.evaluate(()=>{File.prototype.slice=window.__nativeFileSlice;});
     await warning.getByRole('button',{name:'Dismiss message'}).click();
     check(!await warning.count(),width+' non-blocking warning can be dismissed');
-    await page.reload();if(width<900)await page.locator('#settings-nav-libraries').click();
+    await page.reload();
+    await page.locator('#library-scan-title').waitFor();
+    if(width<900)check(new URL(page.url()).searchParams.get('section')==='libraries'
+      && !await page.locator('#settings-nav-libraries').isVisible(),width+' reload preserves the Libraries detail view');
     check((await page.evaluate(thumbnailState,legacyIds)).every(Boolean),width+' thumbnail bytes persist across document reload');
     const decoderRequestsBeforeRescan=codecRequests.length;
     await page.getByRole('button',{name:'Scan now',exact:true}).click();await warning.waitFor();

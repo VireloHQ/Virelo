@@ -143,7 +143,9 @@ try {
           const { MediaRow } = await import(shared + 'components/MediaRow.tsx');
           const { MediaCard } = await import('/src/components/MediaCard.tsx');
           const SettingsView = settings ? (await import('/src/views/SettingsView.tsx')).SettingsView : null;
-          const AccountSession = settings && edition === 'server' ? (await import('/src/components/AccountSession.tsx')).AccountSession : null;
+          const AccessProvider = !settings ? null : edition === 'server'
+            ? (await import('/src/components/AccountSession.tsx')).AccountSession
+            : (await import('/src/hosting/HostAccess.tsx')).HostAccess;
           const h = React.createElement;
           const items = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, library_id: 1,
             title: `Preview ${index + 1}`, kind: 'video', duration: short ? 2 : 24,
@@ -176,7 +178,7 @@ try {
           }
           const rootRoute = createRootRoute();
           const fixtureRoute = createRoute({ getParentRoute: () => rootRoute, path: '/__preview-audit',
-            component: AccountSession ? () => h(AccountSession, null, h(Fixture)) : Fixture });
+            component: AccessProvider ? () => h(AccessProvider, null, h(Fixture)) : Fixture });
           const watchRoute = createRoute({ getParentRoute: () => rootRoute,
             path: edition === 'web' ? '/app/watch/$mediaId' : '/watch/$mediaId',
             validateSearch: search => ({ resumeSession: search.resumeSession }), component: () => h('p', null, 'Navigated to video') });

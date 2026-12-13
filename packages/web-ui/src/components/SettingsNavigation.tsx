@@ -1,7 +1,18 @@
 import { t, useLocale } from '@edition/i18n';
-import { CaretRight, type Icon } from '@phosphor-icons/react';
+import { CaretRight, DeviceMobile, Eye, Folders, Info, Palette, PlayCircle, QrCode, UserCircle, type Icon } from '@phosphor-icons/react';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import { cssTimeToMilliseconds } from '../utils/motion-time';
+
+export const settingsItems = {
+  account: { id:'account', label:'Account', description:'Your name, password and sign-in', icon:UserCircle, group:'General' },
+  libraries: { id:'libraries', label:'Libraries', description:'Folders and automatic scanning', icon:Folders, group:'General' },
+  playback: { id:'playback', label:'Playback', description:'What plays next', icon:PlayCircle, group:'General' },
+  appearance: { id:'appearance', label:'Appearance', description:'Player style and accent color', icon:Palette, group:'General' },
+  sharing: { id:'sharing', label:'Sharing', description:'Links and QR codes for other devices', icon:QrCode, group:'General' },
+  about: { id:'about', label:'About', description:'Source and license', icon:Info, group:'General' },
+  activity: { id:'activity', label:'Activity', description:'Online sessions and activity logs', icon:Eye, group:'Admin' },
+  shorts: { id:'shorts', label:'Shorts', description:'Videos in your vertical feed', icon:DeviceMobile, group:'Admin' },
+} as const;
 
 interface SettingsSection {
   id: string;
@@ -19,6 +30,7 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
 }) {
   useLocale();
   const sidebar = useRef<HTMLElement>(null), selection = useRef<HTMLSpanElement>(null);
+  const sectionOrder = sections.map(section => section.id).join(',');
   const pointerSelection = useRef(false);
   const animations = useRef<{ selection?: Animation; panel?: Animation }>({});
   useLayoutEffect(() => {
@@ -32,7 +44,15 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
     pointerSelection.current = false;
     const move = (animate: boolean) => {
       if (!nav.getClientRects().length) return;
-      const target = `translateY(${active.offsetTop}px) scaleY(${active.offsetHeight})`;
+      const top = active.offsetTop, height = active.offsetHeight;
+      // Scroll only the list, and only as far as needed for deep links, resize
+      // or navigation from another panel. Keep a visible row under the pointer.
+      if (nav.scrollHeight > nav.clientHeight) {
+        const gap = 4;
+        if (top < nav.scrollTop) nav.scrollTop = top - gap;
+        else if (top + height > nav.scrollTop + nav.clientHeight) nav.scrollTop = top + height - nav.clientHeight + gap;
+      }
+      const target = `translateY(${top}px) scaleY(${height})`;
       if (marker.style.transform === target) return;
       const current = getComputedStyle(marker).transform, ready = nav.dataset.selectionReady === 'true';
       animations.current.selection?.cancel();
@@ -53,9 +73,12 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
       void animations.current.panel.finished.catch(() => {});
     }
     const resize = new ResizeObserver(() => move(false));
-    resize.observe(nav); resize.observe(active);
+    // A new admin group or a wrapped label can move the active row without
+    // changing the fixed viewport of the list or the active row's height.
+    resize.observe(nav);
+    nav.querySelectorAll('.settings-nav-item,.settings-nav-group').forEach(row => resize.observe(row));
     return () => resize.disconnect();
-  }, [activeSection, detailOpen]);
+  }, [activeSection, detailOpen, sectionOrder]);
   useEffect(() => () => {
     animations.current.selection?.cancel();
     animations.current.panel?.cancel();

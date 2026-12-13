@@ -1,5 +1,15 @@
+.app-shell .settings-layout {
+  display:grid;
+  grid-template-columns:clamp(240px,20vw,280px) minmax(0,1fr);
+  gap:clamp(32px,3.5vw,56px);
+  align-items:start;
+}
+@media (max-width:900px) {
+  .app-shell .settings-layout { display:block; }
+}
+
 .navigation-group { display:contents; }
-.navigation-group-label,.navigation-account,.navigation-settings-label,.navigation-search-label { display:none; }
+.navigation-group-label,.navigation-settings-label,.navigation-search-label { display:none; }
 
 .app-shell .topbar .desktop-nav :is(a,button):focus-visible,
 .app-shell .settings-nav-item:focus-visible {
@@ -69,21 +79,7 @@
   .app-shell[data-navigation="sidebar"] .settings-button[aria-current="page"] {
     background:var(--rail-active)!important; color:var(--text)!important;
   }
-  [data-navigation="sidebar"] .navigation-account {
-    display:block; flex:none; border-block-start:1px solid var(--line); margin-block-start:8px; padding-block-start:8px;
-  }
-  .navigation-account a {
-    display:grid; grid-template-columns:34px minmax(0,1fr) 15px; gap:9px; align-items:center; min-height:52px;
-    padding-inline:8px; color:var(--text); border-radius:8px;
-  }
-  .navigation-account a:hover { background:var(--control-hover); }
-  .navigation-account a:focus-visible { outline:2px solid var(--color-focus); outline-offset:-2px; }
-  .navigation-account-avatar { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--surface-3); color:var(--text); }
-  .navigation-account-avatar svg { width:22px; height:22px; }
-  .navigation-account-copy :is(strong,small) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .navigation-account-copy strong { font-size:14px; font-weight:600; }
-  .navigation-account-copy small { font-size:12px; color:var(--text-muted); }
-  .navigation-account-arrow { width:15px; height:15px; color:var(--text-muted); }
+
 }
 
 @media (min-width:901px) and (max-width:1280px) {
