@@ -408,6 +408,17 @@ try {
   await second.locator('.player video').waitFor();
   await button(waiting,'Try again').click();
   await waiting.locator('[name=password]').waitFor();
+  await button(host,'Connect to host').click();
+  const connectDialog=host.getByRole('dialog',{name:'Connect to host'});
+  await host.locator('#host-code').fill(url);
+  await button(connectDialog,'Connect').click();
+  await connectDialog.getByRole('alert').waitFor();
+  await host.locator('#host-code').fill(crypto.randomUUID().replaceAll('-',''));
+  await button(connectDialog,'Connect').click();
+  await button(host.getByRole('alertdialog'),'Cancel').click();
+  await button(connectDialog,'Cancel').click();
+  assert.equal(host.context().pages().length,1);
+  assert.equal(await guest.locator('.home-feature').count(),1);
   await host.reload();
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));

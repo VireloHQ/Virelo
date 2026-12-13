@@ -1,4 +1,8 @@
 {
+  "This tab is already hosting that library.": "此标签页正在共享该媒体库。",
+  "Stop hosting and connect?": "停止共享并连接？",
+  "Stop hosting and connect": "停止共享并连接",
+  "Connecting in this tab will stop hosting and disconnect your viewers.": "在此标签页连接将停止共享，并断开所有观看者的连接。",
   "Host code": "主机代码",
   "Copy host code": "复制主机代码",
   "Connect to host": "连接到主机",

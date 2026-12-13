@@ -22,7 +22,9 @@ export function HostSignIn({settings}:{settings:HostingState}) {
 }
 
 function ConnectToHost({settings}:{settings:HostingState}) {
-  const [invalid,setInvalid]=useState(false);
+  const [error,setError]=useState('');
+  const [pendingUrl,setPendingUrl]=useState('');
+  const ownInvitation=useInvitation();
   const title=t("Connect to host");
   function connect(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,12 +38,19 @@ function ConnectToHost({settings}:{settings:HostingState}) {
       } catch { invitation=''; }
     }
     if (!/^[a-f0-9]{32}(?:\/[1-9]\d*)?$/.test(invitation)) {
-      setInvalid(true);
+      setError('Enter a valid host code or a share link from this site.');
       return;
     }
     const url=base+'#share='+invitation;
-    if (settings.active) window.open(url,'_blank','noopener,noreferrer');
-    else location.assign(url);
+    if (ownInvitation && (url===ownInvitation || url.startsWith(ownInvitation+'/'))) {
+      setError('This tab is already hosting that library.');
+      return;
+    }
+    if (settings.active) {
+      setPendingUrl(url);
+      return;
+    }
+    location.assign(url);
     settings.dismissLogin();
   }
   return <Modal isOpen onOpenChange={open=>{if (!open) settings.dismissLogin();}}>
@@ -53,14 +62,24 @@ function ConnectToHost({settings}:{settings:HostingState}) {
             <Modal.Body className="virelo-confirm-body account-form">
               <label htmlFor="host-code">{t("Host code or share link")}</label>
               <Input id="host-code" name="host" autoFocus required autoComplete="off" spellCheck={false}
-                onChange={()=>setInvalid(false)} aria-invalid={invalid}/>
-              {invalid && <p role="alert" className="error-copy">{t("Enter a valid host code or a share link from this site.")}</p>}
+                onChange={()=>setError('')} aria-invalid={!!error}/>
+              {error && <p role="alert" className="error-copy">{t(error)}</p>}
             </Modal.Body>
             <div className="host-sign-in-actions">
               <Button type="button" variant="secondary" onPress={settings.dismissLogin}>{t("Cancel")}</Button>
               <Button type="submit">{t("Connect")}</Button>
             </div>
           </form>
+          {pendingUrl && <ConfirmationDialog initialOpen="keyboard" triggerLabel={title}
+            title={t("Stop hosting and connect?")} confirmLabel={t("Stop hosting and connect")}
+            onAfterClose={()=>setPendingUrl('')}
+            onConfirm={async()=>{
+              stopHosting();
+              location.assign(pendingUrl);
+              settings.dismissLogin();
+            }}>
+            <p>{t("Connecting in this tab will stop hosting and disconnect your viewers.")}</p>
+          </ConfirmationDialog>}
         </Modal.Dialog>
       </Modal.Container>
     </Modal.Backdrop>

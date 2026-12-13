@@ -1,3 +1,4 @@
+import { UserCircle, UsersThree } from '@phosphor-icons/react';
 import { useNavigate } from '@tanstack/react-router';
 import { AppNavigation } from '@virelo/web-ui/components/AppNavigation.tsx';
 import { ProfileMenu } from '@virelo/web-ui/components/ProfileMenu.tsx';
@@ -12,7 +13,7 @@ export function Header() {
   const settings=(hash:string)=>()=>{void navigate({to:'/settings',hash});};
   return <AppNavigation base="" notifications={<NotificationBell/>} account={session &&
     <ProfileMenu user={session.user} signOut={session.logout} actions={[
-      {label:t("Account"),open:settings('account')},
-      ...(session.user.isAdmin?[{label:t("Account Manager"),open:settings('accounts')}]:[])
+      {label:t("Account"),icon:UserCircle,open:settings('account')},
+      ...(session.user.isAdmin?[{label:t("Account Manager"),icon:UsersThree,open:settings('accounts')}]:[])
     ]}/>}/>;
 }
