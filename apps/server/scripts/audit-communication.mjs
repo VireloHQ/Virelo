@@ -61,6 +61,27 @@ const auditSettingsNavigation=async(page,mode)=>{
   await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-current')==='page',await page.locator('.settings-nav-item').last().getAttribute('id'));
   check(await page.evaluate(count=>window.__settingsMotion.length===count,before),mode+' reduced-motion settings navigation remains immediate');
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize({width:1280,height:660});
+  const sidebar=page.locator('.settings-sidebar');
+  const last=sidebar.locator('.settings-nav-item').last();
+  const previous=sidebar.locator('.settings-nav-item').nth(-2);
+  const selectedFits=button=>button.evaluate(element=>{
+    const row=element.getBoundingClientRect(),bounds=element.parentElement.getBoundingClientRect();
+    return element.getAttribute('aria-current')==='page'
+      && row.top>=Math.max(0,bounds.top)-1 && row.bottom<=Math.min(innerHeight,bounds.bottom)+1;
+  });
+  await last.scrollIntoViewIfNeeded();
+  const offset=await sidebar.evaluate(el=>el.scrollTop);
+  for(const target of [previous,last]) {
+    await target.click();
+    await page.waitForFunction(id=>document.getElementById(id)?.matches('[aria-current="page"]'),await target.getAttribute('id'));
+    await page.locator('.settings-selection').evaluate(async el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+    check(offset>0 && Math.abs(await sidebar.evaluate(el=>el.scrollTop)-offset)<2 && await selectedFits(target),
+      mode+' lower settings selection stays visible without resetting the sidebar: '+await target.getAttribute('id'));
+  }
+  await page.setViewportSize({width:1024,height:480});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  check(await selectedFits(last),mode+' selected settings row stays visible when the window shrinks');
   await page.setViewportSize({width:390,height:844});
   for(const attempt of [1,2]){
     await page.getByRole('button',{name:'All settings',exact:true}).click();await first.waitFor({state:'visible'});

@@ -30,6 +30,7 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
 }) {
   useLocale();
   const sidebar = useRef<HTMLElement>(null), selection = useRef<HTMLSpanElement>(null);
+  const sectionOrder = sections.map(section => section.id).join(',');
   const pointerSelection = useRef(false);
   const animations = useRef<{ selection?: Animation; panel?: Animation }>({});
   useLayoutEffect(() => {
@@ -43,7 +44,15 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
     pointerSelection.current = false;
     const move = (animate: boolean) => {
       if (!nav.getClientRects().length) return;
-      const target = `translateY(${active.offsetTop}px) scaleY(${active.offsetHeight})`;
+      const top = active.offsetTop, height = active.offsetHeight;
+      // Scroll only the list, and only as far as needed for deep links, resize
+      // or navigation from another panel. Keep a visible row under the pointer.
+      if (nav.scrollHeight > nav.clientHeight) {
+        const gap = 4;
+        if (top < nav.scrollTop) nav.scrollTop = top - gap;
+        else if (top + height > nav.scrollTop + nav.clientHeight) nav.scrollTop = top + height - nav.clientHeight + gap;
+      }
+      const target = `translateY(${top}px) scaleY(${height})`;
       if (marker.style.transform === target) return;
       const current = getComputedStyle(marker).transform, ready = nav.dataset.selectionReady === 'true';
       animations.current.selection?.cancel();
@@ -64,9 +73,12 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
       void animations.current.panel.finished.catch(() => {});
     }
     const resize = new ResizeObserver(() => move(false));
-    resize.observe(nav); resize.observe(active);
+    // A new admin group or a wrapped label can move the active row without
+    // changing the fixed viewport of the list or the active row's height.
+    resize.observe(nav);
+    nav.querySelectorAll('.settings-nav-item,.settings-nav-group').forEach(row => resize.observe(row));
     return () => resize.disconnect();
-  }, [activeSection, detailOpen]);
+  }, [activeSection, detailOpen, sectionOrder]);
   useEffect(() => () => {
     animations.current.selection?.cancel();
     animations.current.panel?.cancel();

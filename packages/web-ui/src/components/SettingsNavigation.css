@@ -18,6 +18,21 @@
 .app-shell .settings-nav-item.active::before { content:""; position:absolute; inset:0 auto 0 0; width:2px; background:var(--text); }
 .app-shell .settings-selection { position:absolute; top:0; left:0; width:100%; height:1px; background:var(--surface-3); border-left:2px solid var(--text); transform-origin:top; pointer-events:none; visibility:hidden; }
 @media (min-width:901px) {
+  .app-shell .settings-view {
+    --settings-heading-gap:clamp(16px,calc(10dvh - 32px),48px);
+    --settings-title-height:44px;
+    padding-block:var(--settings-heading-gap) 24px;
+  }
+  .app-shell .settings-heading { margin-bottom:var(--settings-heading-gap); }
+  .app-shell .settings-heading h1 { line-height:var(--settings-title-height); }
+  /* Keep the list independent of the selected panel's height and page scroll. */
+  .app-shell .settings-sidebar {
+    max-height:max(144px,calc(100dvh - var(--topbar) - 2 * var(--settings-heading-gap) - var(--settings-title-height) - 24px));
+    grid-auto-rows:max-content;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
   .app-shell .settings-sidebar[data-selection-ready=true] .settings-selection { visibility:visible; }
   .app-shell .settings-sidebar[data-selection-ready=true] .settings-nav-item { z-index:1; }
   .app-shell .settings-sidebar>h2 { position:relative; z-index:1; }

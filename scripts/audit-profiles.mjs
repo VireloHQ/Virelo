@@ -38,6 +38,8 @@ try {
         await page.locator('.profile-trigger').click();
         await button(page.locator('.host-sign-in'),'Cancel').click();
         assert.equal(await page.evaluate(()=>localStorage.getItem('virelo-web-host-accounts:v1')),null);
+        await page.goto(webBase+'/app/settings?section=sharing');
+        await page.locator('#settings-nav-sharing.active').waitFor();
         await page.locator('.profile-trigger').click();
       } else await page.getByLabel('Username',{exact:true}).fill('owner');
       await button(page,'Edit profile picture').click();
@@ -70,6 +72,13 @@ try {
       await button(page,'Create administrator').click();
       const trigger=page.locator('.profile-trigger');
       await trigger.locator('.profile-avatar').waitFor();
+      if(web) {
+        await page.locator('#settings-nav-activity').waitFor();
+        assert.ok(await page.locator('#settings-nav-sharing.active').evaluate(row=>{
+          const marker=row.parentElement.querySelector('.settings-selection');
+          return Math.abs(marker.getBoundingClientRect().top-row.getBoundingClientRect().top)<1;
+        }),'the highlight follows Sharing when admin sections appear');
+      }
       assert.equal(await trigger.locator('.profile-avatar').evaluate(el=>el.style.backgroundColor),'rgb(19, 163, 136)');
       await trigger.click();
       await page.locator('.profile-menu').waitFor();
