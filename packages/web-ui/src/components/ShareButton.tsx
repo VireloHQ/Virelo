@@ -5,6 +5,7 @@ import { Check, Copy, ShareNetwork, X } from '@phosphor-icons/react';
 import { Select } from './Select';
 import { shareLink, shareQr } from '@edition/utils/share';
 import './ConfirmationDialog.css';
+import './ShareButton.css';
 import '@edition/components/Communication.css';
 
 interface ShareProps { webOnly?:boolean; currentPage?:boolean; invitation?:string; addresses?:()=>Promise<Array<{url:string;name:string}>>; onSetup?:()=>void; label?:string; path?:string; }
@@ -56,7 +57,7 @@ export function ShareButton({webOnly=false,currentPage=false,invitation,addresse
             <p>{invitation?t("Sign-in and library access are required."):currentPage?t("This video link only works in this browser profile. Other people and devices cannot open the video from it."):webOnly?t("Share the app. Your videos stay on this device."):t("Sign-in and library access are required.")}</p>
             {options.length>1&&<Select label={t("Server address")} value={origin} options={options} onChange={value=>{setOrigin(value);setCopied(false);}}/>}
             <div className="share-qr">{qr?<img src={qr} alt={t("QR code for the share link")} width={256} height={256}/>:<p role="status">{t("Creating QR code…")}</p>}</div>
-            <Input aria-label={t("Share link")} value={url} readOnly onFocus={event=>event.currentTarget.select()}/>
+            <Input className="share-link" aria-label={t("Share link")} value={url} readOnly onFocus={event=>event.currentTarget.select()}/>
             </>}
             {error&&<p className="error-copy" role="alert">{t(error)}</p>}
           </Modal.Body>

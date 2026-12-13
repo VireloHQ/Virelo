@@ -23,8 +23,8 @@ Video files are read through browser file APIs. Local playback sends no media of
 ### WebRTC hosting
 
 1. Add or reconnect your video folders. In **Settings → Sharing**, turn on **Host your library** and set a unique password of at least 12 characters for `admin`. This does not start sharing.
-2. Use **Add user** to create separate viewer accounts and select which libraries each can see. Give viewers their own credentials separately from the link. Keep the admin password private.
-3. Select the libraries for this session and choose **Start hosting**. **Share Virelo** now shows a temporary URL and QR code. Sharing an included video opens that video after sign-in if the account has access. Other video buttons share the session's library link.
+2. In **Settings → Admin → Account Manager**, use **Add user**. Enter credentials under **Profile** and choose the viewer's libraries under **Libraries**. You can edit those permissions later from the same list. Give viewers their own credentials separately from the link. Keep the admin password private.
+3. Return to **Sharing**, select **Libraries to host** for this session and choose **Start hosting**. **Share Virelo** now shows a temporary URL and QR code. Sharing an included video opens that video after sign-in if the account has access. Other video buttons share the session's library link.
 4. Keep this tab open and the device awake. In **Settings → Sharing**, choose **Stop hosting** to disconnect everyone and invalidate the URL. Reloading or closing the host tab also ends the session. Restart to refresh the catalog and issue a new link.
 
 The host tab takes a snapshot of the selected catalog. A viewer sees only libraries included in both the session and their account. Signing in as admin through the link gives read-only access to the session's selection. Account management stays on the host device. Manage users while stopped. To recover a forgotten password, **Reset hosting accounts** removes all hosting accounts from this browser without touching the video library.

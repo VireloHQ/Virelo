@@ -263,6 +263,15 @@ try{
     });
   };
   const verifyQr=async(current,expected)=>{
+    const field=current.getByLabel('Share link',{exact:true});
+    await field.focus();
+    await current.waitForFunction(()=>{
+      const input=document.querySelector('.communication-body .share-link');
+      if(!input)return false;
+      const style=getComputedStyle(input);
+      return style.boxShadow==='none' && style.outlineStyle==='solid' &&
+        parseFloat(style.outlineOffset)<=-parseFloat(style.outlineWidth);
+    });
     await current.locator('.share-qr img').evaluate(image=>image.decode());
     const result=await current.locator('.share-qr img').evaluate((image,expected)=>{
       const canvas=document.createElement('canvas'),sizes=[image.naturalWidth,256,192],decoded=[];

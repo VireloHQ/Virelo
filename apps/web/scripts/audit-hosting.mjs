@@ -25,8 +25,16 @@ async function newPage(width) {
 }
 async function link(page,label='Share Virelo') {
   await button(page,label).click();
-  const url = await page.getByLabel('Share link',{exact:true}).inputValue();
+  const input = page.getByLabel('Share link',{exact:true});
+  const url = await input.inputValue();
   await page.getByAltText('QR code for the share link').waitFor();
+  await input.focus();
+  assert.ok(await input.evaluate(el=>{
+    const style = getComputedStyle(el);
+    return style.boxShadow==='none' && style.outlineStyle==='solid' &&
+      parseFloat(style.outlineOffset)<=-parseFloat(style.outlineWidth) &&
+      el.selectionEnd-el.selectionStart===el.value.length;
+  }),'one inset focus ring, full URL selected');
   await button(page,'Close share').click();
   return url;
 }
@@ -55,20 +63,41 @@ try {
   assert.equal(await link(host),base+'/app');
   const hosting = host.getByRole('switch',{name:'Host your library'});
   assert.equal(await hosting.isChecked(),false);
+  assert.equal(await host.locator('#settings-nav-accounts').count(),0);
   await host.locator('.peer-host .switch').click();
   assert.equal(await hosting.isChecked(),true);
   assert.equal(await button(host,'Start hosting').count(),0);
   await host.locator('[name=password]').fill(secret);
   await host.locator('[name=confirm]').fill(secret);
   await button(host,'Create administrator').click();
+  const toggleLibrary = name=>host.getByRole('switch',{name,exact:true}).press('Space');
+  await toggleLibrary('Travel');
+  await host.locator('#settings-nav-accounts').click();
   await button(host,'Add user').click();
   await host.locator('[name=username]').fill('guest');
   await host.locator('[name=password]').fill(secret+'2');
   await host.locator('[name=confirm]').fill(secret+'2');
-  await host.getByLabel('Travel',{exact:true}).check();
+  await host.getByRole('tab',{name:'Libraries'}).click();
+  await toggleLibrary('Private');
+  await toggleLibrary('Travel');
   await button(host,'Create user').click();
+  await button(host,'Edit guest').click();
+  await host.getByRole('tab',{name:'Profile'}).press('ArrowRight');
+  await host.getByLabel('Find a library').fill('Private');
+  await toggleLibrary('Private');
+  await button(host,'Save user').click();
+  await host.locator('.account-users').getByText('1 selected').waitFor();
+  await host.setViewportSize({width:320,height:820});
+  await host.waitForFunction(()=>{
+    const table = document.querySelector('.account-users');
+    return table && table.parentElement.scrollWidth<=table.parentElement.clientWidth &&
+      [...table.rows].every(row=>[...row.cells].filter(cell=>cell.offsetWidth>0).length===2);
+  });
+  await host.setViewportSize({width:1280,height:850});
+  await host.locator('#settings-nav-sharing').click();
   await button(host,'Start hosting').waitFor();
-  for (const label of ['Private','Travel']) await host.getByLabel(label,{exact:true}).check();
+  assert.ok(await host.getByRole('switch',{name:'Travel'}).isChecked());
+  await toggleLibrary('Private');
   await button(host,'Start hosting').click();
   await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();
   const url = await link(host);
@@ -114,7 +143,7 @@ try {
   assert.equal(await link(host),base+'/app');
   await host.locator('[name=password]').fill(secret);
   await button(host,'Sign in').click();
-  await host.getByLabel('Travel',{exact:true}).check();
+  await toggleLibrary('Travel');
   await button(host,'Start hosting').click();
   await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();
   const republished = await link(host);

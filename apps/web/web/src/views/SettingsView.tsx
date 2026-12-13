@@ -21,7 +21,9 @@ import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { Palette } from '@phosphor-icons/react';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
-import { HostingSettings } from '../hosting/HostingSettings';
+import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
+import { HostingSettings, useHostingSettings } from '../hosting/HostingSettings';
+import { HostingAccounts } from '../hosting/HostingAccounts';
 import { QrCode } from '@phosphor-icons/react';
 import type { QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
@@ -46,10 +48,14 @@ const QUEUE_OPTIONS = [
   { value: 'manual', label: 'Manual next only' }
 ];
 
-type SettingsSectionId = (typeof settingsSections)[number]['id'];
+type SettingsSectionId = (typeof settingsSections)[number]['id'] | typeof accountSection.id;
 
 export function SettingsView() {
   useLocale();
+  const hosting = useHostingSettings();
+  const sections = hosting.showManager
+    ? [...settingsSections.map(section=>({...section,group:'General'})),{...accountSection,description:'Manage viewer accounts and library access for WebRTC hosting.'}]
+    : settingsSections;
   const client = useQueryClient();
   const settingsQuery = useQuery({ queryKey:['settings'], queryFn:api.settings });
   const libraries = useQuery({ queryKey:['libraries'], queryFn:api.libraries });
@@ -58,9 +64,10 @@ export function SettingsView() {
   const form = settingsQuery.data;
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(() => {
     const value = new URLSearchParams(window.location.search).get('section');
-    return settingsSections.find(section => section.id === value)?.id ?? 'libraries';
+    return sections.find(section => section.id === value)?.id ?? 'libraries';
   });
-  const [mobileDetail,setMobileDetail]=useState(() => settingsSections.some(section=>section.id===new URLSearchParams(window.location.search).get('section')));
+  if (activeSection==='accounts' && !hosting.showManager) setActiveSection('sharing');
+  const [mobileDetail,setMobileDetail]=useState(() => sections.some(section=>section.id===new URLSearchParams(window.location.search).get('section')));
   const openSection=(id:string)=>{
     setActiveSection(id as SettingsSectionId);
     setMobileDetail(true);
@@ -101,12 +108,13 @@ export function SettingsView() {
     {save.error && <div className="settings-save-error"><p className="error-copy" role="alert">{t(save.error.message)}</p><Button variant="secondary" onPress={()=>save.mutate(save.variables!)}>{t("Try again")}</Button></div>}
 
     <div className="settings-layout">
-      <SettingsNavigation sections={settingsSections} activeSection={activeSection} detailOpen={mobileDetail} onSelect={openSection}/>
+      <SettingsNavigation sections={sections} activeSection={activeSection} detailOpen={mobileDetail} onSelect={openSection}/>
 
       <div className="settings-content">
         <button type="button" className="settings-back" onClick={closeSection}><ArrowLeft aria-hidden="true"/> {t("All settings")}</button>
         {activeSection==='appearance'&&<AppearanceSettings/>}
-        {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []}/>}
+        {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []} settings={hosting} onManage={()=>openSection('accounts')}/>}
+        {activeSection === 'accounts' && <HostingAccounts libraries={libraries.data ?? []} settings={hosting} onSharing={()=>openSection('sharing')}/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}
         {activeSection === 'web-app' && <AppSettings/>}
         {activeSection === 'about' && <AboutSettings/>}

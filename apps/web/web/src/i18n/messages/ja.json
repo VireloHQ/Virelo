@@ -1,4 +1,9 @@
 {
+  "Libraries to host": "今回配信するライブラリ",
+  "Viewers can only see libraries selected here and allowed in Account Manager.": "ここで選んだライブラリのうち、アカウント管理で許可したものだけを各ユーザーが視聴できます。",
+  "Manage viewer accounts and library access for WebRTC hosting.": "WebRTC配信の視聴者と、各ユーザーが閲覧できるライブラリを管理します。",
+  "Stop hosting to change accounts or library access.": "アカウントや閲覧権限を変更するには、配信を停止してください。",
+  "Select at least one library for the new user.": "新しいユーザーに許可するライブラリを1つ以上選んでください。",
   "Host your library": "ライブラリを配信",
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "ほかの端末で視聴できるようにWebRTC配信を設定します。「配信を開始」を押すまで公開されません。",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC対応ブラウザでHTTPSまたはlocalhostを使用してください。",

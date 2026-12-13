@@ -6,6 +6,7 @@ import { api } from '../api';
 import { useUIStore } from '@virelo/web-ui/store.ts';
 import { activateQueueSessionWrites, stopQueueSessionWrites } from '@virelo/web-ui/utils/queue-session-writes.ts';
 import type { Account, AuthStatus } from '../../../src/auth-types';
+import '@virelo/web-ui/components/AccountForm.css';
 import '../accounts.css';
 import { ActivityDisclosure, ActivityReporter } from './ActivityDisclosure';
 import { AccountLanguage } from './AccountLanguage';

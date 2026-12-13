@@ -6,7 +6,7 @@ import { Button } from '@heroui/react';
 import { ArrowClockwise, ClockCounterClockwise, Database, Eye, Heart, ListBullets, ShieldCheck, SignOut } from '@phosphor-icons/react';
 import { api } from '../api';
 import { useAccount } from './AccountSession';
-import { AccountToggle } from './AccountToggle';
+import { AccountToggle } from '@virelo/web-ui/components/AccountToggle.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
 import type { Account, AccountDataCategory, ActivityPolicy } from '../../../src/auth-types';

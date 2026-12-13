@@ -15,7 +15,7 @@ Normally they open the app or a page in the same browser profile. During hosting
 
 ### Optional WebRTC hosting
 
-**Settings → Sharing → Host your library** stores usernames, salted password verifiers and viewer library grants in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
+**Settings → Sharing → Host your library** enables **Account Manager** after administrator setup. Usernames, salted password verifiers and viewer library grants are stored in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
 
 **Start hosting** connects to a same-origin Cloudflare Worker. It allocates a random room and forwards WebRTC connection descriptions and network candidates over WebSockets. Cloudflare's STUN service helps establish a direct connection. Cloudflare sees connection information, including IP addresses. The signaling application stores no persistent room records. Opening an invitation checks the room. Submitting the login form establishes a peer connection, which can expose each device's IP address to the other even if authentication fails.
 

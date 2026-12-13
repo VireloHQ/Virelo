@@ -1,20 +1,18 @@
 .peer-stack { display:flex; flex-direction:column; gap:16px; min-width:0; }
 .app-shell .peer-host { margin-top:24px; }
-.peer-host .peer-stack { align-items:flex-start; }
-.peer-host form { width:min(100%,420px); }
+.host-sign-in { width:min(100%,420px); }
+.peer-host .account-permissions { margin-top:0; }
+.peer-host .account-editor-actions { margin-top:12px; }
 .peer-stack p,.peer-stack small,.peer-page small,.peer-gate a { color:var(--text-muted); font-size:14px; line-height:1.55; }
 .peer-stack [role=alert] { color:var(--danger); }
-.peer-stack label,.peer-choices { display:grid; gap:7px; font-size:14px; font-weight:500; width:100%; min-width:0; }
-.peer-choices legend { margin-bottom:9px; font-weight:600; }
-.peer-choices label { display:flex; align-items:center; gap:10px; min-height:34px; overflow-wrap:anywhere; cursor:pointer; }
-.peer-choices input { flex:none; width:18px; height:18px; accent-color:var(--accent); }
+.peer-stack label { display:grid; gap:7px; font-size:14px; font-weight:500; width:100%; min-width:0; }
 .peer-stack input:not([type=checkbox]),.peer-tools :is(input,select) {
   min-width:0; width:100%; border-radius:10px; background:var(--surface-2); padding:10px 14px;
   font-size:16px; border:1px solid var(--line-strong); color:var(--text);
 }
-.peer-stack input[readonly] { color:var(--text-muted); }
-.peer-user,.peer-actions,.peer-page header,.peer-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
-.peer-user,.peer-page header { justify-content:space-between; width:100%; border-bottom:1px solid var(--line); padding:14px 0; overflow-wrap:anywhere; }
+.host-sign-in input[readonly] { color:var(--text-muted); }
+.peer-page header,.peer-tools { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.peer-page header { justify-content:space-between; width:100%; border-bottom:1px solid var(--line); padding:14px 0; overflow-wrap:anywhere; }
 .peer-gate { min-height:100dvh; padding:24px; display:grid; place-items:center; }
 .peer-gate section { width:min(100%,360px); }
 .peer-gate a { text-align:center; margin-top:10px; }

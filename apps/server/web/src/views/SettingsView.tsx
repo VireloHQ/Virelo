@@ -1,3 +1,4 @@
+import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
@@ -5,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Button, Switch, TextArea } from '@heroui/react';
-import { ArrowLeft, Broadcast, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, UsersThree, WarningCircle } from '@phosphor-icons/react';
+import { ArrowLeft, Broadcast, CheckCircle, Database, DeviceMobile, Eye, Folders, ImageSquare, Info, PlayCircle, ShieldCheck, SlidersHorizontal, TerminalWindow, UserCircle, WarningCircle } from '@phosphor-icons/react';
 import { api } from '../api';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
@@ -38,7 +39,7 @@ const settingsSections = [
   { id:'sharing', label:'Sharing', description:'Links and QR codes for other devices', icon:QrCode, group:'General' },
   { id:'tools', label:'Advanced', description:'Media tool availability', icon:SlidersHorizontal, group:'General' },
   { id:'about', label:'About', description:'Source and license', icon:Info, group:'General' },
-  { id:'accounts', label:'Account Manager', description:'Users, access and personal data', icon:UsersThree, group:'Admin' },
+  accountSection,
   { id:'activity', label:'Activity', description:'Online sessions and activity logs', icon:Eye, group:'Admin' },
   { id:'announcements', label:'Announcements', description:'Send messages to server users', icon:Megaphone, group:'Admin' },
   { id:'admin', label:'Admin', description:'Network access and monitoring', icon:ShieldCheck, group:'Admin' },
