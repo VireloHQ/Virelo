@@ -71,6 +71,7 @@
     display:grid; grid-template-columns:20px minmax(0,1fr) 16px; column-gap:12px;
     min-height:72px; padding:14px 16px; border-top:1px solid var(--line);
   }
+  .app-shell .settings-nav-group + .settings-nav-item { border-top:0; }
   .app-shell .settings-nav-item.active::before { display:none; }
   .app-shell .settings-nav-item.active:not(:hover) { background:none; color:var(--text-muted); }
   .app-shell .settings-nav-icon { align-self:center; margin-top:0; }

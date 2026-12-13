@@ -158,6 +158,18 @@ try {
         }),edition+' header '+width);
       }
       await shot('mobile');
+      await button(page,'All settings').click();
+      const groupRows=page.locator('.settings-nav-group + .settings-nav-item');
+      await groupRows.first().waitFor();
+      assert.ok(await groupRows.count()>=2,edition+' has General and Admin groups');
+      assert.ok(await groupRows.evaluateAll(rows=>rows.every(row=>
+        getComputedStyle(row).borderTopWidth==='0px' &&
+        getComputedStyle(row.previousElementSibling,'::after').height==='1px'
+      )),edition+' mobile settings show a single line at group boundaries');
+      assert.equal(await page.locator('.settings-nav-item + .settings-nav-item').first()
+        .evaluate(row=>getComputedStyle(row).borderTopWidth),'1px',edition+' rows keep their dividers');
+      await shot('settings-groups');
+      await page.locator('#settings-nav-libraries').click();
       await page.locator('.header-search-toggle').click();
       await page.waitForTimeout(300);
       assert.ok(await page.locator('.header-search-motion').evaluate(el=>{
