@@ -9,7 +9,6 @@
 
 .host-sign-in .account-form>p:first-child {color:var(--text-muted);margin-bottom:6px;}
 .host-sign-in .input { min-height:44px;border-radius:8px;font-size:16px;}
-.host-sign-in .input:is(:focus,[data-focused="true"]) { outline:2px solid var(--color-focus);outline-offset:-2px;box-shadow:none; }
 .host-sign-in .account-editor-actions { display:flex;flex:none;gap:10px;flex-wrap:wrap; margin-top:12px; padding-top:16px;border-top:1px solid var(--line);justify-content:flex-end; }
 .host-sign-in .account-editor-actions .button {min-height:44px;border-radius:9px;white-space:normal;}
 

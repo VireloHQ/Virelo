@@ -30,7 +30,6 @@
 .app-shell .header-search-motion:focus-within { outline:none; box-shadow:none; }
 .app-shell .header-search-motion:has(.header-search-input:focus-visible)::before { box-shadow:inset 0 -2px 0 var(--text-muted); }
 .app-shell .header-search-toggle:focus-visible { outline:2px solid var(--text-muted)!important; outline-offset:-2px; box-shadow:none!important; }
-.app-shell :is(select, .picker-trigger):focus-visible { outline-offset:-3px; }
 .app-shell .brand { font-size:25px; }
 .app-shell .brand-mark { width:38px; height:38px; }
 .app-shell .settings-button svg { width:22px!important; height:22px!important; }

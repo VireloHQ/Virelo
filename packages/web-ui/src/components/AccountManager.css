@@ -73,6 +73,3 @@
 }
 @media(prefers-reduced-motion:reduce) { .account-editor-tabs button { transition:none; } }
 .account-manager .input, .account-form .input, .account-permissions .input { min-width:0; width:100%; }
-.app-shell .settings-view :is(.account-manager,.account-form,.account-permissions) .input:is(:focus,[data-focused="true"]) {
-  outline:2px solid var(--color-focus); outline-offset:-2px; box-shadow:none;
-}

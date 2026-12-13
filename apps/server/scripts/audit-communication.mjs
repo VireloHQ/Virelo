@@ -10,6 +10,7 @@ import { hashPassword } from '../dist/accounts.js';
 import { openPlaybackSetting } from './helpers/playback-settings.mjs';
 import { auditLocalization } from './helpers/localization.mjs';
 import { auditAudioMenu } from './helpers/audio-menu.mjs';
+import { checkDialogFocus } from '../../../scripts/audit-dialog-focus.mjs';
 
 process.env.VIRELO_LOG_LEVEL='silent';
 const {chromium}=createRequire(process.env.VIRELO_TEST_NODE_PACKAGE||import.meta.url)('playwright');
@@ -516,6 +517,7 @@ api.mediaSource=async id=>{if(!auditUrls.has(id))auditUrls.set(id,URL.createObje
     check(link===(mode==='web'?current.url():shareOrigin+'/watch/'+items[0].id),mode+' share link has the correct scope');
     if(mode==='web')check(await current.getByText('This video link only works in this browser profile.',{exact:false}).isVisible(),'web video link explains the browser-profile limitation');
     await verifyQr(current,link);check(true,mode+' rounded QR and embedded logo decode at three image sizes');
+    await checkDialogFocus(current,current.getByRole('dialog',{name:shareLabel,exact:true}));
     await current.getByRole('button',{name:'Copy link',exact:true}).click();check(await current.evaluate(()=>window.__copied)===link,mode+' copy action uses the displayed URL');
     await current.keyboard.press('Escape');await current.getByRole('dialog',{name:shareLabel,exact:true}).waitFor({state:'hidden'});
     if(mode==='npm')await current.unroute('**/api/share/addresses');

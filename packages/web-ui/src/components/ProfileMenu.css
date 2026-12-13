@@ -3,7 +3,6 @@
   border-radius:12px; color:var(--text-muted); background:transparent;
 }
 .topbar-actions .profile-trigger:hover,.topbar-actions .profile-trigger[aria-expanded=true] {color:var(--text);background:var(--control-hover);}
-.topbar-actions .profile-trigger:focus-visible {outline:2px solid var(--color-focus);outline-offset:-2px;box-shadow:none;}
 .profile-trigger>svg {width:28px!important;height:28px!important;}
 .profile-trigger .profile-avatar svg {width:100%!important;height:100%!important;}
 .profile-popover { width:min(278px,calc(100vw - 24px));border:1px solid #37363d;background:#1c1b20;color:#f5f5f7;border-radius:14px;box-shadow:0 14px 40px #0006;padding:0; }
@@ -39,4 +38,3 @@
 .app-shell .topbar-actions .settings-button svg {width:26px!important;height:26px!important;}
 .app-shell .profile-trigger:is(:hover,[aria-expanded=true]):not(:focus-visible) .profile-avatar {box-shadow:0 0 0 2px #ffffffad;}
 .profile-menu .button:hover {background:#ffffff0f;}
-.profile-menu .button:focus-visible {outline:2px solid var(--color-focus);outline-offset:-2px;box-shadow:none;}

@@ -5,10 +5,4 @@
 .share-trigger>svg { width:20px; height:20px; flex:none; }
 .communication-download { margin-right:auto; align-self:center; text-decoration:underline; text-underline-offset:4px; }
 
-/* Keep the single focus indicator inside the scrollable dialog. */
 .communication-body .input.share-link { min-height:44px; border-radius:8px; }
-.communication-body .input.share-link:is(:focus,[data-focused="true"]) {
-  outline:2px solid var(--color-focus);
-  outline-offset:-2px;
-  box-shadow:none;
-}

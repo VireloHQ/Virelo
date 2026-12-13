@@ -17,3 +17,22 @@
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
+
+/* HeroUI draws focus with an outer shadow. Use one inset outline instead,
+   including in scrollable modal bodies and popovers mounted outside the app. */
+:is(.button, .close-button):is(:focus-visible, [data-focus-visible="true"]),
+:is(.input, .textarea):is(:focus, [data-focused="true"], [data-focus-visible="true"]),
+:is(select, .picker-trigger):focus-visible {
+  box-shadow:none;
+  outline:2px solid var(--color-focus);
+  outline-offset:-2px;
+}
+
+/* A light primary button needs a dark indicator with a little space around it. */
+.button--primary:is(:focus-visible, [data-focus-visible="true"]) {
+  outline-color:currentColor;
+  outline-offset:-4px;
+}
+:is(.input, .textarea)[data-invalid="true"]:is(:focus, [data-focused="true"]) {
+  outline-color:var(--danger);
+}

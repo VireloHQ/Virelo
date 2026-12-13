@@ -9,7 +9,8 @@
 .avatar-grid,.avatar-colors { display:grid;align-items:center;justify-items:center;gap:4px; }
 .avatar-grid { grid-template-columns:repeat(6,minmax(0,1fr));padding-block:4px; }
 .avatar-grid button,.avatar-colors button { display:grid;place-items:center;width:100%;min-height:44px;border-radius:12px;cursor:pointer; }
-.avatar-grid .profile-avatar { width:min(42px,90%);height:auto;aspect-ratio:1; }
+.avatar-grid button { padding:4px; }
+.avatar-grid .profile-avatar { width:min(42px,100%);height:auto;aspect-ratio:1; }
 .avatar-grid [aria-pressed=true] .profile-avatar { outline:2px solid white;outline-offset:2px; }
 .avatar-colors { grid-template-columns:repeat(7,minmax(0,1fr)); }
 .avatar-colors button::before { content:'';grid-area:1/1;background:var(--tint);width:27px;height:27px;border-radius:50%; }
@@ -22,16 +23,15 @@
 .avatar-options small { display:block;text-align:center;font-size:13px;line-height:1.5; }
 .avatar-options small[role=alert] { color:#ffb4ab; }
 .avatar-options > * { flex:none; }
-.avatar-options :is(button,canvas,input):focus-visible { outline:2px solid var(--color-focus);outline-offset:-2px; }
+.avatar-options :is(button:not(.button),canvas,input):focus-visible { outline:2px solid var(--color-focus);outline-offset:-2px; }
 .avatar-grid button:focus-visible .profile-avatar { outline:none; }
 .avatar-footer { justify-content:space-between; }
 @media(max-width:380px){.avatar-grid { grid-template-columns:repeat(3,1fr);gap:12px; }}
 
 .avatar-options .avatar-upload { width:100%; min-height:44px; border-radius:9px; }
 .avatar-options .avatar-upload svg { font-size:20px; }
-.avatar-grid button:hover .profile-avatar { box-shadow:0 0 0 2px #ffffff60; }
-.avatar-colors button:hover::before { outline:2px solid #ffffff60; outline-offset:2px; }
-.avatar-options .avatar-grid button:focus-visible { outline-offset:0; }
+.avatar-grid button:hover:not(:focus-visible,[aria-pressed=true]) .profile-avatar { box-shadow:0 0 0 2px #ffffff60; }
+.avatar-colors button:hover:not(:focus-visible)::before { outline:2px solid #ffffff60; outline-offset:2px; }
 .avatar-dialog .avatar-footer .button { border-radius:9px; white-space:normal; }
 @media(min-width:601px) {
   .avatar-dialog .avatar-footer { flex-wrap:wrap; }

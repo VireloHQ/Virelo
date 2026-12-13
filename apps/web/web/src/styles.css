@@ -104,7 +104,6 @@ button,[role="button"],summary,.app-shell :is(header,footer,nav,.settings-view),
 
 .button { font-family:var(--font-body); font-weight:650; letter-spacing:-.005em; transition:background-color var(--dur-short) var(--ease-out),border-color var(--dur-short) var(--ease-out),color var(--dur-short) var(--ease-out),transform var(--dur-micro) var(--ease-out); }
 .button:active { transform:none; }
-.button:focus-visible,.input:focus-visible,select:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
 .button--primary { --button-bg:var(--text); --button-bg-hover:#dedede; --button-bg-pressed:#c9c9c9; --button-fg:var(--accent-ink); background:var(--button-bg); color:var(--button-fg); }
 .button--primary:hover { background:var(--button-bg-hover); }
 .button--secondary { --button-bg:rgba(255,255,255,.12); --button-bg-hover:rgba(255,255,255,.19); --button-bg-pressed:rgba(255,255,255,.24); --button-fg:#fff; background:var(--button-bg); color:var(--button-fg); backdrop-filter:blur(18px); }
@@ -255,7 +254,6 @@ button,[role="button"],summary,.app-shell :is(header,footer,nav,.settings-view),
 .picker { position:relative; min-width:132px; z-index:20; }
 .picker-trigger { width:100%; min-height:42px; display:flex; align-items:center; justify-content:space-between; gap:18px; padding:9px 12px 9px 13px; border:1px solid var(--line); border-radius:10px; background:#131313; color:#ddd; font:inherit; font-size:13px; font-weight:650; line-height:1.25; text-align:left; cursor:pointer; transition:background-color var(--dur-short) var(--ease-out),border-color var(--dur-short) var(--ease-out),color var(--dur-short) var(--ease-out); }
 .picker-trigger:hover,.picker-trigger[aria-expanded="true"] { border-color:var(--line-strong); background:#191919; color:#fff; }
-.picker-trigger:focus-visible { outline:2px solid var(--color-focus); outline-offset:3px; }
 .picker-trigger svg { flex:none; width:16px; height:16px; color:#888; transition:transform var(--dur-short) var(--ease-out),color var(--dur-short) var(--ease-out); }
 .picker-trigger[aria-expanded="true"] svg { transform:rotate(180deg); color:#fff; }
 .picker[data-open="true"] > .picker-trigger { border-bottom-left-radius:0; border-bottom-right-radius:0; border-bottom-color:transparent; background:#191919; }

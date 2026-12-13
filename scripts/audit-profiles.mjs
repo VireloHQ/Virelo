@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { chromium } from 'playwright';
 import { createVireloServer } from '../apps/server/dist/server.js';
+import { checkDialogFocus } from './audit-dialog-focus.mjs';
 
 process.env.VIRELO_LOG_LEVEL='silent';
 const root=await mkdtemp(join(tmpdir(),'virelo-profile-test-'));
@@ -42,6 +43,25 @@ try {
       await button(page,'Edit profile picture').click();
       await page.locator('.avatar-grid').waitFor();
       await shot('faces');
+      for(const width of [1280,390,381,320]) {
+        await page.setViewportSize({width,height:750});
+        await page.locator('.avatar-upload').waitFor();
+        await checkDialogFocus(page,page.locator('.avatar-dialog'));
+      }
+      // The first and last cells are closest to the clipping edge just
+      // above the breakpoint that switches the grid from three to six.
+      await page.setViewportSize({width:381,height:750});
+      for(const face of ['Face 1','Face 6']) {
+        const option=button(page,face);
+        await option.click();
+        assert.ok(await option.locator('.profile-avatar').evaluate(el=>{
+          const style=getComputedStyle(el);
+          const extent=parseFloat(style.outlineOffset)+parseFloat(style.outlineWidth);
+          const rect=el.getBoundingClientRect(), body=el.closest('.avatar-options').getBoundingClientRect();
+          return extent>0 && rect.left-extent>=body.left-0.5 && rect.right+extent<=body.right+0.5;
+        }),face+' selection fits within the scroll area');
+      }
+      await page.setViewportSize({width:1280,height:920});
       await button(page,'Face 2').click();
       await button(page,'Mint').click();
       await button(page,'Use this picture').click();
