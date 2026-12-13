@@ -24,7 +24,7 @@ export function useHostingSettings() {
   const [enabled,setEnabled] = useState(()=>!!accounts.length && !localStorage.getItem(disabledKey));
   const [unlocked,setUnlocked] = useState(false);
   const [selection,setSelection] = useState<string[]>([]);
-  const active = host.status === 'live' || host.status === 'starting';
+  const active = host.status === 'live' || host.status === 'reconnecting' || host.status === 'starting';
 
   useEffect(()=>{
     function changed(event:StorageEvent) {
@@ -139,7 +139,7 @@ export function HostingSettings({libraries,settings,onManage}:{
       </div>
       {!available && <p>{t("WebRTC requires a supported browser and HTTPS or localhost.")}</p>}
       {active ? <div className="account-editor-actions">
-        <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):t("Connecting…")}</strong>
+        <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
       </div> : enabled && available && (unlocked ? <>
         <LibraryAccess title={t("Libraries to host")} notice={t("Viewers can only see libraries selected here and allowed in Account Manager.")}
@@ -147,7 +147,8 @@ export function HostingSettings({libraries,settings,onManage}:{
             description:!lib.connected?t("Folder access needs to be restored."):undefined}))}
           selected={selected.map(libraryKey)} onChange={setSelection}/>
         <p className="account-notice">{t("Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.")}</p>
-        {host.status === 'failed' && <p className="error-copy" role="alert">{t("Could not host. Check the connection and select a library with videos.")}</p>}
+        {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
+        {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}
         <div className="account-editor-actions">
           <Button isDisabled={!selected.length} onPress={()=>void publish(accounts,selected)}><Broadcast/>{t("Start hosting")}</Button>
           <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>

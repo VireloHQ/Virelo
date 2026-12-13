@@ -47,11 +47,12 @@ function App() {
   const [showSplash, setShowSplash] = useState(() => window.location.origin === APP_ORIGIN || window.location.pathname === '/app' || window.location.pathname.startsWith('/app/'));
   const finishSplash = useCallback(() => setShowSplash(false), []);
 
+  const application = <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>;
   return (
     <>
       {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense>
-        : invited ? <React.Suspense fallback={null}><SharedLibrary/></React.Suspense>
-        : <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>}
+        : invited ? <React.Suspense fallback={null}><SharedLibrary>{application}</SharedLibrary></React.Suspense>
+        : application}
       {showSplash && <SplashScreen onDone={finishSplash} />}
     </>
   );

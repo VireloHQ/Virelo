@@ -1,7 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, proof, derive, attemptLimit, libraryKey } from '../web/src/hosting/accounts.ts';
-import { SignalingRoom, signal } from '../worker/rooms.mjs';
+import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
+
+test('only the publishing tab can recover its original invitation',async()=>{
+  const secret='a'.repeat(64);
+  const room=await roomId(secret);
+  assert.match(room,/^[a-f0-9]{32}$/);
+  assert.equal(await roomId(secret),room);
+  assert.notEqual(await roomId('b'.repeat(64)),room);
+  const request=new Request('https://example.org/api/rtc/new',{headers:{
+    Origin:'https://example.org',Upgrade:'websocket','Sec-WebSocket-Protocol':room
+  }});
+  const env={ROOM_LIMIT:{limit:async()=>({success:true})},ROOMS:{}};
+  assert.equal((await signal(request,env)).status,400);
+});
 
 test('login proofs are scoped to one challenge and room, library grants to one registration', async()=>{
   const account = await createAccount('viewer','a test password',[]);

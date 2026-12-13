@@ -10,9 +10,20 @@ export async function signal(request, env) {
   const {success} = await env.ROOM_LIMIT.limit({key:request.headers.get('CF-Connecting-IP') || 'unknown'});
   if (!success) return new Response(null, {status:429});
   const host = match[1] === 'new';
-  const room = host ? randomId() : match[1];
+  // Only a tab holding the original 256-bit secret can reclaim a room.
+  // Never put that secret in the URL, invitation or viewer messages.
+  const key = request.headers.get('Sec-WebSocket-Protocol');
+  if (host && !/^[a-f0-9]{64}$/.test(key || '')) return new Response(null,{status:400});
+  const room = host ? await roomId(key) : match[1];
   const stub = env.ROOMS.get(env.ROOMS.idFromName(url.origin + '/' + room));
-  return stub.fetch('https://room/' + room + (host ? '/host' : ''), {headers:{Upgrade:'websocket'}});
+  const headers = {Upgrade:'websocket'};
+  if (host) headers['Sec-WebSocket-Protocol'] = key;
+  return stub.fetch('https://room/' + room + (host ? '/host' : ''), {headers});
+}
+
+export async function roomId(key) {
+  const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(hash,0,16),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 
 const randomId = () => crypto.randomUUID().replaceAll('-', '');
@@ -28,18 +39,21 @@ export class SignalingRoom {
     const host = role === 'host';
     const owner = this.state.getWebSockets('host').find(open);
     if (!host && !owner) return new Response(null, {status:404});
-    if (host && owner || this.state.getWebSockets().length >= 9) return new Response(null, {status:409});
+    if (host && owner) owner.close(4000);
+    if (!host && this.state.getWebSockets().filter(open).length >= 9) return new Response(null, {status:409});
     const [client, socket] = Object.values(new WebSocketPair());
     const id = host ? 'host' : randomId();
     this.state.acceptWebSocket(socket,[id]);
     socket.serializeAttachment({id,remaining:host ? 4096 : 65});
     socket.send(JSON.stringify({room}));
-    return new Response(null,{status:101,webSocket:client});
+    const headers = host ? {'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')} : {};
+    return new Response(null,{status:101,webSocket:client,headers});
   }
 
   webSocketMessage(socket, data) {
     const state = socket.deserializeAttachment();
     const host = state.id === 'host';
+    if (host && data === 'ping') return socket.send('pong');
     if (typeof data !== 'string' || data.length > 16384 || --state.remaining < 0) return socket.close(1008);
     socket.serializeAttachment(state);
     let message;
@@ -63,7 +77,9 @@ export class SignalingRoom {
   webSocketClose(socket) {
     const {id} = socket.deserializeAttachment();
     if (id === 'host') {
-      for (const other of this.state.getWebSockets()) if (open(other) && other !== socket) other.close(1000);
+      if (!this.state.getWebSockets('host').some(ws=>ws!==socket && open(ws))) {
+        for (const other of this.state.getWebSockets()) if (open(other) && other !== socket) other.close(1000);
+      }
     } else {
       this.state.getWebSockets('host').find(open)?.send(JSON.stringify({peer:id,close:true}));
     }

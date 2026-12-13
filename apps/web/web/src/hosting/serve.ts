@@ -11,7 +11,8 @@ export async function snapshot(selected:Library[]) {
     if (!library || !item.size) continue;
     videos.set(item.id,{
       library,mtime:item.mtime,
-      video:{id:item.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
+      video:{id:item.id,libraryId:library.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
+        kind:item.kind,width:item.width,height:item.height,year:item.year,series:item.series_title?.slice(0,300)??null,season:item.season,episode:item.episode,
         duration:item.duration,size:item.size,container:item.container ?? ''}
     });
   }
@@ -19,7 +20,9 @@ export async function snapshot(selected:Library[]) {
 }
 
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
-export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos:Catalog, allow:()=>boolean, close:()=>void) {
+export type Sessions = Map<string,{account:Account;expires:number}>;
+export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos:Catalog, allow:()=>boolean, close:()=>void, sessions:Sessions) {
+  let token = '';
   let challenge:{nonce:string; account?:Account}|undefined;
   let access:Catalog|undefined;
   let queue = Promise.resolve(), pending = 0;
@@ -57,10 +60,24 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
         challenge = {nonce,account};
         return send({type:'challenge',nonce,salt:account?.salt ?? randomSalt()});
       }
-      if (message.type !== 'proof' || typeof message.signature !== 'string' || !challenge) return close();
-      const {nonce,account} = challenge;
-      challenge = undefined;
-      if (!account || !await proof(account.verifier,room+'/'+nonce,message.signature)) return send({type:'denied'});
+      let account:Account;
+      const now=Date.now();
+      for (const [id,saved] of sessions) if (saved.expires<=now) sessions.delete(id);
+      if (message.type==='resume') {
+        const saved = sessions.get(message.token);
+        if (!saved) return send({type:'expired'});
+        token=message.token;
+        account=saved.account;
+      } else {
+        if (message.type !== 'proof' || typeof message.signature !== 'string' || !challenge) return close();
+        const pending = challenge;
+        challenge = undefined;
+        if (!pending.account || !await proof(pending.account.verifier,room+'/'+pending.nonce,message.signature)) return send({type:'denied'});
+        account=pending.account;
+        token=crypto.randomUUID()+crypto.randomUUID();
+        if (sessions.size>=128) sessions.delete(sessions.keys().next().value!);
+        sessions.set(token,{account,expires:now+7*86400000});
+      }
       clearTimeout(timer);
       const allowed = new Set<string>();
       for (const {library} of videos.values()) {
@@ -76,9 +93,11 @@ export function serve(dc:RTCDataChannel, room:string, accounts:Account[], videos
         await writable();
         send({type:'video',video:entry.video});
       }
-      return send({type:'ready'});
+      return send({type:'ready',token,name:account.name,expires:sessions.get(token)?.expires});
     }
 
+    if (message.type==='logout') { sessions.delete(token); return send({type:'signed-out'}); }
+    if ((sessions.get(token)?.expires ?? 0)<=Date.now()) return close();
     const {id,request,offset,length,type} = message;
     if (!Number.isSafeInteger(request) || !(type === 'read' || type === 'thumbnail')) return close();
     const entry = access.get(id);

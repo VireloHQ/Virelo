@@ -6,6 +6,15 @@ import { AVI_MAX_FILE_BYTES } from './utils/avi';
 import type { TitleMatch, TitleQuery, VideoRevision } from './title-metadata';
 
 const DB_NAME = 'virelo-web';
+// A viewer never opens the device owner's database or file handles.
+export const viewing = typeof location !== 'undefined' && location.hash.startsWith('#share=');
+let viewerDatabase = '';
+export let viewer: {path:string;room:string;name:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export function bindViewer(session:NonNullable<typeof viewer>) {
+  if (!viewing) throw new Error();
+  viewer=session;
+  viewerDatabase='virelo-viewer-'+session.room+'-'+session.name;
+}
 const DB_VERSION = 4;
 const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'ts', 'm2ts', 'flv', 'ogv', '3gp']);
 
@@ -198,7 +207,8 @@ function idleScanStatus(): ScanStatus {
 
 export function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    if (viewing && !viewerDatabase) return reject(new Error('Please sign in again.'));
+    const request = indexedDB.open(viewing ? viewerDatabase : DB_NAME, DB_VERSION);
     request.onerror = () => reject(request.error ?? new Error('Could not open browser storage.'));
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -438,6 +448,7 @@ export async function removeLocalLibrary(id: number) {
 
 export async function listLocalLibraries(): Promise<Library[]> {
   const libraries = await readAll<StoredLibrary>('libraries');
+  if (viewer) return libraries.map(lib=>toLibrary(lib,true));
   knownLibraries.clear();
   for (const library of libraries) knownLibraries.set(library.id, library);
   return Promise.all(libraries.sort((a, b) => a.created_at - b.created_at).map(async (library) => toLibrary(library, await permissionState(library) === 'granted')));
@@ -1016,6 +1027,18 @@ async function localThumbnailUrl(id: number) {
 export function ensureLocalThumbnail(id: number, retryMissing = false): Promise<string | null> {
   const pending = thumbnailTasks.get(id);
   if (pending) return pending;
+  if (viewer) {
+    const cached=thumbnailUrls.get(id);
+    if (cached) return Promise.resolve(cached);
+    const request=viewer.thumbnail(id).then(bytes=>{
+      if (!bytes) return null;
+      const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+      thumbnailUrls.set(id,url);
+      return url;
+    }).finally(()=>thumbnailTasks.delete(id));
+    thumbnailTasks.set(id,request);
+    return request;
+  }
   const task = new Promise<string | null>(resolve => {
     const start = () => {
       activeThumbnails++;
@@ -1072,6 +1095,7 @@ async function directoryFile(handle:FileSystemDirectoryHandle,path:string) {
 }
 
 export async function localMediaFile(id: number) {
+  if (viewing) throw new Error('Video unavailable');
   let file = sessionFiles.get(id);
   if (!file) {
     const media = await getStoredMedia(id);
@@ -1087,6 +1111,10 @@ export async function localMediaFile(id: number) {
 }
 
 export async function localMediaUrl(id: number) {
+  if (viewer) {
+    if (!navigator.serviceWorker?.controller) throw new Error('Allow service workers in this browser to play shared videos.');
+    return viewer.path+id;
+  }
   const cached = mediaUrls.get(id);
   if (cached) return cached;
   const file = await localMediaFile(id);

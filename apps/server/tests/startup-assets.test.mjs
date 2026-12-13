@@ -20,7 +20,7 @@ test('the splash uses responsive lossless assets with a PNG fallback and matchin
 });
 
 test('small header and account logos do not download the full 1024px source',async()=>{
-  for(const path of ['../../../packages/web-ui/src/components/AppNavigation.tsx','../web/src/components/AccountSession.tsx']){
+  for(const path of ['../../../packages/web-ui/src/components/AppNavigation.tsx','../../../packages/web-ui/src/components/AccountEntry.tsx']){
     const source=await readFile(new URL(path,import.meta.url),'utf8');
     assert.ok(source.includes('/virelo-icon-180.png?v=ribbon-1'));
     assert.ok(!source.includes('/virelo-icon.png'));

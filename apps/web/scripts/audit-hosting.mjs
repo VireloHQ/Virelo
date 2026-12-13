@@ -15,6 +15,15 @@ const button = (page,name)=>page.getByRole('button',{name,exact:true});
 const secret = 'testing-a-local-stream';
 async function newPage(width) {
   const page = await browser.newPage({viewport:{width,height:850},locale:'en-US',reducedMotion:'reduce'});
+  await page.addInitScript(()=>{
+    const create=RTCPeerConnection.prototype.createDataChannel;
+    window.channels=[];
+    RTCPeerConnection.prototype.createDataChannel=function(...args) {
+      const channel=create.apply(this,args);
+      window.channels.push(channel);
+      return channel;
+    };
+  });
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('websocket',socket=>{
@@ -46,7 +55,12 @@ async function signIn(page,name,password) {
 const host = await newPage(1280);
 const guest = await newPage(390);
 try {
-  await host.addInitScript(()=>{window.showDirectoryPicker=undefined;});
+  await host.addInitScript(()=>{
+    window.showDirectoryPicker=undefined;
+    window.WebSocket=class extends WebSocket {
+      constructor(...args){super(...args);if(this.url.endsWith('/api/rtc/new')) window.signalSocket=this;}
+    };
+  });
   await host.goto(base+'/app/settings');
   await button(host,'Add folder').waitFor();
   for (const folder of ['Travel','Private']) {
@@ -119,28 +133,52 @@ try {
   await guest.goto(url);
   await signIn(guest,'guest','incorrect');
   await guest.getByText('Username or password is incorrect.').waitFor();
-  assert.equal(await guest.locator('.peer-grid').count(),0);
+  assert.equal(await guest.locator('.app-shell .topbar').count(),0);
   await signIn(guest,'guest',secret+'2');
-  await guest.locator('.peer-grid button').first().waitFor();
-  assert.equal(await guest.locator('.peer-grid button').count(),1);
+  await guest.locator('.home-feature').waitFor();
+  assert.equal(await guest.evaluate(s=>JSON.stringify(localStorage).includes(s),secret),false);
+  await guest.getByRole('link',{name:'Library',exact:true}).last().click();
+  await guest.locator('.media-card-link').first().waitFor();
+  assert.ok(guest.url().includes('#share='));
+  await guest.reload();
+  await guest.locator('.media-card-link').first().waitFor();
+  assert.equal(await guest.locator('.media-card-link').count(),1);
   assert.doesNotMatch(await guest.locator('body').innerText(),/Private/);
-  await guest.locator('.peer-grid img').first().waitFor();
-  await guest.locator('.peer-grid button').first().click();
-  await guest.waitForFunction(()=>document.querySelector('video')?.currentTime > 0.1);
-  await guest.locator('video').evaluate(v=>{v.currentTime=12;});
-  await guest.waitForFunction(()=>document.querySelector('video')?.currentTime > 12.1);
+  await guest.locator('.media-card img').first().waitFor();
+  await guest.locator('.media-card-link').first().click();
+  await guest.locator('.detail-actions .favorite-button').click();
+  await guest.locator('.detail-actions .favorite-button[aria-pressed="true"]:not([disabled])').waitFor();
+  await guest.reload();
+  await guest.locator('.detail-actions .favorite-button[aria-pressed="true"]').waitFor();
+  await guest.locator('.detail-actions button').first().click();
+  await guest.locator('.player video').waitFor();
+  await guest.evaluate(()=>window.channels.at(-1).close());
+  await guest.waitForFunction(()=>window.channels.length>1 && window.channels.at(-1).readyState==='open');
+  assert.equal(await guest.locator('[name=password]').count(),0);
+  await host.evaluate(()=>window.signalSocket.close());
+  await host.getByText('Reconnecting to the stream…',{exact:true}).waitFor();
+  await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();
+  assert.equal(await link(host),url);
+  await guest.waitForFunction(()=>document.querySelector('.player video')?.currentTime > 0.1);
+  await guest.locator('.player video').evaluate(v=>{v.currentTime=12;});
+  await guest.waitForFunction(()=>document.querySelector('.player video')?.currentTime > 12.1);
   assert.ok(await guest.evaluate(async()=>!(await (await caches.open('virelo-web-shell-public-1')).keys()).some(k=>k.url.includes('/media/peer/'))));
   const second = await newPage(1024);
   await second.goto(url);
   await signIn(second,'admin',secret);
-  await second.waitForFunction(()=>document.querySelectorAll('.peer-grid button').length===2);
+  await second.locator('.home-feature').waitFor();
+  await second.locator('.settings-button:visible').first().click();
+  await button(second,'Sign out').click();
+  await second.locator('[name=password]').waitFor();
+  assert.equal(await second.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('virelo-viewer:'))),false);
   await host.locator('a[href="/app/library"]:visible').first().click();
   await host.locator('.media-card-link').filter({hasText:'Travel'}).first().click();
+  await host.locator('.detail-actions .favorite-button[aria-pressed="false"]').waitFor();
   const direct = await link(host,'Share page');
   assert.equal(direct,url+'/'+new URL(host.url()).pathname.split('/').pop());
   await second.goto(direct);
   await signIn(second,'guest',secret+'2');
-  await second.locator('video').waitFor();
+  await second.locator('.player video').waitFor();
   await host.locator('.settings-button:visible').first().click();
   await host.locator('#settings-nav-sharing').click();
   await button(host,'Stop hosting').click();
@@ -164,10 +202,10 @@ try {
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));
   assert.deepEqual(errors,[]);
-  console.log('PASS: opt-in, accounts, QR, real WebRTC, library access, playback and seek, stop, expired link, no media in signaling or cache.');
+  console.log('PASS: normal routes, session restoration, sign-out, WebSocket and RTC recovery, library access, playback, seek, QR and stop.');
 } catch(error) {
   for(const page of [host,guest]) console.log((await page.locator('body').innerText()).slice(-600));
-  console.log(errors,frames.map(f=>Object.keys(JSON.parse(f))));
+  console.log(errors,frames.map(f=>f.startsWith('{')?Object.keys(JSON.parse(f)):f));
   throw error;
 } finally {
   await browser.close();

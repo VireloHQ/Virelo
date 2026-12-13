@@ -57,7 +57,6 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const historyPosition = initialPlaybackPosition(item.progress_position, resumeFromHistory);
   const aviSource = /\.avi$/i.test(item.filename);
-  const codecProbeRequired = aviSource || /\.mkv$/i.test(item.filename);
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceTransition = useRef(false);
   const wantsPlayback = useRef(Boolean(autoPlay));
@@ -84,6 +83,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const pendingQuality = useRef<{token:number;position:number;shouldPlay:boolean;restoreExternalAudio:boolean;url:string|null}|null>(null);
   const initialPositionApplied = useRef(false);
   const source = useLocalMediaUrl(item.id);
+  const codecProbeRequired = !source.remote && (aviSource || /\.mkv$/i.test(item.filename));
   const client=useQueryClient();
   const reconnect=useMutation({
     mutationFn:({libraryId,path}:{libraryId:number;path:string})=>api.reconnectLibrary(libraryId,path),
@@ -179,6 +179,12 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
 
   useEffect(()=>{
     let current=true;
+    if (source.remote) {
+      qualityBlocked.current=false;
+      setPlaybackReady(true);
+      if (wantsPlayback.current) requestVideoPlayback();
+      return;
+    }
     api.mediaFile(item.id).then(async(file)=>{
       if(!current)return;
       setMediaFile(file);

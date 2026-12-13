@@ -29,7 +29,11 @@ Video files are read through browser file APIs. Local playback sends no media of
 
 The host tab takes a snapshot of the selected catalog. A viewer sees only libraries included in both the session and their account. Signing in as admin through the link gives read-only access to the session's selection. Account management stays on the host device. Manage users while stopped. To recover a forgotten password, **Reset hosting accounts** removes all hosting accounts from this browser without touching the video library.
 
-Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Playback uses service workers and the viewing browser's native codecs. Local conversion, playlists, favorites and watch history are outside the shared view. See [Privacy](PRIVACY.md) before sharing.
+Invitations open the standard Virelo interface after sign-in. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Personal state is separate for each invitation and user on that device. Viewers cannot manage host folders or accounts.
+
+The browser remembers a sign-in for up to seven days within the same publication. Use **Settings → Account → Sign out** on shared devices. A new publication requires a new sign-in. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
+
+Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Playback uses service workers and the viewing browser's native codecs. Conversion of a remote file is unavailable. See [Privacy](PRIVACY.md) before sharing.
 
 ## Features
 

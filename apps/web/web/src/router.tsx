@@ -138,8 +138,20 @@ export const initialLocale: Locale | null = (() => {
   if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
   return language;
 })();
+const invitation = typeof location==='undefined' ? null : /^#share=([0-9a-f]{32})(?:\/(\d+))?$/.exec(location.hash);
+if (invitation?.[2]) {
+  const base=location.origin===APP_ORIGIN?'':'/app';
+  window.history.replaceState(window.history.state,'',base+'/watch/'+invitation[2]+'#share='+invitation[1]);
+}
 export const router = createRouter({
-  rewrite: appLocationRewrite,
+  rewrite: invitation ? {
+    input: appLocationRewrite.input,
+    output: ({url})=>{
+      appLocationRewrite.output({url});
+      url.hash='share='+invitation[1];
+      return url;
+    }
+  } : appLocationRewrite,
   routeTree, defaultPreload: 'intent', scrollRestoration: true,
   defaultErrorComponent: RouteErrorView,
   defaultPendingComponent: () => <RoutePendingView viewForPath={viewForPath} />,
