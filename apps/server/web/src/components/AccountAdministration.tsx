@@ -73,7 +73,7 @@ export function ActivityView({userId}:{userId?:number}) {
   const clear=useMutation({mutationFn:api.clearActivity,onSuccess:async()=>{setCursors([]);await client.invalidateQueries({queryKey:['account-activity']});await client.invalidateQueries({queryKey:['account-data']});}});
   const online=activity.data?.active.filter(entry=>selected===undefined||entry.userId===selected)??[];
   return <section className="account-activity" aria-label={t("Account activity")}>
-    <div className="admin-section-heading"><h3><Eye aria-hidden="true"/> {userId?t("User activity"):t("Overview")}</h3><Button variant="ghost" isPending={activity.isFetching} onPress={()=>void activity.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh")}</Button></div>
+    <div className="admin-section-heading"><h3><Eye aria-hidden="true"/> {userId?t("User activity"):t("Overview")}</h3><Button variant="secondary" isPending={activity.isFetching} onPress={()=>void activity.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh")}</Button></div>
     {activity.error&&<p className="error-copy" role="alert">{t(activity.error.message)}</p>}
     {activity.data&&!activity.data.policy.enabled&&<p className="admin-information"><Trans message="Monitoring is off. No new activity is being collected. {value0}." values={{value0:<a href="/settings#admin">{t("Manage monitoring in Admin")}</a>}}/></p>}
     {activity.data?.policy.enabled && <OnlineSessions sessions={online} monitoring onSignOut={async id=>{

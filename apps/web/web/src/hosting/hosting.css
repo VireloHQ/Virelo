@@ -9,8 +9,9 @@
 
 .host-sign-in .account-form>p:first-child {color:var(--text-muted);margin-bottom:6px;}
 .host-sign-in .input { min-height:44px;border-radius:8px;font-size:16px;}
-.host-sign-in .account-editor-actions { display:flex;flex:none;gap:10px;flex-wrap:wrap; margin-top:12px; padding-top:16px;border-top:1px solid var(--line);justify-content:flex-end; }
-.host-sign-in .account-editor-actions .button {min-height:44px;border-radius:9px;white-space:normal;}
+.host-sign-in-actions { display:flex; flex:none; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:16px; }
+.host-sign-in-actions .button { min-height:44px; height:auto; max-width:100%; padding-block:8px; border-radius:9px; white-space:normal; }
+.host-sign-in-actions .button--danger-soft { flex-basis:100%; margin-top:6px; }
 
 .host-sign-in .profile-identity small { display:block; margin-top:2px; }
 
@@ -18,6 +19,6 @@
   .host-sign-in .account-form { gap:6px; }
   .host-sign-in .account-form label { margin-top:8px; }
   .host-sign-in .account-form>p:first-child { font-size:14px;line-height:1.55; }
-  .host-sign-in .account-editor-actions { gap:6px;padding-top:12px; }
-  .host-sign-in .account-editor-actions .button { padding-inline:12px; }
+  .host-sign-in-actions { gap:8px; margin-top:12px; }
+  .host-sign-in-actions .button { padding-inline:12px; }
 }

@@ -15,6 +15,15 @@ const pass=crypto.randomUUID();
 const browser=await chromium.launch({headless:true,executablePath:process.env.VIRELO_TEST_CHROMIUM});
 const errors=[];
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
+async function checkAction(page,label) {
+  const action=button(page,label);
+  await action.waitFor();
+  assert.ok(await action.evaluate(el=>{
+    const style=getComputedStyle(el);
+    return style.backgroundColor!=='rgba(0, 0, 0, 0)' && style.backgroundColor!=='transparent'
+      && el.scrollWidth<=el.clientWidth+1;
+  }),label+' has a visible button surface and fits its label');
+}
 let server;
 try {
   server=await createVireloServer({dataDir:root,mediaPaths:[],host:'127.0.0.1',port:0});
@@ -44,6 +53,7 @@ try {
       } else await page.getByLabel('Username',{exact:true}).fill('owner');
       await button(page,'Edit profile picture').click();
       await page.locator('.avatar-grid').waitFor();
+      await checkAction(page,'Reset to default');
       await shot('faces');
       for(const width of [1280,390,381,320]) {
         await page.setViewportSize({width,height:750});
@@ -119,6 +129,8 @@ try {
         await button(page,'All users').click();
       }
       await button(page,'Edit Viewer').waitFor();
+      await checkAction(page,'Edit Viewer');
+      if(web) await checkAction(page,'Reset hosting accounts');
       assert.equal(await page.locator('.account-users img').getAttribute('src'),encoded);
       await shot('users');
       await button(page,'Edit Viewer').click();
@@ -151,7 +163,15 @@ try {
       await page.keyboard.press('Escape');
       await trigger.click();
       await button(page.locator('.profile-menu'),'Sign out').click();
-      if(web) await page.locator('.profile-trigger[aria-label="Sign in"]').click();
+      if(web) {
+        await page.locator('.profile-trigger[aria-label="Sign in"]').click();
+        const signIn=page.locator('.host-sign-in');
+        await checkAction(signIn,'Reset hosting accounts');
+        assert.equal(await signIn.locator('.host-sign-in-actions').evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+        await button(signIn,'Reset hosting accounts').click();
+        await button(page.getByRole('alertdialog'),'Cancel').click();
+        await page.getByRole('alertdialog').waitFor({state:'hidden'});
+      }
       else await page.getByLabel('Username',{exact:true}).fill('viewer');
       await page.getByLabel('Password',{exact:true}).fill(pass);
       await button(page.locator(web?'.host-sign-in':'.account-entry'),'Sign in').click();

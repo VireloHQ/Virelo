@@ -3,7 +3,7 @@ import { t, useLocale } from '../i18n';
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Input } from '@heroui/react';
-import { Copy, Play, Plus, Stop, TerminalWindow } from '@phosphor-icons/react';
+import { Copy, PencilSimple, Play, Plus, Stop, TerminalWindow } from '@phosphor-icons/react';
 import { api } from '../api';
 import type { CustomCommand, CustomCommandDefinition } from '../../../src/custom-command-types';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
@@ -44,7 +44,7 @@ function CommandCard({ command, onEdit, onChange }: { command:CustomCommand; onE
   return <>
     <div className="command-heading"><div><h3>{command.name}</h3><span className="command-status" data-status={command.status}>{t(labels[command.status])}{command.exitCode !== null && ['exited','error'].includes(command.status) ? <> · {t('Exit code: {value0}',{value0:command.exitCode})}</> : ''}</span></div>
       <div className="command-actions"><Button variant={running(command)?'secondary':'primary'} isPending={action.isPending || command.status === 'stopping'} onPress={() => action.mutate(running(command)?'stop':'start')}>{running(command)?<Stop aria-hidden="true"/>:<Play aria-hidden="true"/>}{running(command)?t("Stop"):t("Start")}</Button>
-        <Button variant="ghost" isDisabled={running(command) || action.isPending} onPress={onEdit}>{t("Edit")}</Button></div>
+        <Button variant="secondary" isDisabled={running(command) || action.isPending} onPress={onEdit}><PencilSimple aria-hidden="true"/>{t("Edit")}</Button></div>
     </div>
     <code className="command-executable">{command.executable}</code>
     {command.activeUrl && <div className="command-url"><a href={command.activeUrl} target="_blank" rel="noreferrer">{command.activeUrl}</a><Button variant="secondary" onPress={() => void copy()}><Copy aria-hidden="true"/> {t("Copy URL")}</Button></div>}

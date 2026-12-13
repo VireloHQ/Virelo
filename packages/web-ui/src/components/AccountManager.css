@@ -55,7 +55,6 @@
 .account-editor .account-identity { margin-bottom:28px; }
 .account-editor .account-form { max-width:680px; }
 .account-editor .account-toggle { padding:14px 0; }
-.account-editor-actions { padding-top:20px; border-top:1px solid var(--line); }
 .admin-destructive { border-top:1px solid var(--line-strong); padding-top:24px; margin-top:28px; }
 @media(max-width:600px) {
   .account-manager-head { flex-direction:column; }

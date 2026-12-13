@@ -64,7 +64,7 @@ export function AccountList<Id extends string|number>({users,selfId,search,onSea
             <td><span className="account-role-badge">{user.isAdmin?<ShieldCheck aria-hidden="true"/>:<UserCircle aria-hidden="true"/>}{role}</span></td>
             <td>{user.allLibraries?t("All libraries"):t("{value0} selected",{value0:count})}</td>
             {showStatus && <td><span className={'account-enabled-status'+(user.enabled?' enabled':'')}>{status}</span></td>}
-            <td>{onEdit && <Button variant="ghost" aria-label={t("Edit {value0}",{value0:name})} onPress={()=>onEdit(user.id)}><PencilSimple aria-hidden="true"/> {t("Edit")}</Button>}</td>
+            <td>{onEdit && <Button variant="secondary" aria-label={t("Edit {value0}",{value0:name})} onPress={()=>onEdit(user.id)}><PencilSimple aria-hidden="true"/> {t("Edit")}</Button>}</td>
           </tr>;
         })}
         {matches?.length===0 && <tr><td colSpan={showStatus?5:4}>{t("No matching users.")}</td></tr>}
@@ -93,7 +93,7 @@ export function AccountTabs({tab,onTab,tabs=accountTabs}:{
 }
 
 export function AllUsersButton({onPress}:{onPress:()=>void}) {
-  return <Button variant="ghost" onPress={onPress}><ArrowLeft aria-hidden="true"/> {t("All users")}</Button>;
+  return <Button variant="secondary" onPress={onPress}><ArrowLeft aria-hidden="true"/> {t("All users")}</Button>;
 }
 
 export function AccountIdentity({avatar,onAvatar,username,onUsername,maxLength=64,password,onPassword,confirmation,onConfirm,editing,disabled,children,hint,passwordMaxLength}:{

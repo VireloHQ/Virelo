@@ -64,7 +64,6 @@
 html { background: var(--page); color: var(--text); color-scheme:dark; color-scheme:only dark; scroll-behavior: auto; overflow-x: clip; }
 body { margin:0; min-width:320px; min-height:100vh; background:var(--page); color:var(--text); overflow-x:clip; -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale; }
 button, input, select, textarea { font:inherit; color-scheme:dark; }
-button { appearance:none; -webkit-appearance:none; background-color:transparent; color:inherit; }
 a { color: inherit; text-decoration: none; }
 img { display:block; max-width:100%; }
 ::selection { background:var(--color-brand); color:var(--accent-ink); }

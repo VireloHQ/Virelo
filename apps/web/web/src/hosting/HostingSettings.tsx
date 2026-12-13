@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Switch } from '@heroui/react';
-import { Broadcast, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Broadcast, Folders, Stop, UsersThree } from '@phosphor-icons/react';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
 import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
@@ -80,7 +80,7 @@ export function HostLogin({settings}:{settings:HostingState}) {
                 <Input id="host-confirm" name="confirm" type="password" autoComplete="new-password" required maxLength={256}/></>}
               {error && <p className="error-copy" role="alert">{t(error)}</p>}
             </Modal.Body>
-            <div className="account-editor-actions">
+            <div className="host-sign-in-actions">
               <Button variant="secondary" type="button" isDisabled={saving} onPress={settings.dismissLogin}>{t("Cancel")}</Button>
               <Button type="submit" isPending={saving}>{creating?t("Create administrator"):t("Sign in")}</Button>
               {!active && !creating && !saving && <ResetAccounts settings={settings}/>}
@@ -93,7 +93,7 @@ export function HostLogin({settings}:{settings:HostingState}) {
 }
 
 export function ResetAccounts({settings}:{settings:HostingState}) {
-  return <ConfirmationDialog triggerVariant="ghost" triggerLabel={t("Reset hosting accounts")}
+  return <ConfirmationDialog triggerVariant="danger-soft" triggerIcon={<ArrowCounterClockwise aria-hidden="true"/>} triggerLabel={t("Reset hosting accounts")}
     title={t("Reset hosting accounts")} confirmLabel={t("Reset hosting accounts")}
     onConfirm={async()=>settings.save([])}>
     <p>{t("This removes all hosting accounts from this browser. Your library stays intact.")}</p>

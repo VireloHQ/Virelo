@@ -8,7 +8,7 @@ interface ConfirmationDialogProps {
   triggerLabel: string;
   triggerIcon?: ReactNode;
   triggerIconOnly?: boolean;
-  triggerVariant?: 'secondary' | 'ghost';
+  triggerVariant?: 'secondary' | 'ghost' | 'danger-soft';
   title: string;
   children: ReactNode;
   confirmLabel: string;
@@ -101,7 +101,7 @@ export function ConfirmationDialog({ triggerLabel, triggerIcon, triggerIconOnly,
       </Modal.Container>
     </Modal.Backdrop>;
   return initialOpen ? dialog : <Modal isOpen={isOpen} onOpenChange={changeOpen}>
-    <Button variant={triggerVariant} isIconOnly={triggerIconOnly} aria-label={triggerIconOnly?triggerLabel:undefined}
+    <Button type="button" variant={triggerVariant} isIconOnly={triggerIconOnly} aria-label={triggerIconOnly?triggerLabel:undefined}
       onPressStart={event=>setAnimate(event.pointerType === 'mouse' || event.pointerType === 'touch' || event.pointerType === 'pen')}>{triggerIcon}{!triggerIconOnly&&triggerLabel}</Button>
     {dialog}
   </Modal>;

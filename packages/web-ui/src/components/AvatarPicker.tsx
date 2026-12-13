@@ -34,7 +34,7 @@ export function AvatarPicker({name,value,onChange,disabled=false}:{
   useLocale();
   const [open,setOpen]=useState(false);
   return <Modal isOpen={open} onOpenChange={setOpen}>
-    <Button type="button" variant="ghost" isDisabled={disabled} className="avatar-edit" aria-label={t("Edit profile picture")}>
+    <Button type="button" variant="secondary" isDisabled={disabled} className="avatar-edit" aria-label={t("Edit profile picture")}>
       <Avatar name={name} value={value} size={52}/>
       <span>{t("Profile picture")}<small><PencilSimple aria-hidden="true"/>{t("Customize")}</small></span>
     </Button>
@@ -137,7 +137,7 @@ function Editor({name,value,apply,close}:{name:string;value?:string;apply:(value
       <small role={error?'alert':undefined}>{error?t("Could not load this image. Try another file."):t("JPEG, PNG or WebP up to 12 MB. Saved as a 128 × 128 image.")}</small>
     </Modal.Body>
     <Modal.Footer className="virelo-confirm-footer avatar-footer">
-      <Button type="button" variant="ghost" isDisabled={loading} onPress={()=>choose(picture?draft:faceFor(name))}>{picture?t("Back"):t("Reset to default")}</Button>
+      <Button type="button" variant="secondary" isDisabled={loading} onPress={()=>choose(picture?draft:faceFor(name))}>{picture?t("Back"):t("Reset to default")}</Button>
       <Button type="button" isDisabled={loading} onPress={()=>{
         try {
           if (picture && canvas.current) { draw(canvas.current,picture,crop);apply(encode(canvas.current)); }
