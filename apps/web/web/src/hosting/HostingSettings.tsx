@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Switch } from '@heroui/react';
-import { ArrowCounterClockwise, Broadcast, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Broadcast, PlugsConnected, Folders, Stop, UsersThree } from '@phosphor-icons/react';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
 import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
@@ -9,6 +9,7 @@ import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { accountKey, createAccount, derive, libraryKey } from './accounts';
 import { useNavigate } from '@tanstack/react-router';
+import { shareLink } from '../utils/share';
 import { Avatar } from '@virelo/web-ui/components/Avatar.tsx';
 import '@virelo/web-ui/components/AccountForm.css';
 import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
@@ -20,6 +21,52 @@ export function HostSignIn({settings}:{settings:HostingState}) {
   return <Button variant="secondary" onPress={settings.openLogin}>{t("Sign in")}</Button>;
 }
 
+function ConnectToHost({settings}:{settings:HostingState}) {
+  const [invalid,setInvalid]=useState(false);
+  const title=t("Connect to host");
+  function connect(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value=String(new FormData(event.currentTarget).get('host')).trim();
+    const base=shareLink(location.origin,'/',true);
+    let invitation=value.replace(/[\s-]/g,'').toLowerCase();
+    if (value.includes('#')) {
+      try {
+        const link=new URL(value);
+        invitation=link.origin===location.origin && link.hash.startsWith('#share=') ? link.hash.slice(7) : '';
+      } catch { invitation=''; }
+    }
+    if (!/^[a-f0-9]{32}(?:\/[1-9]\d*)?$/.test(invitation)) {
+      setInvalid(true);
+      return;
+    }
+    const url=base+'#share='+invitation;
+    if (settings.active) window.open(url,'_blank','noopener,noreferrer');
+    else location.assign(url);
+    settings.dismissLogin();
+  }
+  return <Modal isOpen onOpenChange={open=>{if (!open) settings.dismissLogin();}}>
+    <Modal.Backdrop className="virelo-confirm-backdrop" isDismissable>
+      <Modal.Container className="virelo-confirm-container" placement="center" size="sm" scroll="inside">
+        <Modal.Dialog className="virelo-confirm-dialog" aria-label={title}>
+          <Modal.Header className="virelo-confirm-header"><Modal.Heading className="virelo-confirm-title">{title}</Modal.Heading></Modal.Header>
+          <form className="host-sign-in" onSubmit={connect}>
+            <Modal.Body className="virelo-confirm-body account-form">
+              <label htmlFor="host-code">{t("Host code or share link")}</label>
+              <Input id="host-code" name="host" autoFocus required autoComplete="off" spellCheck={false}
+                onChange={()=>setInvalid(false)} aria-invalid={invalid}/>
+              {invalid && <p role="alert" className="error-copy">{t("Enter a valid host code or a share link from this site.")}</p>}
+            </Modal.Body>
+            <div className="host-sign-in-actions">
+              <Button type="button" variant="secondary" onPress={settings.dismissLogin}>{t("Cancel")}</Button>
+              <Button type="submit">{t("Connect")}</Button>
+            </div>
+          </form>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
+  </Modal>;
+}
+
 export function HostLogin({settings}:{settings:HostingState}) {
   useLocale();
   const navigate=useNavigate();
@@ -28,6 +75,7 @@ export function HostLogin({settings}:{settings:HostingState}) {
   const [error,setError] = useState('');
   const [saving,setSaving] = useState(false);
   const creating = !accounts.length;
+  if (settings.connecting) return <ConnectToHost settings={settings}/>;
 
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -83,6 +131,9 @@ export function HostLogin({settings}:{settings:HostingState}) {
             <div className="host-sign-in-actions">
               <Button variant="secondary" type="button" isDisabled={saving} onPress={settings.dismissLogin}>{t("Cancel")}</Button>
               <Button type="submit" isPending={saving}>{creating?t("Create administrator"):t("Sign in")}</Button>
+              <Button className="host-connect" type="button" variant="secondary" isDisabled={saving} onPress={settings.openConnection}>
+                <PlugsConnected aria-hidden="true"/>{t("Connect to host")}
+              </Button>
               {!active && !creating && !saving && <ResetAccounts settings={settings}/>}
             </div>
           </form>
@@ -123,6 +174,9 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
   const selected = libraries.filter(lib=>lib.connected && selection.includes(libraryKey(lib)));
   return <>
     <SharingSettings webOnly invitation={invitation}/>
+    <Button className="host-connect" variant="secondary" onPress={settings.openConnection}>
+      <PlugsConnected aria-hidden="true"/>{t("Connect to host")}
+    </Button>
     <section className="settings-section peer-host">
       <div className="setting-row">
         <div className="setting-copy"><strong>{t("Host your library")}</strong>

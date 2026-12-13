@@ -6,3 +6,9 @@
 .communication-download { margin-right:auto; align-self:center; text-decoration:underline; text-underline-offset:4px; }
 
 .communication-body .input.share-link { min-height:44px; border-radius:8px; }
+
+.share-host-code {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px;min-width:0;}
+.share-host-code label {color:var(--text);font-weight:600;}
+.share-host-code input {grid-column:1/-1;min-width:0;font:13px monospace;user-select:all;padding:6px 0;}
+.share-host-code input:focus {outline:2px solid var(--color-focus);outline-offset:-2px;}
+@media(max-width:380px){.share-host-code input {font-size:11px;}}

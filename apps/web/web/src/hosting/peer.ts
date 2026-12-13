@@ -1,6 +1,7 @@
 export interface Signal {peer:string; sdp?:string; ice?:RTCIceCandidateInit; close?:boolean; ip?:string}
 export interface SharedVideo {
   id:number; library:string; title:string; duration:number|null; size:number; container:string;
+  liked?:boolean;
   libraryId:number; width:number|null; height:number|null; kind:string; year:number|null;
   series:string|null; season:number|null; episode:number|null;
 }
@@ -77,4 +78,14 @@ export function createPeer(socket:WebSocket, peer:string, connected:(dc:RTCDataC
       }).catch(close);
     }
   };
+}
+
+// A playlist may hold 10,000 IDs. Bound the UTF-8 size of each ordered frame
+// even if JSON encoding expands a control character to six bytes.
+export function* splitCollection(request:number,value:object) {
+  const data=JSON.stringify(value);
+  const size=8192;
+  for (let offset=0;offset<data.length;offset+=size) {
+    yield JSON.stringify({type:'collection',request,part:data.slice(offset,offset+size),last:offset+size>=data.length});
+  }
 }

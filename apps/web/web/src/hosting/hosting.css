@@ -11,7 +11,9 @@
 .host-sign-in .input { min-height:44px;border-radius:8px;font-size:16px;}
 .host-sign-in-actions { display:flex; flex:none; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:16px; }
 .host-sign-in-actions .button { min-height:44px; height:auto; max-width:100%; padding-block:8px; border-radius:9px; white-space:normal; }
-.host-sign-in-actions .button--danger-soft { flex-basis:100%; margin-top:6px; }
+.host-sign-in-actions .host-connect { flex-basis:100%; margin-top:6px; }
+.host-sign-in-actions .button--danger-soft { flex-basis:100%; }
+.settings-content > .host-connect { margin-top:12px; }
 
 .host-sign-in .profile-identity small { display:block; margin-top:2px; }
 

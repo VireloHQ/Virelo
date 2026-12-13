@@ -1,6 +1,7 @@
 export const accountKey = 'virelo-web-host-accounts:v1';
 export const disabledKey = 'virelo-web-host-disabled:v1';
 export interface Account {
+  collectionId?: string;
   name: string;
   displayName?:string;
   avatar?:string;

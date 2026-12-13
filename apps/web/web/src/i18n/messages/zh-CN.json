@@ -1,4 +1,10 @@
 {
+  "Host code": "主机代码",
+  "Copy host code": "复制主机代码",
+  "Connect to host": "连接到主机",
+  "Host code or share link": "主机代码或分享链接",
+  "Enter a valid host code or a share link from this site.": "请输入有效的主机代码或此站点的分享链接。",
+  "Connect": "连接",
   "Edit profile picture": "更改头像",
   "Profile picture": "头像",
   "Face {number}": "表情 {number}",

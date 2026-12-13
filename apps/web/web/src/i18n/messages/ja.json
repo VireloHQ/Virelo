@@ -1,4 +1,10 @@
 {
+  "Host code": "ホストコード",
+  "Copy host code": "ホストコードをコピー",
+  "Connect to host": "ホストに接続",
+  "Host code or share link": "ホストコードまたは共有URL",
+  "Enter a valid host code or a share link from this site.": "正しいホストコードか、このサイトの共有URLを入力してください。",
+  "Connect": "接続",
   "Edit profile picture": "プロフィール画像を変更",
   "Profile picture": "プロフィール画像",
   "Face {number}": "表情 {number}",

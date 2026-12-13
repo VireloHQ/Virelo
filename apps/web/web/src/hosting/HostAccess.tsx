@@ -1,4 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { removeCollections } from './collections';
 import { viewer } from '../local-library';
 import { accountKey, disabledKey, type Account } from './accounts';
 import { resetHosting } from './publication';
@@ -16,6 +18,7 @@ function useAccess() {
   const host = useHost();
   const [accounts,setAccounts] = useState(()=>viewer?[]:readAccounts());
   const [loginOpen,setLoginOpen]=useState(false);
+  const [connecting,setConnecting]=useState(false);
   const [enabled,setEnabled] = useState(()=>!!accounts.length && !localStorage.getItem(disabledKey));
   const [unlocked,setUnlocked] = useState(false);
   const selection=useSharedLibraries();
@@ -50,16 +53,24 @@ function useAccess() {
     if (next.length) localStorage.setItem(accountKey,JSON.stringify(next));
     else { resetHosting(localStorage); localStorage.removeItem(accountKey); }
     updateHostAccounts(next);
+    for (const account of accounts.slice(1)) {
+      if (!next.some(user=>(user.collectionId ?? user.salt)===(account.collectionId ?? account.salt))) removeCollections(account);
+    }
     setAccounts(next);
     if (!next.length) enable(false);
   }
   function openLogin() {
+    setConnecting(false);
+    setLoginOpen(true);
+  }
+  function openConnection() {
+    setConnecting(true);
     setLoginOpen(true);
   }
   function dismissLogin() {
     setLoginOpen(false);
   }
-  return {host,active,accounts,enabled,enable,unlocked,selection,save,openLogin,loginOpen,dismissLogin,
+  return {host,active,accounts,enabled,enable,unlocked,selection,save,openLogin,openConnection,connecting,loginOpen,dismissLogin,
     lock:()=>setUnlocked(false),signedIn:()=>{if (!enabled) enable(true);setUnlocked(true);setLoginOpen(false);},
     showManager:enabled && accounts.length>0};
 }
@@ -75,6 +86,16 @@ export function useHostingSettings() {
 
 export function HostAccess({children}:{children:ReactNode}) {
   const settings=useAccess();
+  const client=useQueryClient();
+  useEffect(()=>{
+    const refresh=()=>{
+      void client.resetQueries({queryKey:['favorite-state'],predicate:q=>!(q.state.data as {pending?:boolean})?.pending});
+      void client.invalidateQueries({predicate:query=>
+        ['home','media','playlist','playlists','favorites','library','watch-queue'].includes(String(query.queryKey[0]))});
+    };
+    window.addEventListener('virelo-collection-refresh',refresh);
+    return ()=>window.removeEventListener('virelo-collection-refresh',refresh);
+  },[client]);
   return <Context.Provider value={settings}>
     {children}
     {settings.loginOpen && <Suspense fallback={null}><HostLogin settings={settings}/></Suspense>}

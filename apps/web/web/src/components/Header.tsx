@@ -16,6 +16,6 @@ export function Header() {
   return <AppNavigation base="/app" account={<ProfileMenu user={user}
     signIn={host.openLogin} signOut={viewer?.logout ?? host.lock}
     actions={viewer ? [{label:t("Account"),open:settings('account')},{label:t("Sharing"),open:settings('sharing')}] :
-      [{label:t("Account Manager"),open:settings('accounts')},{label:t("Activity"),open:settings('activity')},
+      [{label:t("Connect to host"),open:host.openConnection},{label:t("Account Manager"),open:settings('accounts')},{label:t("Activity"),open:settings('activity')},
         {label:t("Sharing"),open:settings('sharing')}]}/>}/>;
 }

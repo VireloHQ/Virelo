@@ -1,4 +1,10 @@
 {
+  "Host code": "Код хоста",
+  "Copy host code": "Скопировать код хоста",
+  "Connect to host": "Подключиться к хосту",
+  "Host code or share link": "Код хоста или ссылка",
+  "Enter a valid host code or a share link from this site.": "Введите действительный код хоста или ссылку с этого сайта.",
+  "Connect": "Подключиться",
   "Edit profile picture": "Изменить аватар",
   "Profile picture": "Аватар",
   "Face {number}": "Лицо {number}",

@@ -40,7 +40,7 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
             size:video.size,duration:video.duration,container:video.container,video_codec:null,audio_codec:null,
             mtime:video.id,added_at:old?.added_at??Date.now(),updated_at:old?.updated_at??Date.now(),
             poster_path:null,thumbnail_path:null,backdrop_path:null,overview:null,genres:null,external_id:null,
-            liked:old?.liked??0,progress_position:old?.progress_position??0,progress_duration:old?.progress_duration??video.duration??0,
+            liked:video.liked===undefined ? old?.liked??0 : Number(video.liked),progress_position:old?.progress_position??0,progress_duration:old?.progress_duration??video.duration??0,
             progress_updated_at:old?.progress_updated_at,progress_completed:old?.progress_completed??0
           };
           media.put(item);

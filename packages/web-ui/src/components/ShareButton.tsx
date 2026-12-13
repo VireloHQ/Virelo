@@ -23,7 +23,9 @@ export function ShareButton({webOnly=false,currentPage=false,invitation,addresse
   const pathname=path??window.location.pathname;
   const localOnly=!webOnly&&localAddress(origin);
   const url=invitation ?? (currentPage?pageUrl:localOnly?'':shareLink(origin,pathname,webOnly));
-  useEffect(()=>setCopied(false),[url]);
+  const code=invitation?.match(/#share=([a-f0-9]{32})/)?.[1];
+  const [codeCopied,setCodeCopied]=useState(false);
+  useEffect(()=>{setCopied(false);setCodeCopied(false);},[url,open]);
   const qr=qrImage.url===url?qrImage.data:'';
   const changeOpen=(value:boolean)=>{
     if(value){setPageUrl(currentPage?location.href:'');setOrigin(location.origin);setOptions([]);setError('');setCopied(false);setChecking(Boolean(addresses));}
@@ -58,6 +60,14 @@ export function ShareButton({webOnly=false,currentPage=false,invitation,addresse
             {options.length>1&&<Select label={t("Server address")} value={origin} options={options} onChange={value=>{setOrigin(value);setCopied(false);}}/>}
             <div className="share-qr">{qr?<img src={qr} alt={t("QR code for the share link")} width={256} height={256}/>:<p role="status">{t("Creating QR code…")}</p>}</div>
             <Input className="share-link" aria-label={t("Share link")} value={url} readOnly onFocus={event=>event.currentTarget.select()}/>
+            {code && <div className="share-host-code">
+              <label htmlFor="share-host-code">{t("Host code")}</label>
+              <Button isIconOnly variant="secondary" aria-label={codeCopied?t("Copied"):t("Copy host code")} onPress={async()=>{
+                try {await navigator.clipboard.writeText(code);setCodeCopied(true);setCopied(false);setError('');}
+                catch {setError('Copy is unavailable here. Select and copy the link above.');}
+              }}>{codeCopied?<Check/>:<Copy/>}</Button>
+              <input id="share-host-code" readOnly value={code} onFocus={event=>event.currentTarget.select()}/>
+            </div>}
             </>}
             {error&&<p className="error-copy" role="alert">{t(error)}</p>}
           </Modal.Body>
@@ -66,7 +76,7 @@ export function ShareButton({webOnly=false,currentPage=false,invitation,addresse
               : <a className="button button--primary" href={`https://virelo.dev${locale==='en'?'':'/'+locale}/setup#network`} target="_blank" rel="noopener noreferrer">{t("Set up access from another device")}</a>}
           </Modal.Footer> : <Modal.Footer className="virelo-confirm-footer">
             {qr&&<a className="communication-download" href={qr} download="virelo-qr.png">{t("Save QR")}</a>}
-            <Button onPress={async()=>{try{await navigator.clipboard.writeText(url);setCopied(true);}catch{setError('Copy is unavailable here. Select and copy the link above.');}}}>{copied?<Check/>:<Copy/>}{copied?t("Copied"):t("Copy link")}</Button>
+            <Button onPress={async()=>{try{await navigator.clipboard.writeText(url);setCopied(true);setCodeCopied(false);setError('');}catch{setError('Copy is unavailable here. Select and copy the link above.');}}}>{copied?<Check/>:<Copy/>}{copied?t("Copied"):t("Copy link")}</Button>
           </Modal.Footer>}
         </Modal.Dialog>
       </Modal.Container>

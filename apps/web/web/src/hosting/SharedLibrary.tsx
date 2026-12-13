@@ -6,7 +6,7 @@ import { t, useLocale } from '../i18n';
 import { shareLink } from '../utils/share';
 import { join, type ViewerState } from './viewer';
 import { mountCatalog } from './catalog';
-import { clearViewerThumbnail } from '../local-library';
+import { clearViewerThumbnail, updateStoredMedia } from '../local-library';
 
 export default function SharedLibrary({children}:{children:ReactNode}) {
   useLocale();
@@ -49,6 +49,12 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
           }
           visible=ids;
           if (!disposed) set(next);
+        }).catch(()=>active.close('failed'));
+      },(id,liked)=>{
+        pending=pending.then(async()=>{
+          if (disposed) return;
+          if (id!==undefined) await updateStoredMedia(id,item=>{item.liked=Number(liked);},{skipMissing:true});
+          window.dispatchEvent(new Event('virelo-collection-refresh'));
         }).catch(()=>active.close('failed'));
       });
       const leave = ()=>active.close('offline');

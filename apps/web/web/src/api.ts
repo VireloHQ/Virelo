@@ -1,5 +1,6 @@
 import { appearanceStorageApi } from './utils/appearance-storage';
 import {
+  viewer,
   addLocalLibrary,
   renameLocalLibrary,
   browserCapabilities,
@@ -105,7 +106,9 @@ export const api = {
     return { items: page.map((item) => ({ ...item, liked: item.liked ? 1 : 0 })), total: all.length };
   },
   setLike: async (id: number, liked: boolean) => {
+    if (viewer?.collection) await viewer.collection({op:'like',id,liked});
     await updateStoredMedia(id, (item) => { item.liked = liked ? 1 : 0; item.updated_at = Date.now(); });
+    if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,liked}}));
     return { ok: true, liked };
   },
   folders: async (): Promise<FolderEntry[]> => {
