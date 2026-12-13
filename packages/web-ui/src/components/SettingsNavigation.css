@@ -31,7 +31,6 @@
     grid-auto-rows:max-content;
     overflow-y:auto;
     overscroll-behavior:contain;
-    scrollbar-width:thin;
   }
   .app-shell .settings-sidebar[data-selection-ready=true] .settings-selection { visibility:visible; }
   .app-shell .settings-sidebar[data-selection-ready=true] .settings-nav-item { z-index:1; }
@@ -119,7 +118,6 @@
 .settings-section .account-editor h3 {overflow-wrap:anywhere;}
 .app-shell .settings-section .setting-copy { min-width:0; overflow-wrap:anywhere; }
 .app-shell .settings-section .setting-row > .button {flex-shrink:0; max-width:100%; white-space:normal;}
-.settings-section .account-editor-tabs { scrollbar-width:thin; }
 .settings-section .account-manager-head,.settings-section .account-profile-header {gap:16px;}
 .settings-section .account-manager-head .button {flex:none;}
 .settings-section .account-profile-header h2 {font-size:24px;font-weight:600;line-height:1.25;}

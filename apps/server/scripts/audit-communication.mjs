@@ -72,11 +72,13 @@ const auditSettingsNavigation=async(page,mode)=>{
   });
   await last.scrollIntoViewIfNeeded();
   const offset=await sidebar.evaluate(el=>el.scrollTop);
+  check(offset>0 && await sidebar.evaluate(el=>getComputedStyle(el).scrollbarWidth==='none' && el.clientWidth===el.offsetWidth),
+    mode+' settings sidebar scrolls without a native scrollbar or reserved gutter');
   for(const target of [previous,last]) {
     await target.click();
     await page.waitForFunction(id=>document.getElementById(id)?.matches('[aria-current="page"]'),await target.getAttribute('id'));
     await page.locator('.settings-selection').evaluate(async el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
-    check(offset>0 && Math.abs(await sidebar.evaluate(el=>el.scrollTop)-offset)<2 && await selectedFits(target),
+    check(Math.abs(await sidebar.evaluate(el=>el.scrollTop)-offset)<2 && await selectedFits(target),
       mode+' lower settings selection stays visible without resetting the sidebar: '+await target.getAttribute('id'));
   }
   await page.setViewportSize({width:1024,height:480});
