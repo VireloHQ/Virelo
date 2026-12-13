@@ -13,7 +13,7 @@ async function catalog(t,count=5000){
   const other=['addLocalLibrary','renameLocalLibrary','browserCapabilities','clearLocalMetadata','clearAllLocalMetadata',
     'getLocalScanStatus','getStoredMedia','ensureLocalThumbnail','listLocalLibraries','localMediaFile','localMediaUrl',
     'reconnectLocalLibrary','removeLocalLibrary','setHomeLibraryHidden','setShortsLibraryHidden','updateStoredMedia','startLocalScan','writeSettings','openDatabase','hydrateMediaIds'];
-  const library=`const state=globalThis[${JSON.stringify(key)}];
+  const library=`export const viewer=undefined;const state=globalThis[${JSON.stringify(key)}];
     export const listStoredMedia=async()=>[...state.items];
     export const listCatalogMedia=listStoredMedia;
     export const hiddenHomeLibraries=async()=>state.hidden;

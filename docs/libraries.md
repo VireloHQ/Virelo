@@ -81,5 +81,5 @@ In **Settings → Shorts**, all libraries are included by default. Turn off a
 library under **Libraries in Shorts** to hide its videos from the feed and
 the Home Shorts shelf without affecting browsing or favorites. **Include
 landscape videos** still controls which videos are eligible in included
-libraries. On a self-hosted server, this is an administrator setting that
-applies to all accounts.
+libraries. Both self-hosted and WebRTC libraries use the administrator’s Shorts
+settings for every account. **Show on Home** is personal to each account.

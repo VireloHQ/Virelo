@@ -60,6 +60,7 @@ const viewerSections = [
   {...settingsItems.libraries,description:'Shared library'},
   settingsItems.playback,settingsItems.appearance,settingsItems.sharing,settingsItems.about
 ];
+const adminViewerSections=[...viewerSections,settingsItems.shorts];
 const hostSections = [
   ...localItems.filter(item=>item.id!=='metadata' && item.id!=='shorts').map(item=>({...item,group:'General'})),
   {...accountSection,description:'Manage viewer accounts and library access for WebRTC hosting.'},
@@ -73,7 +74,8 @@ export function SettingsView() {
   useLocale();
   const hosting = useHostingSettings();
   const sessions = useOnlineSessions();
-  const sections = viewer ? viewerSections : hosting.showManager ? hostSections : settingsSections;
+  const adminViewer=viewer?.name==='admin' && !!viewer.collection;
+  const sections = viewer ? (adminViewer ? adminViewerSections : viewerSections) : hosting.showManager ? hostSections : settingsSections;
   const invitation = useInvitation();
   const client = useQueryClient();
   const settingsQuery = useQuery({ queryKey:['settings'], queryFn:api.settings });
@@ -222,9 +224,11 @@ export function SettingsView() {
           <QueueLayoutSetting/>
           <VolumeLevelingSetting/>
           <PreviewSetting/>
+          {(!viewer || adminViewer) && <>
           <div className="setting-row"><div className="setting-copy"><div><strong>{t("Queue advance")}</strong><p>{t("Auto-advance, loop, or manually step through the folder.")}</p></div></div>
             <Select className="settings-picker" label={t("Queue advance")} value={save.isPending&&save.variables.queueBehavior?save.variables.queueBehavior:form.queueBehavior} options={QUEUE_OPTIONS.map(option=>({...option,label:t(option.label)}))} align="end" onChange={(value)=>save.mutate({queueBehavior:value as QueueBehavior})}/></div>
           <SettingSwitch checked={save.isPending&&save.variables.queueResumePosition!==undefined?save.variables.queueResumePosition:form.queueResumePosition} onChange={value=>save.mutate({queueResumePosition:value})} title={t("Resume watched positions during autoplay")} description={t("When the queue advances automatically, resume each video's saved position. Turn off to start from the beginning.")}/>
+          </>}
         </section>}
 
         {activeSection === 'shorts' && <section id="settings-panel-shorts" className="settings-card settings-section" aria-labelledby="settings-title-shorts">

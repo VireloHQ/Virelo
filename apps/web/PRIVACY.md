@@ -27,7 +27,7 @@ The host checks a one-time password proof over the encrypted data channel. Autho
 
 Only folders with **Sharing** on in **Settings → Libraries** can be sent. The host also checks the account’s library permissions before sending catalog entries and media. Changes to shared folders take effect while hosting. Editing an account revokes its logins without stopping unrelated viewers.
 
-The viewer stores a random session token, account name and expiration in local storage. The password is not saved by Virelo. The host stores a digest of the token, the account name, account revision, credential salt and expiration in local storage. Sign-ins can resume for up to seven days on the same link, subject to current permissions. An isolated IndexedDB database on the viewer's device holds the authorized catalog, including series and dimension information, plus the viewer's own progress, favorites and playlists. **Settings → Account → Sign out** clears the saved login and requests deletion of that database. If the browser is closed when hosting stops, local data can remain until site data is cleared.
+The viewer stores a random session token, account name and expiration in local storage. The password is not saved by Virelo. The host stores a digest of the token, the account name, account revision, credential salt and expiration in local storage. Sign-ins can resume for up to seven days on the same link, subject to current permissions. An isolated IndexedDB database on the viewer's device holds the authorized catalog, including series and dimension information, plus the viewer's own progress and cached favorite flags. **Settings → Account → Sign out** clears the saved login and requests deletion of that database. If the browser is closed when hosting stops, local data can remain until site data is cleared.
 
 Share only with people you trust and use a unique password for each account. Viewers can save files. Stopping blocks access until you restart. The same link works again after a restart. Reset hosting accounts to retire the link and all sign-ins. Previously received data cannot be recalled.
 
@@ -40,8 +40,7 @@ measurements are saved with the library index in IndexedDB. Audio samples are
 not retained or uploaded, and original files are not modified. The browser-only app
 has no administrator inbox or developer-originated notification feed.
 
-Named playlists, their titles and video references are also stored in IndexedDB
-for this browser and site origin. They are not shared or synced to another device.
+During WebRTC hosting, the host browser stores each account’s favorites, playlist names and ordered video IDs in IndexedDB. Devices signed in to the same account exchange these records directly with the host. Only authorized video IDs are sent. The administrator uses the host browser’s existing collection. Deleting a viewer removes that viewer’s hosted collection. The host also stores viewing progress, completion, queue order and selection, Home library visibility, controller style and accent color by account. Anyone with access to the hosting browser’s data can read these records. Administrator choices for Shorts library inclusion, landscape videos and queue playback apply to all viewers. Matched descriptions, genres and video addition times can accompany shared titles. Collections previously saved only on viewer devices are not uploaded. The host code contains the same room identifier as the invitation link.
 Deleting a playlist does not affect source videos, favorites or watch history.
 Clearing site data removes saved playlists as well as the local index.
 

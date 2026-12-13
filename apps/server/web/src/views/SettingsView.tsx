@@ -2,7 +2,7 @@ import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Button, Switch, TextArea } from '@heroui/react';
@@ -79,7 +79,21 @@ export function SettingsView(){
     void navigate({to:'/settings',hash:''});
     window.requestAnimationFrame(()=>document.getElementById(`settings-nav-${activeSection}`)?.focus());
   };
-  useEffect(()=>{if(settingsQuery.data&&!form)setForm(settingsQuery.data);},[settingsQuery.data,form]);
+  // A returning tab can have newer server settings and unsaved local edits.
+  const previousSettings=useRef<Settings | undefined>(undefined);
+  useEffect(()=>{
+    const latest=settingsQuery.data;
+    if (!latest) return;
+    const previous=previousSettings.current;
+    previousSettings.current=latest;
+    setForm(current=>{
+      if (!current || !previous) return latest;
+      return Object.fromEntries(Object.entries(latest).map(([key,value])=>{
+        const field=key as keyof Settings;
+        return [field,current[field]===previous[field] ? value : current[field]];
+      })) as Settings;
+    });
+  },[settingsQuery.data]);
   const save=useMutation({mutationFn:api.saveSettings,onMutate:()=>settingsQuery.data,onSuccess:(data,submitted,previous)=>{
     setForm(current=>current?Object.fromEntries(Object.entries(data).map(([key,value])=>{
       const field=key as keyof Settings;

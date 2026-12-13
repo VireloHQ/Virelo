@@ -1,10 +1,12 @@
+import type { PlaybackPolicy } from '../local-library';
 import { derive, proof } from './accounts';
-import { blockSize, createPeer, signaling, type SharedVideo } from './peer';
+import type { CollectionChange, CollectionRequest, CollectionResult } from './collections';
+import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
 export type ViewerState =
   | {status:'connecting'|'offline'|'failed'|'pending'}
   | {status:'login'; error?:string}
-  | {status:'ready'; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
+  | {status:'ready'; policy?:PlaybackPolicy; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
 
 function videoType(extension:string) {
   switch (extension.toLowerCase()) {
@@ -16,7 +18,7 @@ function videoType(extension:string) {
   }
 }
 
-export function join(room:string, update:(state:ViewerState)=>void) {
+export function join(room:string, update:(state:ViewerState)=>void, onCollectionChange:(change:Omit<CollectionChange,'owner'>)=>void) {
   const storageKey = 'virelo-viewer:'+room;
   let socket:WebSocket;
   let saved = '', publication = '';
@@ -57,8 +59,32 @@ export function join(room:string, update:(state:ViewerState)=>void) {
   const pending = new Map<number,(data:ArrayBuffer|null)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
-  // A new search or returning from playback can mount many covers at once.
-  // Keep a small window of outstanding requests and prioritize video reads.
+  let collectionsEnabled=false;
+  const commands=new Map<number,{data:string;resolve:(result:CollectionResult)=>void;reject:(error:Error)=>void}>();
+  const collection:CollectionRequest=command=>new Promise((resolve,reject)=>{
+    if (!ready || reconnecting || closed || dc?.readyState!=='open') return reject(new Error('Please sign in again.'));
+    const request=++sequence;
+    const timer=setTimeout(()=>{
+      commands.delete(request);
+      reject(new Error('Could not save the playlist.'));
+    },25000);
+    commands.set(request,{
+      data:'',
+      resolve:result=>{clearTimeout(timer);resolve(result);},
+      reject:error=>{clearTimeout(timer);reject(error);}
+    });
+    try {
+      for (const frame of splitCollection(request,command)) dc.send(frame);
+    } catch {
+      close('failed');
+    }
+  });
+  function cancelCommands() {
+    // Never replay a write with an unknown commit status after reconnection.
+    for (const command of commands.values()) command.reject(new Error('Please sign in again.'));
+    commands.clear();
+  }
+  // Keep a small window of outstanding covers and prioritize video reads.
   const covers:Array<()=>void> = [];
   let inflight = 0;
   function thumbnail(id:number) {
@@ -83,6 +109,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
     socket.close();
     peer?.close();
     pending.forEach(resolve=>resolve(null));
+    cancelCommands();
     pending.clear();
     videos.clear();
     if (status) update({status});
@@ -120,6 +147,26 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       return;
     }
     const msg = JSON.parse(data);
+    if (msg.type==='collection-change' && ready) {
+      if (msg.id!==undefined && !videos.has(msg.id)) return;
+      if (msg.libraryId!==undefined && (typeof msg.hidden!=='boolean' ||
+          (msg.field!=='hideOnHome' && msg.field!=='hideInShorts'))) return;
+      onCollectionChange(msg);
+      return;
+    }
+    if (msg.type==='collection' && ready) {
+      const command=commands.get(msg.request);
+      if (!command) return;
+      if (msg.error) command.reject(new Error(msg.error));
+      else {
+        if (typeof msg.part!=='string' || command.data.length+msg.part.length>2000000) return close('failed');
+        command.data+=msg.part;
+        if (!msg.last) return;
+        command.resolve(JSON.parse(command.data));
+      }
+      commands.delete(msg.request);
+      return;
+    }
     if (msg.type==='stopped') {close('offline');return;}
     if (msg.type==='signed-out') {close();location.reload();return;}
     if (msg.type==='expired') {
@@ -154,6 +201,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       clearTimeout(timeout);
       // Rebuild the catalog if a network outage hid a stop and restart.
       if (ready && publication!==msg.publication) {close();location.reload();return;}
+      collectionsEnabled=msg.collections===true;
       publication=msg.publication;
       saved=msg.token;
       try {localStorage.setItem(storageKey,JSON.stringify({token:saved,expires:msg.expires,name:msg.name}));} catch { /* Session only. */ }
@@ -164,13 +212,13 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       videos=incoming;
       incoming=undefined;
       if (ready) {
-        update({status:'ready',...identity,videos:[...videos.values()]});
+        update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
         for (const message of reads.values()) dc?.send(message);
         return;
       }
       ready = true;
       navigator.serviceWorker?.addEventListener('message',stream);
-      update({status:'ready',...identity,videos:[...videos.values()]});
+      update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
     } else if (msg.type === 'end') {
       pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null);
       pending.delete(msg.request);
@@ -186,6 +234,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
     const previous=peer;
     peer=undefined;
     dc=undefined;
+    cancelCommands();
     previous?.close();
     bytes=0;
     incoming=undefined;
@@ -198,14 +247,14 @@ export function join(room:string, update:(state:ViewerState)=>void) {
   function negotiate(ws:WebSocket,name?:string) {
     incoming=new Map();
     if (dc && name) {
-      dc.send(JSON.stringify({type:'login',name}));
+      dc.send(JSON.stringify({type:'login',name,collections:true}));
       return;
     }
     try {
       const current=createPeer(ws,'',channel=>{
         dc=channel;
         channel.onmessage=({data})=>{if (dc===channel) void receive(data).catch(()=>close('failed'));};
-        channel.send(JSON.stringify(name ? {type:'login',name} : {type:'resume',token:saved}));
+        channel.send(JSON.stringify(name ? {type:'login',name,collections:true} : {type:'resume',token:saved,collections:true}));
       },()=>{
         if (peer!==current || closed || loggingOut) return;
         if (saved) retry(ws);
@@ -240,6 +289,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
   window.addEventListener('storage',changed);
   return {
     path, close, logout, thumbnail, room,
+    get collection() { return collectionsEnabled ? collection : undefined; },
     login(name:string,secret:string) {
       if (closed || !name) return;
       password=secret;

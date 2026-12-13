@@ -6,7 +6,7 @@ import { t, useLocale } from '../i18n';
 import { shareLink } from '../utils/share';
 import { join, type ViewerState } from './viewer';
 import { mountCatalog } from './catalog';
-import { clearViewerThumbnail } from '../local-library';
+import { cacheLibraryVisibility, cacheSettings, playbackPolicy, clearViewerThumbnail, updateStoredMedia } from '../local-library';
 
 export default function SharedLibrary({children}:{children:ReactNode}) {
   useLocale();
@@ -49,6 +49,23 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
           }
           visible=ids;
           if (!disposed) set(next);
+        }).catch(()=>active.close('failed'));
+      },change=>{
+        pending=pending.then(async()=>{
+          if (disposed) return;
+          const {id,liked,progress,libraryId,field,hidden}=change;
+          if (id!==undefined) await updateStoredMedia(id,item=>{
+            if (typeof liked==='boolean') item.liked=Number(liked);
+            if (progress) {
+              item.progress_position=progress.position;
+              item.progress_duration=progress.duration;
+              item.progress_completed=Number(progress.completed);
+              item.progress_updated_at=progress.updatedAt;
+            }
+          },{skipMissing:true});
+          if (change.policy) await cacheSettings(playbackPolicy(change.policy));
+          if (libraryId!==undefined && field && hidden!==undefined) await cacheLibraryVisibility(libraryId,field,hidden);
+          window.dispatchEvent(new CustomEvent('virelo-collection-refresh',{detail:change}));
         }).catch(()=>active.close('failed'));
       });
       const leave = ()=>active.close('offline');

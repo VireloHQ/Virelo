@@ -24,6 +24,17 @@ const sessionKey = ['account-session'];
 function PrivateSession({ session, children, queueClientRef }: { session: SessionContext; children: ReactNode; queueClientRef: RefObject<QueryClient | null> }) {
   // Never reuse another account's query cache, including in-flight optimistic saves.
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime:20_000, refetchOnWindowFocus:false, retry:1 } } }));
+  useEffect(() => {
+    // Pull changes from other sessions when the user comes back to this tab.
+    const refreshCollections = () => {
+      if (document.visibilityState !== 'visible') return;
+      void client.resetQueries({queryKey:['favorite-state'],predicate:q=>!(q.state.data as {pending?:boolean})?.pending});
+      void client.invalidateQueries({predicate:q=>
+        ['home','media','favorites','playlist','playlists','libraries','queue-sessions','settings','shorts'].includes(String(q.queryKey[0]))});
+    };
+    window.addEventListener('visibilitychange',refreshCollections);
+    return () => window.removeEventListener('visibilitychange',refreshCollections);
+  },[client]);
   useLayoutEffect(() => {
     queueClientRef.current = client;
     return () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Popover } from '@heroui/react';
-import { SignOut, UserCircle } from '@phosphor-icons/react';
+import { SignOut, UserCircle, type Icon } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
 import { Avatar } from './Avatar';
 import './ProfileMenu.css';
@@ -8,7 +8,7 @@ import './ProfileMenu.css';
 type Props = {
   user?: {username:string;displayName?:string;avatar?:string;isAdmin?:boolean};
   signIn?:()=>void;
-  actions?:{label:string;open:()=>void}[];
+  actions?:{label:string;icon:Icon;open:()=>void}[];
   signOut?:()=>void|Promise<void>;
 };
 
@@ -30,7 +30,11 @@ export function ProfileMenu({user,signIn,actions,signOut}:Props) {
         <div className="profile-identity"><Avatar name={user.username} value={user.avatar} size={42}/>
           <div><strong>{name}</strong><small>{user.isAdmin?t("Administrator"):t("User")} · @{user.username}</small></div>
         </div>
-        {actions?.map(action=><Button variant="ghost" key={action.label} onPress={()=>{setOpen(false);action.open();}}>{action.label}</Button>)}
+        {actions?.map(({label,icon:ActionIcon,open})=>(
+          <Button variant="ghost" key={label} onPress={()=>{setOpen(false);open();}}>
+            <ActionIcon aria-hidden="true"/>{label}
+          </Button>
+        ))}
         <Button className="profile-signout" variant="ghost" isPending={pending} onPress={async()=>{
           setPending(true);
           try { await signOut?.(); setOpen(false); } catch { setFailed(true); }

@@ -92,6 +92,10 @@ try {
       assert.equal(await trigger.locator('.profile-avatar').evaluate(el=>el.style.backgroundColor),'rgb(19, 163, 136)');
       await trigger.click();
       await page.locator('.profile-menu').waitFor();
+      assert.ok(await page.locator('.profile-menu .button').evaluateAll(buttons=>buttons.every(button=>{
+        const icon=button.querySelector(':scope > svg[aria-hidden="true"]');
+        return icon && icon.getBoundingClientRect().width===20;
+      })),edition+' profile actions have consistent decorative icons');
       await shot('menu');
       await button(page.locator('.profile-menu'),'Account Manager').click();
       await button(page,'Add user').click();

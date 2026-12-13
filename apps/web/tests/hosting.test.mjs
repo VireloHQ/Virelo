@@ -1,8 +1,23 @@
+import { splitCollection } from '../web/src/hosting/peer.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, proof, derive, attemptLimit, libraryKey, canView, currentAccount } from '../web/src/hosting/accounts.ts';
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
 import { startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
+
+test('large collection writes fit ordered data-channel frames and preserve every ID',()=>{
+  const command={op:'write',body:{name:'旅行',mediaIds:Array.from({length:10000},(_,i)=>Number.MAX_SAFE_INTEGER-i)}};
+  const frames=[...splitCollection(9,command)];
+  assert.ok(frames.length>1 && frames.length<40);
+  const parts=frames.map((frame,index)=>{
+    assert.ok(Buffer.byteLength(frame)<52000);
+    const message=JSON.parse(frame);
+    assert.equal(message.request,9);
+    assert.equal(message.last,index===frames.length-1);
+    return message.part;
+  });
+  assert.deepEqual(JSON.parse(parts.join('')),command);
+});
 
 test('hosting survives reload with fresh grants but never restores revoked credentials',async()=>{
   const data=new Map();

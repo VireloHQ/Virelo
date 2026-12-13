@@ -11,9 +11,10 @@
 .profile-menu strong,.profile-menu small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .profile-menu strong {font-size:16px;font-weight:600;}
 .profile-menu small {font-size:13px;color:#bbb8c3;margin-top:2px;}
-.profile-menu .button { justify-content:flex-start;min-height:43px;border-radius:8px;padding-inline:12px;font-size:14px;font-weight:500;white-space:normal;text-align:start; }
+.profile-menu .button { justify-content:flex-start;width:100%;height:auto;min-height:44px;gap:12px;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:500;white-space:normal;text-align:start; }
 .profile-menu .profile-signout {color:#e2dfea;}
-.profile-menu .profile-signout svg {font-size:19px;}
+.profile-menu .button > svg { flex:none; width:20px; height:20px; color:var(--text-muted); }
+.profile-menu .button:is(:hover,:focus-visible) > svg { color:currentColor; }
 .profile-menu [role=alert] {padding:8px;color:#ffb4ab;}
 .app-shell .topbar-actions {flex-shrink:0;gap:4px;}
 .app-shell:not([data-navigation="sidebar"]) .desktop-nav {min-width:0;overflow-x:auto;}

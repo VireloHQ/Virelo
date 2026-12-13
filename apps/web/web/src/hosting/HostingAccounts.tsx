@@ -69,7 +69,7 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
     setSaving(true);
     try {
       const credentials=user && !password ? user : await createAccount(name,password,selected);
-      const next:Account={...credentials,avatar,name,displayName:displayName.trim()||name,enabled:admin||enabled,
+      const next:Account={...credentials,collectionId:user?.collectionId ?? user?.salt ?? crypto.randomUUID(),avatar,name,displayName:displayName.trim()||name,enabled:admin||enabled,
         allLibraries:all,libraries:all?[]:selected,revision:crypto.randomUUID()};
       if (!form.isConnected) return;
       settings.save(user ? settings.accounts.map(item=>item===user?next:item) : [...settings.accounts,next]);
