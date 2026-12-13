@@ -1,4 +1,9 @@
 {
+  "IP address": "IP address",
+  "This session": "This session",
+  "Sign out session": "Sign out session",
+  "Sign out this session?": "Sign out this session?",
+  "All tabs using this login will be signed out. Other logins will stay connected.": "All tabs using this login will be signed out. Other logins will stay connected.",
   "Connected since": "Connected since",
   "No viewers are connected.": "No viewers are connected.",
   "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "Each signed-in viewing tab counts as one connection. Saved logins are excluded.",

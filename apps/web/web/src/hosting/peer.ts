@@ -1,4 +1,4 @@
-export interface Signal {peer:string; sdp?:string; ice?:RTCIceCandidateInit; close?:boolean}
+export interface Signal {peer:string; sdp?:string; ice?:RTCIceCandidateInit; close?:boolean; ip?:string}
 export interface SharedVideo {
   id:number; library:string; title:string; duration:number|null; size:number; container:string;
   libraryId:number; width:number|null; height:number|null; kind:string; year:number|null;
@@ -56,9 +56,9 @@ export function createPeer(socket:WebSocket, peer:string, connected:(dc:RTCDataC
   }
   return {
     get connected() { return channel?.readyState==='open'; },
-    stop() {
+    stop(reason:'stopped'|'expired'='stopped') {
       if (channel?.readyState==='open') {
-        channel.send(JSON.stringify({type:'stopped'}));
+        channel.send(JSON.stringify({type:reason}));
         channel.close();
         setTimeout(close,500);
       } else close();

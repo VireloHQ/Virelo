@@ -15,7 +15,7 @@ Normally they open the app or a page in the same browser profile. During hosting
 
 ### Optional WebRTC hosting
 
-The hosting tab shows the current connection count and, in the administrator's Activity view, the username and start time of each authenticated connection. This list lives in memory and is cleared when hosting stops. WebRTC hosting does not create a viewing activity log.
+The hosting tab shows the current connection count and, in the administrator's Activity view, the username, IP address and start time of each authenticated connection. Cloudflare forwards the address observed at WebSocket setup to the host during negotiation. It can be a VPN, proxy or shared address. The list lives in memory and is cleared when hosting stops. IPs are excluded from saved login records and no viewing activity log is created.
 
 **Settings → Sharing → Host your library** enables **Account Manager** after administrator setup. Usernames, salted password verifiers and viewer library grants are stored in this browser's local storage. They are excluded from library backups. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
 

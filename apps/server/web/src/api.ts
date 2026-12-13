@@ -92,6 +92,7 @@ export const api = {
   saveMonitoring: (policy:ActivityPolicy) => request<ActivityPolicy>('/api/accounts/monitoring',{method:'POST',body:JSON.stringify(policy)}),
   reportActivity: (body:ActivityHeartbeat) => request<{accepted:boolean}>('/api/auth/activity',{method:'POST',body:JSON.stringify(body)}),
   activity: (params:{userId?:number;before?:number}={}) => request<ActivityPage & {active:LiveActivity[];policy:ActivityPolicy}>(withQuery('/api/accounts/activity',params)),
+  revokeSession: (id:string) => request<{ok:boolean}>('/api/accounts/activity/sessions/'+encodeURIComponent(id),{method:'DELETE'}),
   clearActivity: () => request('/api/accounts/activity',{method:'DELETE'}),
   accountData: (id:number) => request<AccountDataSummary>(`/api/accounts/${id}/data`),
   clearAccountData: (id:number,category:AccountDataCategory) => request<AccountDataSummary>(`/api/accounts/${id}/data`,{method:'DELETE',body:JSON.stringify({category})}),

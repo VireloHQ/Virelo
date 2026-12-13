@@ -1,7 +1,7 @@
 import { viewer } from '../local-library';
 import { Eye, UserCircle } from '@phosphor-icons/react';
 import { OnlineSessions } from '@virelo/web-ui/components/OnlineSessions.tsx';
-import { useOnlineSessions } from '../hosting/host';
+import { signOutViewer, useOnlineSessions } from '../hosting/host';
 import { Trans } from '@virelo/web-ui/i18n/Trans.tsx';
 import { t, useLocale } from '../i18n';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
@@ -132,7 +132,7 @@ export function SettingsView() {
             <p>{t("Each signed-in viewing tab counts as one connection. Saved logins are excluded.")}</p></div>
             <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
           </div>
-          {hosting.unlocked ? <OnlineSessions sessions={sessions}/> : <HostSignIn settings={hosting}/>}
+          {hosting.unlocked ? <OnlineSessions sessions={sessions} onSignOut={signOutViewer}/> : <HostSignIn settings={hosting}/>}
         </section>}
         {activeSection === 'accounts' && <HostingAccounts libraries={libraries.data ?? []} settings={hosting} onSharing={()=>openSection('sharing')}/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}

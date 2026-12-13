@@ -76,7 +76,10 @@ export function ActivityView({userId}:{userId?:number}) {
     <div className="admin-section-heading"><h3><Eye aria-hidden="true"/> {userId?t("User activity"):t("Overview")}</h3><Button variant="ghost" isPending={activity.isFetching} onPress={()=>void activity.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh")}</Button></div>
     {activity.error&&<p className="error-copy" role="alert">{t(activity.error.message)}</p>}
     {activity.data&&!activity.data.policy.enabled&&<p className="admin-information"><Trans message="Monitoring is off. No new activity is being collected. {value0}." values={{value0:<a href="/settings#admin">{t("Manage monitoring in Admin")}</a>}}/></p>}
-    {activity.data?.policy.enabled && <OnlineSessions sessions={online} monitoring/>}
+    {activity.data?.policy.enabled && <OnlineSessions sessions={online} monitoring onSignOut={async id=>{
+      await api.revokeSession(id);
+      await Promise.all([client.invalidateQueries({queryKey:['account-activity']}),client.invalidateQueries({queryKey:['account-data']})]);
+    }}/>}
     <div className="admin-section-heading"><h4>{t("Activity log")}</h4>{userId===undefined&&<Select label={t("Filter activity by user")} value={filter} options={[{value:'all',label:t('All users')},...(users.data??[]).map(user=>({value:String(user.id),label:user.displayName}))]} onChange={value=>{setFilter(value);setCursors([]);}}/>}</div>
     <div className="admin-table-scroll"><table className="admin-table activity-events"><thead><tr><th scope="col">{t("Time")}</th><th scope="col">{t("User")}</th><th scope="col">{t("Action")}</th><th scope="col">{t("Details")}</th></tr></thead><tbody>
       {activity.data?.events.map(event=><tr key={event.id}><td>{time(event.createdAt)}</td><td>{event.actorName}</td><td>{t(actionNames[event.action]??'Account activity')}</td><td>{event.title??event.targetName??(event.targetId?t("Account #{value0}", { value0: event.targetId }):'—')}</td></tr>)}

@@ -376,6 +376,10 @@ shows current sessions and past events, with user filtering and log deletion.
 **Online now** counts active tabs. **Connected since** starts at the first
 acknowledged heartbeat. A tab may remain listed for up to 90 seconds after its
 last update. A saved login alone does not count as online.
+The IP column shows the direct network peer, which may be a reverse proxy.
+**Sign out session** revokes the selected login and closes its active media
+streams. Tabs sharing the login are signed out together. Independent logins
+for the same account remain valid. Use normal sign-out for your own session.
 Retention defaults to 30 days (7/30/90 selectable), with at most 10,000 events.
 Playback state is client-reported, not a tamper-proof audit. See [PRIVACY.md](PRIVACY.md)
 for the exact collection and deletion behavior.

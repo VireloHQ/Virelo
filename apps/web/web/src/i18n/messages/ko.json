@@ -1,4 +1,9 @@
 {
+  "IP address": "IP 주소",
+  "This session": "현재 세션",
+  "Sign out session": "강제 로그아웃",
+  "Sign out this session?": "이 세션을 강제로 로그아웃할까요?",
+  "All tabs using this login will be signed out. Other logins will stay connected.": "같은 로그인 세션을 사용하는 모든 탭에서 로그아웃됩니다. 다른 세션은 유지됩니다.",
   "Connected since": "연결 시작",
   "No viewers are connected.": "연결된 시청자가 없습니다.",
   "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "로그인한 시청 탭마다 연결 하나로 표시합니다. 저장된 로그인은 제외됩니다.",

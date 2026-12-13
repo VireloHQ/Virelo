@@ -2,6 +2,13 @@
 .online-sessions h4 span { color:var(--text-muted); font-variant-numeric:tabular-nums; }
 .online-sessions .admin-table :is(th,td) { overflow-wrap:anywhere; }
 .online-sessions { container-type:inline-size; }
+.online-sessions .session-action { text-align:right; color:var(--text-muted); }
+.online-sessions .session-action .button { white-space:normal; min-height:40px; }
+.online-sessions bdi { font-variant-numeric:tabular-nums; }
+@container (min-width:651px) and (max-width:920px) {
+  .online-sessions .admin-table :is(th,td) { padding:12px 8px; }
+  .online-sessions .admin-table thead th { white-space:normal; overflow-wrap:normal; }
+}
 @container (max-width:650px) {
   .online-sessions .admin-table, .online-sessions tbody, .online-sessions tr { display:block; }
   .online-sessions thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -11,4 +18,5 @@
   .online-sessions .admin-table tbody td[data-label] { padding-top:8px; text-align:right; }
   .online-sessions td[data-label]::before { content:attr(data-label); float:left; color:var(--text-muted); margin-right:12px; }
   .online-sessions td[data-label]::after { content:''; display:block; clear:both; }
+  .online-sessions .admin-table tbody .session-action { padding-top:12px; }
 }

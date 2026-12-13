@@ -42,7 +42,9 @@ monitored. This acknowledgement confirms notice delivery, not a separate consent
 or a guarantee that a person read it.
 
 Administrators can see recently active sessions, the current video, playback
-state and position. Live presence expires after 90 seconds without an update and
+state and position. Clients showing the IP address notice also allow the live
+table to display the direct socket address, which may be a proxy. Forwarded
+headers are ignored. Live presence expires after 90 seconds without an update and
 is not saved across server restarts. The database stores successful sign-ins and
 sign-outs, playback starts/pauses/resumes/stops, account and library operations,
 metadata/server changes, and favorite/playlist changes. These activity records

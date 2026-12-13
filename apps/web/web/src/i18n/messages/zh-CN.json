@@ -1,4 +1,9 @@
 {
+  "IP address": "IP 地址",
+  "This session": "当前会话",
+  "Sign out session": "强制退出",
+  "Sign out this session?": "强制退出此会话？",
+  "All tabs using this login will be signed out. Other logins will stay connected.": "使用此登录会话的所有标签页都将退出。其他会话不受影响。",
   "Connected since": "连接时间",
   "No viewers are connected.": "暂无观看者连接。",
   "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "每个已登录的观看标签页计为一个连接。不计入仅保存的登录信息。",

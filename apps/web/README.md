@@ -31,7 +31,7 @@ The host tab takes a snapshot of the selected catalog. A viewer sees only librar
 
 Invitations open the standard Virelo interface after sign-in. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Personal state is separate for each invitation and user on that device. Viewers cannot manage host folders or accounts.
 
-On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each signed-in viewing tab appears with its username and connection start time. A reconnect starts a new connection. Saved logins and visitors at the sign-in screen do not count.
+On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each signed-in viewing tab appears with its username, IP address and connection start time. A reconnect starts a new connection. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
 
 The browser remembers a sign-in for up to seven days across stops and restarts. Use **Settings → Account → Sign out** on shared devices. Reopen the saved URL or choose **Try again** after hosting resumes. Changing a password or deleting an account invalidates its saved sign-ins. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
 

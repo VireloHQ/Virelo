@@ -18,6 +18,10 @@ export async function signal(request, env) {
   const stub = env.ROOMS.get(env.ROOMS.idFromName(url.origin + '/' + room));
   const headers = {Upgrade:'websocket'};
   if (host) headers['Sec-WebSocket-Protocol'] = key;
+  else {
+    const ip=request.headers.get('CF-Connecting-IP');
+    if (ip && /^[0-9a-f:.]{2,45}$/i.test(ip)) headers['X-Viewer-IP']=ip;
+  }
   return stub.fetch('https://room/' + room + (host ? '/host' : ''), {headers});
 }
 
@@ -44,7 +48,7 @@ export class SignalingRoom {
     const [client, socket] = Object.values(new WebSocketPair());
     const id = host ? 'host' : randomId();
     this.state.acceptWebSocket(socket,[id]);
-    socket.serializeAttachment({id,remaining:host ? 4096 : 65});
+    socket.serializeAttachment({id,remaining:host ? 4096 : 65,ip:request.headers.get('X-Viewer-IP')});
     socket.send(JSON.stringify({room}));
     const headers = host ? {'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')} : {};
     return new Response(null,{status:101,webSocket:client,headers});
@@ -67,6 +71,7 @@ export class SignalingRoom {
     if (typeof message?.sdp === 'string' && message.sdp.startsWith('v=0') &&
         /^m=application /m.test(message.sdp) && !/^m=(?!application )/m.test(message.sdp)) {
       payload.sdp = message.sdp;
+      if (!host && state.ip) payload.ip=state.ip;
     } else if (typeof message?.ice?.candidate === 'string' && message.ice.candidate.startsWith('candidate:') &&
                message.ice.candidate.length <= 1024) {
       payload.ice = {candidate:message.ice.candidate,sdpMLineIndex:0};

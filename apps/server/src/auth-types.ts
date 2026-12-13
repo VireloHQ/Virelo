@@ -29,8 +29,8 @@ export interface AuthStatus {
 
 export interface ActivityPolicy { enabled:boolean; retentionDays:number; revision:number; maxEvents:number }
 export interface PlaybackActivity { mediaId:number|null; state:'idle'|'playing'|'paused'; position:number }
-export interface ActivityHeartbeat extends PlaybackActivity { tabId:string; noticeVersion:number }
-export interface LiveActivity extends PlaybackActivity { id:string; userId:number; displayName:string; username:string; connectedAt:number; lastSeen:number; title:string|null }
+export interface ActivityHeartbeat extends PlaybackActivity { tabId:string; noticeVersion:number; ipNotice?:boolean }
+export interface LiveActivity extends PlaybackActivity { id:string; userId:number; displayName:string; username:string; connectedAt:number; lastSeen:number; title:string|null; ip?:string; current?:boolean }
 export interface AuditEvent { id:number; createdAt:number; actorId:number|null; actorName:string; targetId:number|null; targetName:string|null; action:string; mediaId:number|null; title:string|null }
 export interface ActivityPage { events:AuditEvent[]; nextBefore:number|null }
 export interface AccountDataSummary { history:number; favorites:number; playlists:number; playlistItems:number; sessions:number; activityEvents:number }

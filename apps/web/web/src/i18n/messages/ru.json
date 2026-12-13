@@ -1,4 +1,9 @@
 {
+  "IP address": "IP-адрес",
+  "This session": "Текущий сеанс",
+  "Sign out session": "Завершить сеанс",
+  "Sign out this session?": "Завершить этот сеанс?",
+  "All tabs using this login will be signed out. Other logins will stay connected.": "Все вкладки этого сеанса будут отключены. Остальные сеансы сохранятся.",
   "Connected since": "Начало сеанса",
   "No viewers are connected.": "Нет подключённых зрителей.",
   "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "Каждая открытая вкладка авторизованного зрителя считается отдельным подключением. Сохранённые входы не учитываются.",

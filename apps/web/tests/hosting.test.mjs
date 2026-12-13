@@ -83,6 +83,12 @@ test('signaling binds viewers to their own socket and closes all viewers on stop
   assert.deepEqual(second.received,[]);
   room.webSocketMessage(host,JSON.stringify({peer:first.id,ice}));
   assert.deepEqual(first.received,[{peer:first.id,ice}]);
+  const sdp='v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+  first.deserializeAttachment=()=>({id:first.id,remaining:4,ip:'192.0.2.8'});
+  room.webSocketMessage(first,JSON.stringify({sdp,ip:'192.0.2.99'}));
+  assert.deepEqual(host.received.at(-1),{peer:first.id,sdp,ip:'192.0.2.8'});
+  room.webSocketMessage(host,JSON.stringify({peer:first.id,sdp,ip:'192.0.2.99'}));
+  assert.deepEqual(first.received.at(-1),{peer:first.id,sdp});
   room.webSocketMessage(second,new ArrayBuffer(1));
   assert.equal(second.readyState,3);
   room.webSocketClose(host);
