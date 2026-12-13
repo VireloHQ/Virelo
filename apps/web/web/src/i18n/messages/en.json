@@ -8,7 +8,7 @@
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC requires a supported browser and HTTPS or localhost.",
   "Hosting via WebRTC": "Hosting via WebRTC",
-  "Keep this tab open. Stopping disconnects viewers and expires the link.": "Keep this tab open. Stopping disconnects viewers and expires the link.",
+  "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.",
   "Stop hosting": "Stop hosting",
   "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.": "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.",
   "Start hosting": "Start hosting",

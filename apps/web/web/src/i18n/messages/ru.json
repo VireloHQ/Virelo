@@ -8,7 +8,7 @@
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "Настройте трансляцию по WebRTC для других устройств. Доступ откроется только после нажатия «Начать трансляцию».",
   "WebRTC requires a supported browser and HTTPS or localhost.": "Откройте сайт по HTTPS или на localhost в браузере с поддержкой WebRTC.",
   "Hosting via WebRTC": "Трансляция через WebRTC",
-  "Keep this tab open. Stopping disconnects viewers and expires the link.": "Оставьте вкладку открытой. При остановке зрители отключатся, а ссылка перестанет работать.",
+  "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "Не закрывайте вкладку. При остановке зрители отключатся. После перезапуска ссылка снова заработает.",
   "Stop hosting": "Остановить трансляцию",
   "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.": "Делитесь только с теми, кому доверяете. Участники соединения видят IP-адреса друг друга. Зрители могут сохранить видео.",
   "Start hosting": "Начать трансляцию",

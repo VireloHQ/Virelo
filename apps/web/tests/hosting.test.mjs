@@ -2,6 +2,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, proof, derive, attemptLimit, libraryKey } from '../web/src/hosting/accounts.ts';
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
+import { startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
+
+test('hosting survives reload with fresh grants but never restores revoked credentials',async()=>{
+  const data=new Map();
+  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const account={name:'viewer',salt:'original',libraries:['first']};
+  const first=startPublication(storage,[account]);
+  const digest=await tokenDigest('example bearer token');
+  first.sessions.set(digest,{account,expires:Date.now()+60000});
+  first.sessions.set('expired',{account,expires:Date.now()-1});
+  first.persist();
+  assert.ok(![...data.values()].join('').includes('example bearer token'));
+  const next=startPublication(storage,[{...account,libraries:['second']}]);
+  assert.equal(first.secret,next.secret);
+  assert.notEqual(first.publication,next.publication);
+  assert.throws(first.persist);
+  assert.deepEqual(next.sessions.get(digest).account.libraries,['second']);
+  assert.equal(next.sessions.size,1);
+  assert.equal(startPublication(storage,[{...account,salt:'changed'}]).sessions.size,0);
+  resetHosting(storage);
+  assert.notEqual(startPublication(storage,[account]).secret,first.secret);
+});
 
 test('only the publishing tab can recover its original invitation',async()=>{
   const secret='a'.repeat(64);

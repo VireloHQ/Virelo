@@ -21,3 +21,9 @@
   .account-brand { font-size:24px; }
   .account-entry-form h1 { font-size:28px; }
 }
+
+.account-entry-form .input:is(:focus,[data-focused="true"]) {
+  outline:2px solid var(--color-focus);
+  outline-offset:-2px;
+  box-shadow:none;
+}

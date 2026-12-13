@@ -8,7 +8,7 @@
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "다른 기기에서 볼 수 있도록 WebRTC 공유를 설정하세요. 공유 시작을 누르기 전에는 아무것도 공유되지 않습니다.",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC 지원 브라우저에서 HTTPS 또는 localhost를 사용하세요.",
   "Hosting via WebRTC": "WebRTC로 공유 중",
-  "Keep this tab open. Stopping disconnects viewers and expires the link.": "이 탭을 열어 두세요. 공유를 중지하면 시청자 연결이 끊기고 링크가 만료됩니다.",
+  "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "이 탭을 열어 두세요. 공유를 중지하면 시청자 연결이 끊기고, 다시 시작하면 같은 링크를 사용할 수 있습니다.",
   "Stop hosting": "공유 중지",
   "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.": "신뢰하는 사람에게만 공유하세요. 연결된 상대방과 서로 IP 주소를 볼 수 있고 시청자가 영상을 저장할 수 있습니다.",
   "Start hosting": "공유 시작",

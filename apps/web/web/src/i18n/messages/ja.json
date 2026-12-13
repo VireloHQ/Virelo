@@ -8,7 +8,7 @@
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "ほかの端末で視聴できるようにWebRTC配信を設定します。「配信を開始」を押すまで公開されません。",
   "WebRTC requires a supported browser and HTTPS or localhost.": "WebRTC対応ブラウザでHTTPSまたはlocalhostを使用してください。",
   "Hosting via WebRTC": "WebRTCで配信中",
-  "Keep this tab open. Stopping disconnects viewers and expires the link.": "配信中はこのタブを開いたままにしてください。停止すると視聴者の接続が切れ、リンクは無効になります。",
+  "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "配信中はこのタブを開いたままにしてください。停止すると視聴者の接続が切れ、再開すると同じリンクが使えます。",
   "Stop hosting": "配信を停止",
   "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.": "信頼できる人にだけ共有してください。接続相手には互いのIPアドレスが伝わり、視聴者は動画を保存できます。",
   "Start hosting": "配信を開始",

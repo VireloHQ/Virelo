@@ -8,7 +8,7 @@
   "Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.": "设置 WebRTC 分享，方便在其他设备上观看。点击“开始分享”之前不会公开任何内容。",
   "WebRTC requires a supported browser and HTTPS or localhost.": "请在支持 WebRTC 的浏览器中使用 HTTPS 或 localhost。",
   "Hosting via WebRTC": "正在通过 WebRTC 分享",
-  "Keep this tab open. Stopping disconnects viewers and expires the link.": "请保持此标签页打开。停止分享后，观看者将断开连接，链接也会失效。",
+  "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "请保持此标签页打开。停止分享后，观看者将断开连接。重新开始分享时可使用原链接。",
   "Stop hosting": "停止分享",
   "Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.": "请仅与信任的人分享。连接双方可以看到彼此的 IP 地址，观看者可以保存视频。",
   "Start hosting": "开始分享",

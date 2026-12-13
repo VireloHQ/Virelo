@@ -19,7 +19,7 @@ function videoType(extension:string) {
 export function join(room:string, update:(state:ViewerState)=>void) {
   const storageKey = 'virelo-viewer:'+room;
   let socket:WebSocket;
-  let saved = '';
+  let saved = '', publication = '';
   try {
     const record=JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (record?.expires>Date.now() && typeof record.token==='string') saved=record.token;
@@ -118,7 +118,7 @@ export function join(room:string, update:(state:ViewerState)=>void) {
       return;
     }
     const msg = JSON.parse(data);
-    if (msg.type==='stopped') {forget();close('offline');return;}
+    if (msg.type==='stopped') {close('offline');return;}
     if (msg.type==='signed-out') {close();location.reload();return;}
     if (msg.type==='expired') {
       forget();
@@ -144,6 +144,9 @@ export function join(room:string, update:(state:ViewerState)=>void) {
     } else if (msg.type === 'ready' && (!ready || reconnecting)) {
       if (typeof msg.name!=='string'||typeof msg.token!=='string') return close('failed');
       clearTimeout(timeout);
+      // Rebuild the catalog if a network outage hid a stop and restart.
+      if (ready && publication!==msg.publication) {close();location.reload();return;}
+      publication=msg.publication;
       saved=msg.token;
       try {localStorage.setItem(storageKey,JSON.stringify({token:saved,expires:msg.expires,name:msg.name}));} catch { /* Session only. */ }
       attempts=0;

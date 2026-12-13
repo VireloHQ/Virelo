@@ -49,7 +49,13 @@ async function link(page,label='Share Virelo') {
 }
 async function signIn(page,name,password) {
   await page.locator('[name=username]').fill(name);
+  const singleRing=el=>{
+    const style=getComputedStyle(el);
+    return style.boxShadow==='none' && style.outlineStyle==='solid' && parseFloat(style.outlineOffset)<=-parseFloat(style.outlineWidth);
+  };
+  assert.ok(await page.locator('[name=username]').evaluate(singleRing));
   await page.locator('[name=password]').fill(password);
+  assert.ok(await page.locator('[name=password]').evaluate(singleRing));
   await button(page,'Sign in').click();
 }
 const host = await newPage(1280);
@@ -195,14 +201,18 @@ try {
   await button(host,'Start hosting').click();
   await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();
   const republished = await link(host);
-  assert.notEqual(republished,url);
-  await guest.goto(republished);
-  await guest.locator('[name=password]').waitFor();
+  assert.equal(republished,url);
+  await guest.goto(url);
+  await guest.locator('.home-feature').waitFor();
+  await second.goto(direct);
+  await second.locator('.player video').waitFor();
+  await button(waiting,'Try again').click();
+  await waiting.locator('[name=password]').waitFor();
   await host.reload();
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));
   assert.deepEqual(errors,[]);
-  console.log('PASS: normal routes, session restoration, sign-out, WebSocket and RTC recovery, library access, playback, seek, QR and stop.');
+  console.log('PASS: normal routes, session restoration, sign-out, recovery, library access, playback, seek, QR, stop and stable restart.');
 } catch(error) {
   for(const page of [host,guest]) console.log((await page.locator('body').innerText()).slice(-600));
   console.log(errors,frames.map(f=>f.startsWith('{')?Object.keys(JSON.parse(f)):f));

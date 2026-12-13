@@ -7,6 +7,7 @@ import { LibraryAccess } from '@virelo/web-ui/components/AccountManager.tsx';
 import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { accountKey, createAccount, derive, disabledKey, libraryKey, type Account } from './accounts';
+import { resetHosting } from './publication';
 import { publish, stopHosting, useHost, useInvitation } from './host';
 import './hosting.css';
 
@@ -51,7 +52,7 @@ export function useHostingSettings() {
   function save(next:Account[]) {
     if (active || localStorage.getItem(disabledKey) || JSON.stringify(readAccounts()) !== JSON.stringify(accounts)) throw new Error('This account changed elsewhere. Reload the user before saving.');
     if (next.length) localStorage.setItem(accountKey,JSON.stringify(next));
-    else localStorage.removeItem(accountKey);
+    else { resetHosting(localStorage); localStorage.removeItem(accountKey); }
     setAccounts(next);
     if (!next.length) enable(false);
   }
@@ -130,7 +131,7 @@ export function HostingSettings({libraries,settings,onManage}:{
     <section className="settings-section peer-host">
       <div className="setting-row">
         <div className="setting-copy"><strong>{t("Host your library")}</strong>
-          <p>{active ? t("Keep this tab open. Stopping disconnects viewers and expires the link.") :
+          <p>{active ? t("Keep this tab open. Stopping disconnects viewers. The same link works when you restart.") :
             t("Set up WebRTC hosting for other devices. Nothing is shared until you start hosting.")}</p></div>
         <Switch aria-label={t("Host your library")} isSelected={enabled || active} isDisabled={active || !available}
           onChange={settings.enable}>

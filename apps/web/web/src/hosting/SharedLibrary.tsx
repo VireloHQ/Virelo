@@ -31,6 +31,18 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
     } catch { set({status:'failed'}); }
   },[room]);
 
+  useEffect(()=>{
+    if (!room || state.status!=='offline') return;
+    // Retry when a viewer returns to the tab, without polling a stopped host.
+    const retry=()=>{ if (document.visibilityState==='visible') location.reload(); };
+    document.addEventListener('visibilitychange',retry);
+    window.addEventListener('online',retry);
+    return ()=>{
+      document.removeEventListener('visibilitychange',retry);
+      window.removeEventListener('online',retry);
+    };
+  },[room,state.status]);
+
   if (state.status==='ready') return children;
   return <AccountEntry home={shareLink(location.origin,'/',true)} connecting={state.status!=='login'}>
     {state.status==='login' ? <form className="account-entry-form account-form" onSubmit={event=>{

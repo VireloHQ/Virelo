@@ -4,7 +4,8 @@ import type { Library } from '../types';
 import { shareLink } from '../utils/share';
 import { accountKey, attemptLimit, disabledKey, type Account } from './accounts';
 import { createPeer, signaling, type Signal } from './peer';
-import { serve, snapshot, type Sessions } from './serve';
+import { hostKey, startPublication } from './publication';
+import { serve, snapshot } from './serve';
 
 const listeners = new Set<()=>void>();
 const subscribe = (notify:()=>void) => { listeners.add(notify); return ()=>{listeners.delete(notify);}; };
@@ -29,10 +30,9 @@ export async function publish(accounts:Account[], libraries:Library[]) {
   const allow = attemptLimit();
   let socket:WebSocket|undefined, closed = false;
   const changed = (event:StorageEvent) => {
-    if (!event.key || event.key === accountKey || event.key === disabledKey) stopHosting();
+    if (!event.key || event.key === accountKey || event.key === disabledKey ||
+      (event.key===hostKey && event.newValue===localStorage.getItem(hostKey))) stopHosting();
   };
-  const sessions:Sessions = new Map();
-  const secret = (crypto.randomUUID()+crypto.randomUUID()).replaceAll('-','');
   let timer = setTimeout(()=>stop(true),20_000);
   let heartbeat:ReturnType<typeof setInterval>|undefined;
   stop = (failed=false) => {
@@ -43,7 +43,6 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     window.removeEventListener('storage',changed);
     clearTimeout(timer);
     clearInterval(heartbeat);
-    sessions.clear();
     socket?.close();
     peers.forEach(peer=>peer.stop());
     set({status:failed?'failed':'idle'});
@@ -57,6 +56,8 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     const videos = await snapshot(libraries);
     if (closed) return;
     if (!videos.size) { shutdown(); set({status:'empty'}); return; }
+    const sessions=startPublication(localStorage,accounts);
+    const {secret}=sessions;
     const ids = new Set(videos.keys());
     let room = '', url = '', retries = 0;
     function connect() {
