@@ -200,6 +200,9 @@ try {
     const layout=await page.evaluate(()=>{
       const sidebar=document.querySelector('.settings-sidebar'),heading=document.querySelector('.settings-heading h1'),brand=document.querySelector('.brand');
       const description=document.querySelector('#settings-nav-account small');
+      const manager=document.querySelector('#settings-nav-accounts strong');
+      if (manager.scrollWidth>manager.clientWidth || manager.offsetHeight>parseFloat(getComputedStyle(manager).lineHeight)+1)
+        throw new Error('Account Manager should fit on one line at '+innerWidth);
       return {sidebar:sidebar.getBoundingClientRect().width,heading:heading.getBoundingClientRect().left,brand:brand.getBoundingClientRect().left,
         description:description.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(description).lineHeight),overflow:document.documentElement.scrollWidth>innerWidth};
     });

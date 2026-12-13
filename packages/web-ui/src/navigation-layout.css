@@ -1,3 +1,13 @@
+.app-shell .settings-layout {
+  display:grid;
+  grid-template-columns:clamp(240px,20vw,280px) minmax(0,1fr);
+  gap:clamp(32px,3.5vw,56px);
+  align-items:start;
+}
+@media (max-width:900px) {
+  .app-shell .settings-layout { display:block; }
+}
+
 .navigation-group { display:contents; }
 .navigation-group-label,.navigation-account,.navigation-settings-label,.navigation-search-label { display:none; }
 

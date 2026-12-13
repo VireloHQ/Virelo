@@ -80,7 +80,6 @@
 .app-shell .settings-view { max-width:1160px; padding-top:48px; }
 .app-shell .settings-heading { align-items:center; gap:16px; margin-bottom:48px; }
 .app-shell .settings-heading h1 { margin:0; font-size:36px; line-height:1.2; letter-spacing:-.035em; font-weight:600; }
-.app-shell .settings-layout { display:grid; grid-template-columns:180px minmax(0,1fr); gap:64px; align-items:start; }
 .app-shell .settings-sidebar {
   position:sticky; top:calc(var(--topbar) + 32px); display:grid; gap:4px;
   padding:0; margin:0; border:0; border-radius:0; background:none; box-shadow:none; backdrop-filter:none; overflow:visible;
@@ -193,7 +192,6 @@
   .app-shell .settings-heading { flex-direction:row; align-items:center; margin-bottom:28px; }
   .app-shell .settings-heading h1 { font-size:30px; }
   .app-shell .settings-saved { display:none; }
-  .app-shell .settings-layout { display:block; }
   .app-shell .settings-sidebar { position:static; display:grid; gap:0; }
   .app-shell .settings-nav-item {
     display:grid; grid-template-columns:20px minmax(0,1fr) 16px; column-gap:12px;

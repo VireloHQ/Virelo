@@ -73,6 +73,16 @@ try {
   const toggleLibrary = name=>host.getByRole('switch',{name,exact:true}).press('Space');
   await toggleLibrary('Travel');
   await host.locator('#settings-nav-accounts').click();
+  for (const width of [901,1280,1920]) {
+    await host.setViewportSize({width,height:850});
+    const nav = await host.locator('#settings-nav-accounts strong').evaluate(async label=>{
+      await document.fonts.ready;
+      return {width:label.closest('nav').clientWidth, height:label.offsetHeight, line:parseFloat(getComputedStyle(label).lineHeight),
+        fits:label.scrollWidth<=label.clientWidth && document.documentElement.scrollWidth<=innerWidth};
+    });
+    assert.ok(nav.width>=240 && nav.width<=280 && nav.height<=nav.line+1 && nav.fits,'Account Manager fits one line at '+width);
+  }
+  await host.setViewportSize({width:1280,height:850});
   await button(host,'Add user').click();
   await host.locator('[name=username]').fill('guest');
   await host.locator('[name=password]').fill(secret+'2');
