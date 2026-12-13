@@ -39,7 +39,11 @@ export function useInvitation(videoId?:number) {
 export async function publish(accounts:Account[], libraries:Library[]) {
   if (state.status === 'starting' || state.status === 'live' || state.status === 'reconnecting' || !libraries.length || accounts[0]?.name !== 'admin') return;
   const peers = new Map<string,ReturnType<typeof createPeer>>();
-  const logins = new Map<string,string>();
+  // Several peer connections can share a single revocable browser login.
+  const logins = new Map<string,{row:OnlineSession; peers:Map<string,string|undefined>}>();
+  function refreshOnline() {
+    updateSessions(Array.from(logins.values(),({row,peers})=>({...row,ip:Array.from(peers.values()).at(-1)})));
+  }
   const allow = attemptLimit();
   let socket:WebSocket|undefined, closed = false;
   const changed = (event:StorageEvent) => {
@@ -73,7 +77,7 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     if (!videos.size) { shutdown(); set({status:'empty'}); return; }
     const sessions=startPublication(localStorage,accounts);
     revoke=id=>{
-      const digest=logins.get(id);
+      const digest=[...logins].find(([,login])=>login.row.id===id)?.[0];
       const saved=digest && sessions.sessions.get(digest);
       if (!digest || !saved) throw new Error('Account not found.');
       sessions.sessions.delete(digest);
@@ -82,10 +86,10 @@ export async function publish(accounts:Account[], libraries:Library[]) {
         sessions.sessions.set(digest,saved);
         throw new Error('Could not update this account.');
       }
-      for (const [key,value] of logins) {
-        if (value===digest) peers.get(key)?.stop('expired');
-      }
-      updateSessions(online.filter(entry=>logins.get(entry.id)!==digest));
+      const login=logins.get(digest)!;
+      logins.delete(digest);
+      for (const key of login.peers.keys()) peers.get(key)?.stop('expired');
+      refreshOnline();
     };
     const {secret}=sessions;
     const ids = new Set(videos.keys());
@@ -128,17 +132,25 @@ export async function publish(accounts:Account[], libraries:Library[]) {
         const id = message.peer;
         if (message.close && peers.get(id)?.connected) return;
         if (!peers.has(id) && message.sdp && peers.size < 8) {
+          let loginKey:string|undefined;
           const peer = createPeer(ws,id,
             dc=>serve(dc,room,accounts,videos,allow,peer.close,sessions,(username,digest)=>{
               if (!closed && peers.get(id)===peer && peer.connected) {
-                logins.set(id,digest);
-                updateSessions([...online,{id,username,ip:message.ip,connectedAt:Date.now()}]);
+                loginKey=digest;
+                const login=logins.get(digest)??{row:{id,username,connectedAt:Date.now()},peers:new Map()};
+                login.peers.set(id,message.ip);
+                logins.set(digest,login);
+                refreshOnline();
               }
             }),
             ()=>{
               peers.delete(id);
-              logins.delete(id);
-              if (!closed) updateSessions(online.filter(entry=>entry.id!==id));
+              if (!closed && loginKey) {
+                const login=logins.get(loginKey);
+                login?.peers.delete(id);
+                if (!login?.peers.size) logins.delete(loginKey);
+                refreshOnline();
+              }
               if (!closed && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({peer:id,close:true}));
             });
           peers.set(id,peer);

@@ -14,7 +14,8 @@ const errors = [], frames = [];
 const button = (page,name)=>page.getByRole('button',{name,exact:true});
 const secret = 'testing-a-local-stream';
 async function newPage(width) {
-  const page = await browser.newPage({viewport:{width,height:850},locale:'en-US',reducedMotion:'reduce'});
+  const context = await browser.newContext({viewport:{width,height:850},locale:'en-US',reducedMotion:'reduce'});
+  const page = await context.newPage();
   await page.addInitScript(()=>{
     const create=RTCPeerConnection.prototype.createDataChannel;
     window.channels=[];
@@ -143,6 +144,10 @@ try {
   assert.equal(await guest.locator('.app-shell .topbar').count(),0);
   await signIn(guest,'guest',secret+'2');
   await guest.locator('.home-feature').waitFor();
+  const sibling=await guest.context().newPage();
+  await sibling.goto(url);
+  await sibling.locator('.home-feature').waitFor();
+  await button(host,'Online now (1)').waitFor();
   assert.equal(await guest.evaluate(s=>JSON.stringify(localStorage).includes(s),secret),false);
   await guest.getByRole('link',{name:'Library',exact:true}).last().click();
   await guest.locator('.media-card-link').first().waitFor();
@@ -183,6 +188,8 @@ try {
   await online.getByText('guest',{exact:true}).waitFor();
   await online.getByText('admin',{exact:true}).waitFor();
   assert.equal(await online.locator('tbody tr').count(),2);
+  await sibling.close();
+  assert.equal(await online.locator('tbody tr').count(),2);
   await second.locator('.settings-button:visible').first().click();
   assert.equal(await second.locator('#settings-nav-activity').count(),0);
   await button(second,'Sign out').click();
@@ -198,6 +205,9 @@ try {
   await second.goto(direct);
   await signIn(second,'guest',secret+'2');
   await second.locator('.player video').waitFor();
+  const otherTab=await second.context().newPage();
+  await otherTab.goto(url);
+  await otherTab.locator('.home-feature').waitFor();
   await host.locator('.settings-button:visible').first().click();
   await host.locator('#settings-nav-sharing').click();
   await button(host,'Online now (2)').click();
@@ -207,6 +217,8 @@ try {
   assert.equal(await online.getByText('guest',{exact:true}).count(),2);
   await online.getByRole('button',{name:'Sign out session'}).last().click();
   await host.getByRole('alertdialog').getByRole('button',{name:'Sign out session'}).click();
+  await otherTab.locator('[name=password]').waitFor();
+  await otherTab.close();
   await second.locator('[name=password]').waitFor();
   assert.equal(await online.getByText('guest',{exact:true}).count(),1);
   assert.equal(await guest.locator('.player video').count(),1);

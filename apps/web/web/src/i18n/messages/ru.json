@@ -6,7 +6,7 @@
   "All tabs using this login will be signed out. Other logins will stay connected.": "Все вкладки этого сеанса будут отключены. Остальные сеансы сохранятся.",
   "Connected since": "Начало сеанса",
   "No viewers are connected.": "Нет подключённых зрителей.",
-  "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "Каждая открытая вкладка авторизованного зрителя считается отдельным подключением. Сохранённые входы не учитываются.",
+  "Tabs sharing a login appear together. Separate logins appear on separate rows.": "Вкладки одного сеанса объединены в одну строку. Отдельные сеансы показаны раздельно.",
   "Libraries to host": "Медиатеки для трансляции",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "Зрители увидят только выбранные здесь медиатеки, к которым им разрешён доступ в управлении аккаунтами.",
   "Manage viewer accounts and library access for WebRTC hosting.": "Управляйте аккаунтами зрителей и доступом к медиатекам при трансляции через WebRTC.",

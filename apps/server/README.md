@@ -373,7 +373,7 @@ online/playback status and retained sign-in, playback and operation logs. It is
 off by default. Users receive a notice before sign-in and in the application;
 sessions are recorded only after acknowledging the current notice. **Activity**
 shows current sessions and past events, with user filtering and log deletion.
-**Online now** counts active tabs. **Connected since** starts at the first
+**Online now** counts active logins, grouping tabs that share a session. **Connected since** starts at the first
 acknowledged heartbeat. A tab may remain listed for up to 90 seconds after its
 last update. A saved login alone does not count as online.
 The IP column shows the direct network peer, which may be a reverse proxy.

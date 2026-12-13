@@ -70,10 +70,12 @@ test('account administration: disclosed monitoring, scope, retention and databas
     await report(first,'first-session-tab-1');
     const target=(await events()).active.find(row=>row.userId===viewer.id&&row.ip).id;
     await report(first,'first-session-tab-2');
+    const shared=(await events()).active.filter(row=>row.userId===viewer.id&&row.ip);
+    assert.deepEqual(shared.map(row=>row.id),[target]);
     await report(second,'other-session-tab-1');
     const live=(await events()).active;
     const rows=live.filter(row=>row.userId===viewer.id&&row.ip);
-    assert.equal(rows.length,3);
+    assert.equal(rows.length,2);
     assert.ok(rows.every(row=>row.ip==='127.0.0.1'));
     assert.ok(!JSON.stringify((await events()).events).includes('127.0.0.1'));
     const revoke=(id,cookie)=>call('DELETE','/api/accounts/activity/sessions/'+id,undefined,cookie);

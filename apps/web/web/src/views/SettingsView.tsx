@@ -129,7 +129,7 @@ export function SettingsView() {
         {activeSection === 'sharing' && <HostingSettings libraries={libraries.data ?? []} settings={hosting} onManage={()=>openSection('accounts')} onActivity={()=>openSection('activity')}/>}
         {activeSection==='activity' && <section id="settings-panel-activity" className="settings-card settings-section" aria-labelledby="settings-title-activity">
           <div className="settings-card-head"><div><h2 id="settings-title-activity" tabIndex={-1}>{t("Activity")}</h2>
-            <p>{t("Each signed-in viewing tab counts as one connection. Saved logins are excluded.")}</p></div>
+            <p>{t("Tabs sharing a login appear together. Separate logins appear on separate rows.")}</p></div>
             <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
           </div>
           {hosting.unlocked ? <OnlineSessions sessions={sessions} onSignOut={signOutViewer}/> : <HostSignIn settings={hosting}/>}

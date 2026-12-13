@@ -6,7 +6,7 @@
   "All tabs using this login will be signed out. Other logins will stay connected.": "같은 로그인 세션을 사용하는 모든 탭에서 로그아웃됩니다. 다른 세션은 유지됩니다.",
   "Connected since": "연결 시작",
   "No viewers are connected.": "연결된 시청자가 없습니다.",
-  "Each signed-in viewing tab counts as one connection. Saved logins are excluded.": "로그인한 시청 탭마다 연결 하나로 표시합니다. 저장된 로그인은 제외됩니다.",
+  "Tabs sharing a login appear together. Separate logins appear on separate rows.": "같은 로그인 세션의 탭은 한 줄로 표시하며 별도로 로그인한 세션은 구분합니다.",
   "Libraries to host": "이번에 공유할 라이브러리",
   "Viewers can only see libraries selected here and allowed in Account Manager.": "여기서 선택한 라이브러리 중 계정 관리에서 허용된 항목만 시청할 수 있습니다.",
   "Manage viewer accounts and library access for WebRTC hosting.": "WebRTC 공유용 시청자 계정과 라이브러리 접근 권한을 관리합니다.",
