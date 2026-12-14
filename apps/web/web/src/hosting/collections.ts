@@ -34,8 +34,8 @@ export function ownerKey(account:Account) {
   return account.name==='admin' ? 'admin' : account.collectionId ?? account.salt;
 }
 const databaseName=(account:Account)=>'virelo-collections-'+ownerKey(account);
-export function removeCollections(account:Account) {
-  indexedDB.deleteDatabase(databaseName(account));
+export function removeCollections(key:string) {
+  indexedDB.deleteDatabase('virelo-collections-'+key);
 }
 
 function openCollections(account:Account) {
@@ -150,8 +150,9 @@ export async function handleCollection(account:Account,command:CollectionCommand
     if (command.op==='get' && (!Number.isSafeInteger(command.id)||command.id<=0)) throw new Error('Playlist not found.');
     const {rows}=await playlistSnapshot(id,scope);
     rows.sort((a,b)=>b.updatedAt-a.updatedAt || b.id-a.id);
-    return {rows:rows.map(row=>{
+    return {rows:rows.flatMap(row=>{
       const ids=row.mediaIds.filter(allowed);
+      if (row.mediaIds.length && !ids.length) return [];
       return {id:row.id,name:row.name,createdAt:row.createdAt,updatedAt:row.updatedAt,revision:row.revision,
         mediaIds:id===undefined ? ids.slice(0,1) : ids,count:ids.length,hidden:row.mediaIds.length-ids.length};
     })};

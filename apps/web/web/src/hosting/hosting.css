@@ -24,3 +24,16 @@
   .host-sign-in-actions { gap:8px; margin-top:12px; }
   .host-sign-in-actions .button { padding-inline:12px; }
 }
+
+.account-entry-form .remember-viewer {
+  display:flex; align-items:center; gap:10px; min-height:44px; margin-top:0; cursor:pointer;
+}
+.remember-viewer input { width:18px; height:18px; flex:none; accent-color:var(--color-brand); }
+.account-status .button { max-width:100%; height:auto; white-space:normal; }
+.saved-logins { margin-top:28px; }
+.saved-logins h4 { font-size:16px; font-weight:600; }
+.saved-login { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:16px 0; }
+.saved-login + .saved-login { border-top:1px solid var(--line); }
+.saved-login strong,.saved-login small { display:block; overflow-wrap:anywhere; }
+.saved-login small { color:var(--text-muted); margin-top:4px; }
+.saved-login .button { min-height:44px; white-space:normal; }

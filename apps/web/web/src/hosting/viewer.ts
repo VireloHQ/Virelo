@@ -1,10 +1,12 @@
 import type { PlaybackPolicy } from '../local-library';
+import { createDeviceKey, deviceLogin, signResume, type DeviceLogin } from './device';
 import { derive, proof } from './accounts';
 import type { CollectionChange, CollectionRequest, CollectionResult } from './collections';
+import type { OpenQuality, QualityBlock } from './quality';
 import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
 export type ViewerState =
-  | {status:'connecting'|'offline'|'failed'|'pending'}
+  | {status:'connecting'|'offline'|'failed'|'pending'|'expired'; remembered?:boolean}
   | {status:'login'; error?:string}
   | {status:'ready'; policy?:PlaybackPolicy; videos:SharedVideo[]; name:string; displayName?:string;avatar?:string};
 
@@ -22,44 +24,83 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   const storageKey = 'virelo-viewer:'+room;
   let socket:WebSocket;
   let saved = '', publication = '';
-  try {
-    const record=JSON.parse(localStorage.getItem(storageKey) || 'null');
-    if (record?.expires>Date.now() && typeof record.token==='string') saved=record.token;
-    else localStorage.removeItem(storageKey);
-  } catch { /* A blocked store still permits in-memory sessions. */ }
+  let device:Awaited<ReturnType<typeof createDeviceKey>>|undefined;
+  let remember=true, remembered=false, savedName='';
+  let legacyLogin=false;
+  let expires=0;
+  let finishLogout:(()=>void)|undefined;
+  let expiryTimer:ReturnType<typeof setTimeout>|undefined;
   let attempts=0, reconnecting=false, loggingOut=false;
   const changed=(event:StorageEvent)=>{
-    if (saved && (!event.key || (event.key===storageKey && !event.newValue))) {
+    if (remembered && (!event.key || (event.key===storageKey && !event.newValue))) {
+      if (expires && expires<=Date.now()) return checkExpiry();
       close();
       location.reload();
     }
   };
   let timeout:ReturnType<typeof setTimeout>;
   const reads=new Map<number,string>();
-  function forget() {
-    saved='';
-    try {
-      const record=JSON.parse(localStorage.getItem(storageKey) || 'null');
-      localStorage.removeItem(storageKey);
-      if (typeof record?.name==='string') indexedDB.deleteDatabase('virelo-viewer-'+room+'-'+record.name);
-    } catch { /* No storage. */ }
+
+  async function restore() {
+    const record=await deviceLogin(room).catch(()=>undefined);
+    if (closed) return;
+    if (record) {
+      saved=record.token;
+      device=record;
+      savedName=record.name;
+      remembered=true;
+    } else {
+      // A legacy login can be bound to a device key on its next connection.
+      try {
+        const legacy=JSON.parse(localStorage.getItem(storageKey) || 'null');
+        if (legacy?.expires>Date.now() && typeof legacy.token==='string') {
+          legacyLogin=true;
+          saved=legacy.token;
+          savedName=legacy.name;
+          remembered=true;
+        } else if (legacy) {
+          localStorage.removeItem(storageKey);
+          if (typeof legacy.name==='string') indexedDB.deleteDatabase('virelo-viewer-'+room+'-'+legacy.name);
+        }
+      } catch { /* Storage may be disabled. */ }
+    }
+    if (saved && !device) device=await createDeviceKey();
+    if (!closed) connect();
   }
-  function logout() {
-    forget();
+
+  async function forget() {
+    const previous=saved;
+    const remove=remembered;
+    saved='';
+    device=undefined;
+    remembered=false;
+    if (!previous) return;
+    const other=await deviceLogin(room,{previous}).catch(()=>undefined);
+    if (other) return;
+    try {
+      if (remove) localStorage.removeItem(storageKey);
+      if (savedName) indexedDB.deleteDatabase('virelo-viewer-'+room+'-'+savedName);
+    } catch { /* Storage may be disabled. */ }
+    savedName='';
+  }
+
+  async function logout() {
+    if (loggingOut) return;
     loggingOut=true;
-    const finish=()=>{close();location.reload();};
-    if (dc?.readyState!=='open') return finish();
+    const cleanup=forget();
+    finishLogout=()=>{close();void cleanup.finally(()=>location.reload());};
+    if (dc?.readyState!=='open') return finishLogout();
+    timeout=setTimeout(finishLogout,1000);
     dc.send(JSON.stringify({type:'logout'}));
-    timeout=setTimeout(finish,1000);
   }
   const path = '/media/peer/'+crypto.randomUUID()+'/';
   let videos = new Map<number,SharedVideo>();
   let incoming:Map<number,SharedVideo>|undefined;
   let identity:{name:string;displayName?:string;avatar?:string}|undefined;
-  const pending = new Map<number,(data:ArrayBuffer|null)=>void>();
+  const pending = new Map<number,(data:ArrayBuffer|null,quality?:QualityBlock,restart?:boolean)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
-  let collectionsEnabled=false;
+  let collectionsEnabled=false, lowerQuality=false;
   const commands=new Map<number,{data:string;resolve:(result:CollectionResult)=>void;reject:(error:Error)=>void}>();
   const collection:CollectionRequest=command=>new Promise((resolve,reject)=>{
     if (!ready || reconnecting || closed || dc?.readyState!=='open') return reject(new Error('Please sign in again.'));
@@ -99,21 +140,76 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   }
   let password = '';
 
-  function close(status?:'offline'|'failed') {
+  function checkExpiry() {
+    if (!expires || closed) return;
+    clearTimeout(expiryTimer);
+    const remaining=expires-Date.now();
+    if (remaining>0) {
+      expiryTimer=setTimeout(checkExpiry,Math.min(remaining,7*86400000));
+      return;
+    }
+    void forget();
+    close('expired');
+  }
+
+  function close(status?:'offline'|'failed'|'expired') {
     if (closed) return;
     closed = true;
     clearTimeout(timeout);
+    clearTimeout(expiryTimer);
+    document.removeEventListener('visibilitychange',checkExpiry);
     password = '';
     window.removeEventListener('storage',changed);
     navigator.serviceWorker?.removeEventListener('message',stream);
-    socket.close();
+    socket?.close();
     peer?.close();
     pending.forEach(resolve=>resolve(null));
     cancelCommands();
     pending.clear();
     videos.clear();
-    if (status) update({status});
+    if (status) update({status,remembered});
   }
+  const openQuality:OpenQuality=(id,height,start,restart)=>{
+    const stream=crypto.randomUUID();
+    let first=true, cancelled=false;
+    let pendingRequest:number|undefined;
+    return {
+      read:()=>new Promise((resolve,reject)=>{
+        const failed=()=>reject(new Error('The selected quality could not be prepared.'));
+        if (closed || cancelled || !ready || !videos.has(id)) return failed();
+        const request=++sequence;
+        pendingRequest=request;
+        const timer=setTimeout(()=>{
+          pendingRequest=undefined;
+          pending.delete(request);
+          reads.delete(request);
+          failed();
+        },25000);
+        pending.set(request,(data,info,reset)=>{
+          pendingRequest=undefined;
+          clearTimeout(timer);
+          if (reset && !cancelled) restart();
+          if (!data || !info || !info.mime?.startsWith('video/mp4') || !Number.isFinite(info.through)) return failed();
+          resolve({chunks:data.byteLength ? [new Uint8Array(data)] : [],mime:info.mime,through:info.through,done:info.done});
+        });
+        const message=JSON.stringify({type:'quality',request,id,stream,height,start:first?start:undefined});
+        first=false;
+        reads.set(request,message);
+        if (!reconnecting && dc?.readyState==='open') dc.send(message);
+      }),
+      cancel() {
+        cancelled=true;
+        if (pendingRequest!==undefined) {
+          const request=pendingRequest;
+          pending.get(request)?.(null);
+          pending.delete(request);
+          reads.delete(request);
+        }
+        if (!closed && dc?.readyState==='open') dc.send(JSON.stringify({type:'cancel-quality',stream}));
+      }
+    };
+  };
+
   function read(id:number, offset?:number, length?:number) {
     return new Promise<ArrayBuffer|null>(resolve=>{
       if (closed || !ready || !videos.has(id)) return resolve(null);
@@ -168,17 +264,32 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       return;
     }
     if (msg.type==='stopped') {close('offline');return;}
-    if (msg.type==='signed-out') {close();location.reload();return;}
+    if (msg.type==='signed-out') return finishLogout?.();
     if (msg.type==='expired') {
-      forget();
-      if (ready) {close();location.reload();return;}
+      if (loggingOut) return;
+      if (ready && expires<=Date.now()) return checkExpiry();
+      if (ready) {
+        close();
+        await forget();
+        location.reload();
+        return;
+      }
+      await forget();
       clearTimeout(timeout);
       return update({status:'login'});
+    }
+    if (msg.type==='resume-challenge' && device && saved && typeof msg.nonce==='string') {
+      const channel=dc;
+      const signature=await signResume(device.privateKey,room,msg.nonce);
+      if (channel===dc && !closed) channel?.send(JSON.stringify({type:'resume-proof',signature}));
+      return;
     }
     if (msg.type === 'challenge' && password && typeof msg.salt === 'string' && typeof msg.nonce === 'string') {
       const derived = derive(password,msg.salt);
       password = '';
-      const signature = await proof(await derived,room+'/'+msg.nonce);
+      if (msg.deviceKey && msg.deviceKey!==device?.publicKey) return close('failed');
+      const context=room+'/'+msg.nonce+(msg.deviceKey ? '/'+msg.deviceKey : '');
+      const signature=await proof(await derived,context);
       if (!closed) dc?.send(JSON.stringify({type:'proof',signature}));
     } else if (msg.type === 'denied' || msg.type === 'busy') {
       password = '';
@@ -202,9 +313,28 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       // Rebuild the catalog if a network outage hid a stop and restart.
       if (ready && publication!==msg.publication) {close();location.reload();return;}
       collectionsEnabled=msg.collections===true;
+      lowerQuality=msg.lowerQuality===true;
       publication=msg.publication;
+      const previous=legacyLogin ? undefined : saved || undefined;
+      legacyLogin=false;
+      if (!Number.isSafeInteger(msg.expires)) return close('failed');
+      expires=msg.expires;
       saved=msg.token;
-      try {localStorage.setItem(storageKey,JSON.stringify({token:saved,expires:msg.expires,name:msg.name}));} catch { /* Session only. */ }
+      savedName=msg.name;
+      if (!ready && remember && device && msg.deviceBound===true) {
+        const login:DeviceLogin={privateKey:device.privateKey,publicKey:device.publicKey,
+          token:saved,expires:msg.expires,name:savedName};
+        const stored=await deviceLogin(room,{previous,next:login}).catch(()=>undefined);
+        remembered=stored?.token===saved;
+        try {
+          if (remembered) localStorage.setItem(storageKey,JSON.stringify({deviceBound:true}));
+          else if (!stored) localStorage.removeItem(storageKey);
+        } catch { /* The device key can remain usable without tab notifications. */ }
+        if (closed) return;
+      }
+      checkExpiry();
+      if (closed) return;
+      document.addEventListener('visibilitychange',checkExpiry);
       attempts=0;
       reconnecting=false;
       identity={name:msg.name,displayName:typeof msg.displayName==='string'?msg.displayName:undefined,
@@ -220,7 +350,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       navigator.serviceWorker?.addEventListener('message',stream);
       update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
     } else if (msg.type === 'end') {
-      pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null);
+      pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null,msg.quality,msg.restart);
       pending.delete(msg.request);
       reads.delete(msg.request);
       bytes = 0;
@@ -246,15 +376,20 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
 
   function negotiate(ws:WebSocket,name?:string) {
     incoming=new Map();
+    const hello=name ? {type:'login',name,remember} : {type:'resume',token:saved};
+    const message=JSON.stringify({...hello,collections:true,deviceKey:device?.publicKey});
     if (dc && name) {
-      dc.send(JSON.stringify({type:'login',name,collections:true}));
+      dc.send(message);
       return;
     }
     try {
       const current=createPeer(ws,'',channel=>{
         dc=channel;
-        channel.onmessage=({data})=>{if (dc===channel) void receive(data).catch(()=>close('failed'));};
-        channel.send(JSON.stringify(name ? {type:'login',name,collections:true} : {type:'resume',token:saved,collections:true}));
+        let receiving=Promise.resolve();
+        channel.onmessage=({data})=>{
+          receiving=receiving.then(()=>{if (dc===channel) return receive(data);}).catch(()=>close('failed'));
+        };
+        channel.send(message);
       },()=>{
         if (peer!==current || closed || loggingOut) return;
         if (saved) retry(ws);
@@ -285,16 +420,23 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       } else peer?.receive(msg);
     };
   }
-  connect();
+  void restore().catch(()=>close('failed'));
   window.addEventListener('storage',changed);
   return {
     path, close, logout, thumbnail, room,
+    get openQuality() { return lowerQuality ? openQuality : undefined; },
     get collection() { return collectionsEnabled ? collection : undefined; },
-    login(name:string,secret:string) {
+    forget,
+    async login(name:string,secret:string,saveLogin:boolean) {
       if (closed || !name) return;
-      password=secret;
+      remember=saveLogin;
       update({status:'pending'});
-      negotiate(socket,name);
+      try {
+        device=await createDeviceKey();
+        if (closed) return;
+        password=secret;
+        negotiate(socket,name);
+      } catch { close('failed'); }
     }
   };
 }

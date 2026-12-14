@@ -7,14 +7,14 @@ import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/comp
 import { useMutation } from '@tanstack/react-query';
 import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
-import { accountKey, createAccount, derive, libraryKey } from './accounts';
+import { libraryKey } from './accounts';
 import { useNavigate } from '@tanstack/react-router';
 import { shareLink } from '../utils/share';
 import { Avatar } from '@virelo/web-ui/components/Avatar.tsx';
 import '@virelo/web-ui/components/AccountForm.css';
 import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
 import type { HostingState } from './HostAccess';
-import { publish, setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
+import { setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
 import './hosting.css';
 
 export function HostSignIn({settings}:{settings:HostingState}) {
@@ -90,10 +90,11 @@ export function HostLogin({settings}:{settings:HostingState}) {
   useLocale();
   const navigate=useNavigate();
   const [avatar,setAvatar]=useState<string>();
-  const {accounts,active,save,signedIn} = settings;
+  const {profile,active} = settings;
   const [error,setError] = useState('');
   const [saving,setSaving] = useState(false);
-  const creating = !accounts.length;
+  const creating = !profile;
+  const adminName='admin';
   if (settings.connecting) return <ConnectToHost settings={settings}/>;
 
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -107,19 +108,12 @@ export function HostLogin({settings}:{settings:HostingState}) {
     if (creating && data.get('confirm') !== password) return setError('The passwords do not match.');
     setSaving(true);
     try {
-      if (creating) {
-        const admin = await createAccount('admin',password,[]);
-        if (!form.isConnected) return;
-        save([{...admin,avatar}]);
-      }
-      else {
-        const key = await derive(password,accounts[0].salt);
-        if (!form.isConnected) return;
-        if (key !== accounts[0].verifier || key !== JSON.parse(localStorage.getItem(accountKey)||'[]')[0]?.verifier) return setError('Username or password is incorrect.');
-      }
-      signedIn();
+      await settings.signIn(password,avatar);
       if (creating) void navigate({to:'/app/settings',search:{section:'sharing'}});
-    } catch { setError('Could not update this account.'); }
+    } catch (error) {
+      setError(error instanceof DOMException && error.name==='OperationError'
+        ? 'Username or password is incorrect.' : 'Could not update this account.');
+    }
     finally { setSaving(false); }
   }
   const title=creating?t("Create administrator"):t("Sign in");
@@ -136,8 +130,8 @@ export function HostLogin({settings}:{settings:HostingState}) {
                 <label htmlFor="host-username">{t("Username")}</label>
                 <Input id="host-username" name="username" autoComplete="username" value="admin" readOnly/>
               </> : <div className="profile-identity">
-                <Avatar name="admin" value={accounts[0].avatar} size={52}/>
-                <div><strong>{accounts[0].displayName || accounts[0].name}</strong><small>{t("Administrator")} · @{accounts[0].name}</small></div>
+                <Avatar name="admin" value={profile.avatar} size={52}/>
+                <div><strong>{profile.displayName || adminName}</strong><small>{t("Administrator")} · @{adminName}</small></div>
                 <input type="hidden" name="username" autoComplete="username" value="admin"/>
               </div>}
               <label htmlFor="host-password">{t("Password")}</label>
@@ -186,7 +180,7 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
   libraries:Library[];settings:HostingState;onManage:()=>void;onActivity:()=>void;onLibraries:()=>void;
 }) {
   useLocale();
-  const {host,active,enabled,unlocked,accounts,selection} = settings;
+  const {host,active,enabled,unlocked,selection} = settings;
   const invitation = useInvitation();
   const sessions = useOnlineSessions();
   const available = isSecureContext && !!globalThis.RTCPeerConnection;
@@ -226,11 +220,12 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
       </div> : enabled && available && (unlocked ? <>
-        <p className="account-notice">{t("Share only with trusted people. Peers can see each other’s IP address. Viewers can save videos.")}</p>
+        <p className="account-notice">{t("Viewers see shared subfolder names. This device converts video for lower qualities.")}</p>
+        <p className="account-notice">{t("Your IP address may be visible before sign-in. Viewers can save original files, including embedded metadata.")}</p>
         {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
         {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}
         <div className="account-editor-actions">
-          <Button isDisabled={!selected.length} onPress={()=>void publish(accounts,selected)}><Broadcast/>{t("Start hosting")}</Button>
+          <Button isDisabled={!selected.length} onPress={()=>void settings.start(selected)}><Broadcast/>{t("Start hosting")}</Button>
         </div>
       </> : <HostSignIn settings={settings}/>)}
     </section>

@@ -9,7 +9,7 @@ const DB_NAME = 'virelo-web';
 // A viewer never opens the device owner's database or file handles.
 export const viewing = typeof location !== 'undefined' && location.hash.startsWith('#share=');
 let viewerDatabase = '';
-export let viewer: {collection?: import('./hosting/collections').CollectionRequest;path:string;room:string;name:string;displayName?:string;avatar?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export let viewer: {openQuality?:import('./hosting/quality').OpenQuality;collection?: import('./hosting/collections').CollectionRequest;path:string;room:string;name:string;displayName?:string;avatar?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
 export function clearViewerThumbnail(id:number) {
   if (viewing) releaseMediaUrls(id);
 }
@@ -429,7 +429,7 @@ export async function renameLocalLibrary(id:number, value:unknown, path:unknown=
     const updated=folder?{...library,folderLabels:{...library.folderLabels,[folder]:label}}:{...library,label};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
-    if (!folder && typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
+    if (typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
     return toLibrary(updated,await permissionState(updated)==='granted');
   });
 }

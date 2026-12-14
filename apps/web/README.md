@@ -28,23 +28,31 @@ Video files are read through browser file APIs. Local playback sends no media of
 4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL, QR code and host code. On a second device open the same site and choose **Settings → Sharing → Connect to host** or use the profile button. Paste the host code or share link, then sign in. Connections open in the current tab. If this tab is hosting, switching hosts asks you to stop the current stream first. A code opens the library and a video link opens that video. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
 5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. The selection stays in this tab across navigation and stops. Closing or reloading ends the session and clears the selection. The next start in the same browser profile reuses the URL and QR. Reset hosting accounts or clear site data to retire the link.
 
-The host can change **Libraries → Sharing** during a session. Connected viewers see only folders both shared and allowed for their account. Turning a folder off blocks new reads and removes it from the viewer catalog. Already received data cannot be recalled. A manual scan refreshes the published catalog. No restart or new link is needed.
+The host can change **Libraries → Sharing** during a session. Connected viewers see only folders both shared and allowed for their account. Grid and Explorer preserve the relative subfolders containing those videos, including custom folder labels. Turning a folder off blocks new reads and removes it from the viewer catalog. Already received data cannot be recalled. A manual scan refreshes the published catalog. No restart or new link is needed.
 
-As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
+As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. Edit them in the publishing tab. Changes made in another tab stop the current publication to prevent stale permissions. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
 
 The profile menu opens account management, activity and sharing for a signed-in host. Signing out of the local administrator locks those controls in this tab. Use **Stop hosting** to disconnect viewers. Reloading the page requires a fresh administrator sign-in.
 
 Choose a face and background color or crop an image under **Edit profile picture** when setting up the administrator, adding a user or editing a profile in Account Manager. Virelo accepts JPEG, PNG and WebP files up to 12 MB. Drag or use arrow keys to position the image and adjust the zoom. Save the account to keep the result.
 
-Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Favorites and playlists follow the account on this host. Admin uses the hosting browser’s existing favorites and playlists. Other accounts start with separate collections. Playlist edits preserve inaccessible items. Continue watching, video positions, completion, saved queues, library visibility on Home, controller style and accent color follow the same account. The host browser stores these preferences. Older data saved only on viewing devices is not imported automatically.
+Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Favorites and playlists follow the account on this host. Admin uses the hosting browser’s existing favorites and playlists. Other accounts start with separate collections. Playlist edits preserve inaccessible items. Playlists containing only inaccessible videos are hidden. Continue watching, video positions, completion, saved queues, library visibility on Home, controller style and accent color follow the same account. The host browser stores these preferences. Older data saved only on viewing devices is not imported automatically.
 
 **Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, queue advance and autoplay resume are administrator settings shared by all accounts. A signed-in administrator can change them for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
 
 On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
 
-The browser remembers a sign-in for up to seven days across stops and restarts. Use **Settings → Account → Sign out** on shared devices. Reopen the saved URL or choose **Try again** after hosting resumes. Changing a password or deleting an account invalidates its saved sign-ins. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
+**Remember this device for 7 days** keeps the login across hosting restarts. Turn this off on shared devices. A remembered login uses a signing key held by the viewer’s browser. The host can revoke individual online and offline logins in **Settings → Activity**. When hosting is stopped, **Forget this login on this device** clears the local sign-in. Use **Settings → Account → Sign out** while connected. Reopen the saved URL or choose **Try again** after hosting resumes. Changing a password or deleting an account invalidates its saved sign-ins. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
 
-Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Playback uses service workers and the viewing browser's native codecs. Conversion of a remote file is unavailable. See [Privacy](PRIVACY.md) before sharing.
+Existing hosting credentials and the invitation secret are encrypted locally on the next successful administrator sign-in. Existing viewer sessions upgrade on reconnection. Refresh both devices to use the new login protection. Expiration, revocation and key checks run on the two devices.
+
+Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Original playback uses a service worker and the viewing browser's native codecs. See [Privacy](PRIVACY.md) before sharing.
+
+#### WebRTC playback quality
+
+Use the player's **Quality** menu to choose **Auto**, 360p, 480p, 720p or **Original Quality**. Available lower resolutions depend on the source and browser support. The viewer saves this choice separately from local playback. Auto targets up to 480p for sources above 4 Mbps and starts at original quality for smaller bitrates. If playback stalls for three seconds, Auto can try a lower resolution.
+
+The host browser converts short segments on demand using its CPU or GPU. Video travels directly between devices. Up to two viewers per host tab can use conversion at once. The host needs a compatible AVC encoder and decoder, and the viewer needs Media Source support. Auto falls back to the original file if conversion is unavailable. A manual lower-quality selection stays fixed. If it fails, choose **Original Quality**.
 
 ## Features
 
@@ -181,6 +189,12 @@ npm run check -w apps/web
 With FFmpeg and Playwright available, run `npm run build -w apps/web` followed by
 `node apps/web/scripts/audit-avi.mjs` to verify AVI playback, thumbnails, audio selection,
 seeking and source-file integrity against the built app.
+
+For WebRTC, start the built app with Wrangler locally on port 8873 and run
+`node apps/web/scripts/audit-peer-quality.mjs` with FFmpeg and an AVC-capable
+Chromium (set `VIRELO_TEST_CHROMIUM` to its executable). This checks nested folders,
+transfer size, playback, seeking, quality changes and live unsharing. Repeat with
+`VIRELO_TEST_ORIGINAL=1` for Explorer and a host without video encoding.
 
 ## Build and deploy
 

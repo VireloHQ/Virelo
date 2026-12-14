@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@heroui/react';
 import { Eye } from '@phosphor-icons/react';
 import { AccountActions, AccountDisplayName, AccountIdentity, AccountList, AccountManagerPanel, AccountStatus, AccountTabs, accountTabs, AllUsersButton, LibraryAccess } from '@virelo/web-ui/components/AccountManager.tsx';
@@ -7,9 +7,48 @@ import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog
 import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { allLibraries, createAccount, libraryKey, type Account } from './accounts';
+import { savedGrants, sessionsKey } from './publication';
 import { signOutViewer, useOnlineSessions } from './host';
 import { HostSignIn, ResetAccounts } from './HostingSettings';
 import type { HostingState } from './HostAccess';
+
+export function SavedLogins({accounts}:{accounts:Account[]}) {
+  const locale=useLocale();
+  const online=useOnlineSessions();
+  const [tick,refresh]=useState(0);
+  const records=savedGrants(localStorage,accounts);
+  const deadline=records.reduce((earliest,row)=>Math.min(earliest,row.expires),Infinity);
+  useEffect(()=>{
+    const changed=()=>refresh(value=>value+1);
+    const sync=(event:StorageEvent)=>{
+      if (!event.key || event.key===sessionsKey) changed();
+    };
+    window.addEventListener('storage',sync);
+    window.addEventListener('virelo-logins',changed);
+    const timer=Number.isFinite(deadline) ? setTimeout(changed,Math.max(1,deadline-Date.now())) : undefined;
+    return ()=>{
+      window.removeEventListener('storage',sync);
+      window.removeEventListener('virelo-logins',changed);
+      clearTimeout(timer);
+    };
+  },[deadline,tick]);
+  const offline=records.filter(row=>!online.some(active=>active.id===row.digest));
+  if (!offline.length) return null;
+  return <section className="saved-logins">
+    <h4>{t("Saved logins on offline devices")}</h4>
+    {offline.map(row=>{
+      const expiry=new Date(row.expires).toLocaleString(locale);
+      return <div key={row.digest} className="saved-login">
+        <div><strong>{row.name}</strong><small>{t("Expires {value0}",{value0:expiry})}</small></div>
+        <ConfirmationDialog triggerLabel={t("Sign out session")} title={t("Sign out this session?")}
+          confirmLabel={t("Sign out session")} onConfirm={()=>signOutViewer(row.digest)}>
+          <p>{row.name} · {t("Expires {value0}",{value0:expiry})}</p>
+          <p>{t("All tabs using this login will be signed out. Other logins will stay connected.")}</p>
+        </ConfirmationDialog>
+      </div>;
+    })}
+  </section>;
+}
 
 type Props = {settings:HostingState; libraries:Library[]};
 
@@ -72,7 +111,7 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
       const next:Account={...credentials,collectionId:user?.collectionId ?? user?.salt ?? crypto.randomUUID(),avatar,name,displayName:displayName.trim()||name,enabled:admin||enabled,
         allLibraries:all,libraries:all?[]:selected,revision:crypto.randomUUID()};
       if (!form.isConnected) return;
-      settings.save(user ? settings.accounts.map(item=>item===user?next:item) : [...settings.accounts,next]);
+      await settings.save(user ? settings.accounts.map(item=>item===user?next:item) : [...settings.accounts,next],admin ? password : undefined);
       close();
     } catch { setError('Could not update this account.'); }
     finally { setSaving(false); }
@@ -104,7 +143,7 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
       {user && !admin && !saving && tab==='profile' && <div className="admin-destructive">
         <ConfirmationDialog triggerLabel={t("Delete user")} title={t("Delete {value0}?",{value0:user.name})}
           confirmLabel={t("Delete user")} onConfirm={async()=>{
-            settings.save(settings.accounts.filter(account=>account!==user));
+            await settings.save(settings.accounts.filter(account=>account!==user));
             close();
           }}>
           <p>{t("Original video files are never deleted.")}</p>
