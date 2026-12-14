@@ -10,7 +10,7 @@ import { serve, snapshot } from './serve';
 
 const listeners = new Set<()=>void>();
 const subscribe = (notify:()=>void) => { listeners.add(notify); return ()=>{listeners.delete(notify);}; };
-type State = {status:'idle'|'starting'|'failed'|'empty'} | {status:'live'|'reconnecting'; url:string; ids:Set<number>};
+type State = {status:'idle'|'starting'|'failed'|'empty'|'unavailable'} | {status:'live'|'reconnecting'; url:string; ids:Set<number>};
 let state:State = {status:'idle'};
 let stop:(failed?:boolean)=>void = ()=>{};
 const set = (next:State) => { state = next; listeners.forEach(notify=>notify()); };
@@ -141,6 +141,22 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
   };
   let timer = setTimeout(()=>stop(true),20_000);
   let heartbeat:ReturnType<typeof setInterval>|undefined;
+  let leaseTimer:ReturnType<typeof setTimeout>|undefined;
+  let leaseDeadline = 0;
+  let leaseElapsedDeadline = 0;
+  // Allow missed heartbeats during a short outage while bounding disconnected sharing.
+  const leaseDuration = 135_000;
+  const canServe = () => !closed && Date.now()<leaseDeadline && performance.now()<leaseElapsedDeadline;
+  function renewLease() {
+    leaseDeadline=Date.now()+leaseDuration;
+    leaseElapsedDeadline=performance.now()+leaseDuration;
+    clearTimeout(leaseTimer);
+    leaseTimer=setTimeout(()=>{if (!closed && !canServe()) unavailable();},leaseDuration);
+  }
+  function unavailable() {
+    shutdown();
+    set({status:'unavailable'});
+  }
   stop = (failed=false) => {
     if (closed) return;
     closed = true;
@@ -156,6 +172,7 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
     window.removeEventListener('virelo-title-metadata-changed',metadataChanged);
     clearTimeout(metadataTimer);
     clearTimeout(timer);
+    clearTimeout(leaseTimer);
     clearInterval(heartbeat);
     socket?.close();
     updateSessions([]);
@@ -224,14 +241,25 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
       };
       clearTimeout(timer);
       timer=setTimeout(retry,15000);
-      ws.onclose = ws.onerror = retry;
+      ws.onerror = retry;
+      ws.onclose = event => {
+        if (closed || socket!==ws) return;
+        if (event.code===4403) unavailable();
+        else retry();
+      };
       ws.onmessage = ({data}) => {
         if (closed || socket !== ws) return;
-        if (data==='pong') { acknowledged=true; return; }
-        const message:Signal & {room?:string} = JSON.parse(data);
+        if (data==='pong') {
+          if (room) renewLease();
+          acknowledged=true;
+          return;
+        }
+        const message:Signal & {room?:string; type?:string} = JSON.parse(data);
+        if (message.type==='hosting-disabled') return unavailable();
         if (message.room) {
           if (room && room!==message.room) return shutdown(true);
           room=message.room;
+          renewLease();
           url=shareLink(location.origin,'/',true)+'#share='+room;
           clearTimeout(timer);
           retries=0;
@@ -245,10 +273,10 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
         }
         const id = message.peer;
         if (message.close && peers.get(id)?.connected) return;
-        if (!peers.has(id) && message.sdp && peers.size < 8) {
+        if (!peers.has(id) && message.sdp && peers.size < 8 && canServe()) {
           let loginKey:string|undefined;
           const peer = createPeer(ws,id,
-            dc=>refreshers.set(id,serve(dc,room,videos,allow,peer.close,sessions,(account,digest)=>{
+            dc=>refreshers.set(id,serve(dc,room,videos,allow,peer.close,sessions,canServe,(account,digest)=>{
               if (!closed && peers.get(id)===peer && peer.connected) {
                 loginKey=digest;
                 const login=logins.get(digest)??{row:{id:digest,username:account.name,displayName:account.displayName,connectedAt:Date.now()},peers:new Map()};

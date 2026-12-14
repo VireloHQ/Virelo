@@ -7,6 +7,7 @@ import { t, useLocale } from '../i18n';
 import { shareLink } from '../utils/share';
 import { join, type ViewerState } from './viewer';
 import { holdViewerCatalog, mountCatalog } from './catalog';
+import { ViewerSharingPolicy } from './HostingPolicy';
 import { cacheLibraryVisibility, cacheSettings, playbackPolicy, clearViewerThumbnail, updateStoredMedia } from '../local-library';
 
 export default function SharedLibrary({children}:{children:ReactNode}) {
@@ -129,5 +130,6 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
         }}>{t("Forget this login on this device")}</Button>}
       </> : <p role="status">{t("Connecting to your server…")}</p>}
     </div>}
+    {room && <ViewerSharingPolicy room={room}/>}
   </AccountEntry>;
 }

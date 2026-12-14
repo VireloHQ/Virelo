@@ -15,6 +15,8 @@ import '@virelo/web-ui/components/AccountForm.css';
 import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
 import type { HostingState } from './HostAccess';
 import { setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
+import { HostingPolicyDialog, type HostingPolicyStep } from './HostingPolicy';
+import { acceptedHostingTerms, acceptHostingTerms, saveHostingGuideChoice, skipHostingGuide } from './sharing-policy';
 import './hosting.css';
 
 export function HostSignIn({settings}:{settings:HostingState}) {
@@ -181,10 +183,19 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
 }) {
   useLocale();
   const {host,active,enabled,unlocked,selection} = settings;
+  const [policy,setPolicy]=useState<HostingPolicyStep|null>(null);
   const invitation = useInvitation();
   const sessions = useOnlineSessions();
   const available = isSecureContext && !!globalThis.RTCPeerConnection;
   const selected = libraries.filter(lib=>lib.connected && selection.includes(libraryKey(lib)));
+  function start() {
+    setPolicy(null);
+    if (!active && enabled && unlocked && selected.length) void settings.start(selected);
+  }
+  function startWithTerms() {
+    if (acceptedHostingTerms()) start();
+    else setPolicy('terms');
+  }
   return <>
     <SharingSettings webOnly invitation={invitation}/>
     <Button className="host-connect" variant="secondary" onPress={settings.openConnection}>
@@ -224,10 +235,25 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         <p className="account-notice">{t("Your IP address may be visible before sign-in. Viewers can save original files, including embedded metadata.")}</p>
         {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
         {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}
+        {host.status === 'unavailable' && <p className="error-copy" role="alert">{t("WebRTC hosting is unavailable. You can still watch local files.")}</p>}
         <div className="account-editor-actions">
-          <Button isDisabled={!selected.length} onPress={()=>void settings.start(selected)}><Broadcast/>{t("Start hosting")}</Button>
+          <Button isDisabled={!selected.length} onPress={()=>skipHostingGuide()?startWithTerms():setPolicy('guide')}><Broadcast/>{t("Start hosting")}</Button>
         </div>
       </> : <HostSignIn settings={settings}/>)}
+      <div className="viewer-sharing-policy">
+        <button type="button" className="hosting-text-link" onClick={()=>setPolicy('options')}>{t("Hosting options")}</button>
+        <button type="button" className="hosting-text-link" onClick={()=>setPolicy('read')}>{t("Web sharing terms")}</button>
+      </div>
     </section>
+    {policy && <HostingPolicyDialog step={policy} onClose={()=>setPolicy(null)}
+      onContinue={skip=>{
+        saveHostingGuideChoice(skip);
+        if (policy==='options') setPolicy(null);
+        else startWithTerms();
+      }}
+      onAccept={()=>{
+        acceptHostingTerms();
+        start();
+      }}/>}
   </>;
 }
