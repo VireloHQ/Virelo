@@ -10,6 +10,8 @@ export interface SharedVideo {
   hideOnHome?:boolean;
   hideInShorts?:boolean;
   addedAt?:number;
+  folder?:string;
+  folderLabels?:Record<number,string>;
   overview?:string;
   genres?:string;
   id:number; library:string; title:string; duration:number|null; size:number; container:string;

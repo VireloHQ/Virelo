@@ -1,3 +1,4 @@
+import { sharedFolder, readSharedFolder } from '../web/src/hosting/folders.ts';
 import { splitCollection } from '../web/src/hosting/peer.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,6 +8,25 @@ import { accountKey } from '../web/src/hosting/accounts.ts';
 import { unlockHost, saveHost } from '../web/src/hosting/vault.ts';
 import { createDeviceKey, signResume, verifyResume } from '../web/src/hosting/device.ts';
 import { hostKey, sessionsKey, startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
+
+test('the shared catalog preserves only the path and labels of the authorized video',()=>{
+  const path='Travel/Paris/Day 1';
+  const labels={Travel:'Trips','Travel/Paris/Day 1':'First day'};
+  const sent=sharedFolder(path,{...labels,'Travel/Rome':'Private','Other':'Other library'});
+  assert.deepEqual(sent,{folder:path,folderLabels:{0:'Trips',2:'First day'}});
+  const restored=Object.create(null);
+  assert.equal(readSharedFolder(JSON.parse(JSON.stringify(sent)),restored),path);
+  assert.deepEqual({...restored},labels);
+});
+
+test('missing, absolute and invalid shared paths never create remote folders',()=>{
+  const labels={};
+  for (const folder of [undefined,'','/private','C:/private','C:\\private','../private','a/./b','a//b','a/'.repeat(2049)+'b']) {
+    assert.deepEqual(sharedFolder(folder,{'/private':'Private'}),{folder:''});
+    assert.equal(readSharedFolder({folder,folderLabels:{0:'Private'}},labels),'');
+  }
+  assert.deepEqual(labels,{});
+});
 
 test('large collection writes fit ordered data-channel frames and preserve every ID',()=>{
   const command={op:'write',body:{name:'旅行',mediaIds:Array.from({length:10000},(_,i)=>Number.MAX_SAFE_INTEGER-i)}};

@@ -220,6 +220,7 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
       </div> : enabled && available && (unlocked ? <>
+        <p className="account-notice">{t("Viewers see shared subfolder names. This device converts video for lower qualities.")}</p>
         <p className="account-notice">{t("Your IP address may be visible before sign-in. Viewers can save original files, including embedded metadata.")}</p>
         {host.status === 'empty' && <p className="error-copy" role="alert">{t("No videos found")}</p>}
         {host.status === 'failed' && <p className="error-copy" role="alert">{t("Cannot reach your server")}</p>}

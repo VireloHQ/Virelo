@@ -1,4 +1,5 @@
 import { bindViewer, cacheSettings, openDatabase, playbackPolicy } from '../local-library';
+import { readSharedFolder } from './folders';
 import { bindAppearance } from '../utils/appearance-storage';
 import type { MediaItem } from '../types';
 import type { join, ViewerState } from './viewer';
@@ -52,21 +53,29 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
       folders.onsuccess=()=>{
         const previous=new Map(folders.result.map(lib=>[lib.id,lib]));
         const prior=new Map<number,MediaItem>(current.result.map(item=>[item.id,item]));
-        const added=new Set<number>();
+        const sharedLibraries=new Map<number,{
+          id:number;label:string;path:string;created_at:number;persistent:boolean;
+          folderLabels:Record<string,string>;hideOnHome?:boolean;hideInShorts?:boolean;
+        }>();
         media.clear();
         libraries.clear();
         for (const video of state.videos) {
           const library_id=video.libraryId;
           if (!Number.isSafeInteger(library_id) || library_id<1) continue;
-          if (!added.has(library_id)) {
-            libraries.put({id:library_id,label:video.library,path:video.library,created_at:library_id,persistent:false,hideOnHome:video.hideOnHome ?? previous.get(library_id)?.hideOnHome,
-              hideInShorts:video.hideInShorts ?? previous.get(library_id)?.hideInShorts});
-            added.add(library_id);
+          let library=sharedLibraries.get(library_id);
+          if (!library) {
+            library={
+              id:library_id,label:video.library,path:video.library,created_at:library_id,persistent:false,
+              folderLabels:Object.create(null),hideOnHome:video.hideOnHome ?? previous.get(library_id)?.hideOnHome,
+              hideInShorts:video.hideInShorts ?? previous.get(library_id)?.hideInShorts
+            };
+            sharedLibraries.set(library_id,library);
           }
+          const folder=readSharedFolder(video,library.folderLabels);
           const old=prior.get(video.id);
           const title=video.title, filename=title+'.'+video.container;
           const item:MediaItem={
-            id:video.id,library_id,title,filename,path:filename,folder:'',sort_title:title.toLowerCase(),
+            id:video.id,library_id,title,filename,path:folder ? folder+'/'+filename : filename,folder,sort_title:title.toLowerCase(),
             kind:video.kind==='movie'||video.kind==='series'?video.kind:'video',
             series_title:typeof video.series==='string'?video.series:null,
             year:Number.isInteger(video.year)?video.year:null,season:Number.isInteger(video.season)?video.season:null,
@@ -83,6 +92,7 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
           };
           media.put(item);
         }
+        for (const library of sharedLibraries.values()) libraries.put(library);
       };
     });
   } finally { db.close(); }

@@ -1,4 +1,6 @@
 import { getStoredMedia, hasLibraryAccess, listCatalogMedia, localMediaFile, playbackPolicy, readSettings, storedThumbnail } from '../local-library';
+import { peerEncoder, supportsSharedQuality, type QualityBlock } from './quality';
+import { sharedFolder } from './folders';
 import type { Library } from '../types';
 import { canView, currentAccount, libraryKey, proof, randomSalt, type Account } from './accounts';
 import { accountSnapshot, handleCollection, ownerKey, type CollectionChange } from './collections';
@@ -14,7 +16,7 @@ export async function snapshot(selected:Library[]) {
     if (!library || !item.size) continue;
     videos.set(item.id,{
       library,mtime:item.mtime,
-      video:{id:item.id,addedAt:item.added_at,libraryId:library.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
+      video:{...sharedFolder(item.folder,library.folderLabels),id:item.id,addedAt:item.added_at,libraryId:library.id,library:library.label.slice(0,200),title:item.title.slice(0,300),
         overview:item.overview?.slice(0,3000),genres:item.genres?.slice(0,800),
         kind:item.kind,width:item.width,height:item.height,year:item.year,series:item.series_title?.slice(0,300)??null,season:item.season,episode:item.episode,
         duration:item.duration,size:item.size,container:item.container ?? ''}
@@ -26,6 +28,9 @@ export async function snapshot(selected:Library[]) {
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
 export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(account:Account,digest:string)=>void) {
   const {publication}=store;
+  const encoder=peerEncoder();
+  let lowerQuality=false;
+  dc.addEventListener('close',()=>encoder.stop());
   let digest = '';
   let token = '';
   let challenge:{nonce:string;account?:Account;deviceKey?:string;remember:boolean}|undefined;
@@ -110,10 +115,11 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     }
     if (!current()) return close();
     if (!initial) return send({type:'catalog-end'});
+    lowerQuality=await supportsSharedQuality();
     const policy=playbackPolicy(await readSettings());
     const login=current();
     if (!login) return close();
-    send({type:'ready',policy,collections:collectionsEnabled,token,publication,
+    send({type:'ready',policy,lowerQuality,collections:collectionsEnabled,token,publication,
       name:account.name,displayName:account.displayName,avatar:account.avatar,
       expires:login.expires,deviceBound:!!login.deviceKey});
     onReady(account,digest);
@@ -213,16 +219,33 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       }
       return;
     }
-    if (!Number.isSafeInteger(request) || !(type === 'read' || type === 'thumbnail')) return close();
+    if (type==='cancel-quality') {
+      if (typeof message.stream==='string') encoder.stop(message.stream);
+      return;
+    }
+    if (!Number.isSafeInteger(request) || !['read','thumbnail','quality'].includes(type)) return close();
     const entry = authorized(id);
-    const missing = () => send({type:'end',request,ok:false});
+    const missing = () => {
+      if (type==='quality') encoder.stop(message.stream);
+      send({type:'end',request,ok:false});
+    };
     if (!entry) return missing();
     const item = await getStoredMedia(id);
     if (!item || item.mtime !== entry.mtime || item.size !== entry.video.size ||
         item.library_id !== entry.library.id || !await hasLibraryAccess(item.library_id,entry.library.created_at)) return missing();
     let bytes:ArrayBuffer;
+    let quality:QualityBlock|undefined;
     try {
-      if (type === 'thumbnail') {
+      if (type==='quality') {
+        if (!lowerQuality || !allowed(id)) return missing();
+        const file=await localMediaFile(id);
+        if (file.size!==item.size || file.lastModified!==item.mtime || authorized(id)!==entry) return missing();
+        const block=await encoder.pull(file,entry.video,message.stream,message.height,message.start);
+        if (authorized(id)!==entry) return missing();
+        if (!block) return send({type:'end',request,ok:false,restart:true});
+        bytes=block.bytes;
+        quality=block.info;
+      } else if (type === 'thumbnail') {
         const image = await storedThumbnail(id);
         if (!image || image.size > blockSize) return missing();
         bytes = await image.arrayBuffer();
@@ -240,7 +263,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       if (authorized(id)!==entry) return missing();
       dc.send(bytes.slice(i,i+16384));
     }
-    send({type:'end',request,ok:true});
+    send({type:'end',request,ok:true,quality});
   }
 
   dc.onmessage = ({data}) => {
@@ -253,6 +276,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
 
   // Serialize catalog updates with binary replies so they cannot split a range.
   return (keys:string[])=>{
+    if (encoder.video && authorized(encoder.video.id)?.video!==encoder.video) encoder.stop();
     const session=current();
     if (!authenticated || !valid() || !session || !keys.some(key=>canView(session.account,key))) return;
     queue=queue.then(async()=>{

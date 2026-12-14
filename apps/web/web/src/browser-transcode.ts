@@ -14,7 +14,7 @@ import { registerAc3Decoder } from '@mediabunny/ac3';
 import { registerAacEncoder } from '@mediabunny/aac-encoder';
 import matroskaSubtitlesUrl from 'matroska-subtitles/dist/matroska-subtitles.min.js?url';
 import type { PlaybackInfo, PlaybackTrack } from './types';
-import { streamBrowserConversion, type BrowserStreamOptions } from './browser-stream';
+import { conversionReader, streamBrowserConversion, type BrowserStreamOptions } from './browser-stream';
 import { isAviFile } from './utils/avi';
 import { playbackQualities, qualityBitrate } from './utils/playback-quality';
 import { DIRECT_AUDIO_CODECS, needsSoftwarePlayback } from './browser-compatibility';
@@ -109,16 +109,18 @@ async function probe(file:File):Promise<PlaybackInfo>{
   }finally{input.dispose();}
 }
 
-async function configureConversion(file: File, output: Output, stream: number | null, height?: number, start?: number) {
+async function configureConversion(file: File, output: Output, stream: number | null | undefined, height?: number, start?: number, portrait=false) {
   const input = createInput(file);
   try {
-    const tracks = await input.getTracks(), audio = stream === null ? null : tracks[stream];
-    if (stream !== null && !audio?.isAudioTrack()) throw new Error('The selected audio track no longer exists.');
+    const tracks=await input.getTracks();
+    const audio=stream===undefined ? await input.getPrimaryAudioTrack() : stream===null ? null : tracks[stream];
+    if (stream != null && !audio?.isAudioTrack()) throw new Error('The selected audio track no longer exists.');
     const conversion = await Conversion.init({
       input, output,
+      ...(stream===undefined ? {tracks:'primary' as const,tags:{}} : {}),
       trim: start === undefined ? undefined : { start },
       video: height === undefined ? { discard: true } :
-        { codec: 'avc', height, quality: new Quality({ bitrate: qualityBitrate(height) }), keyFrameInterval: 1, forceTranscode: true },
+        { codec: 'avc', ...(portrait ? {width:height} : {height}), quality: new Quality({ bitrate: qualityBitrate(height) }), keyFrameInterval: 1, forceTranscode: true },
       audio: async track => {
         if (track !== audio) return { discard: true };
         const channels = await track.getNumberOfChannels();
@@ -129,8 +131,18 @@ async function configureConversion(file: File, output: Output, stream: number | 
       showWarnings: false
     });
     if (!conversion.isValid) throw new Error(conversion.discardedTracks[0]?.reason || 'The selected format cannot be converted.');
+    if (stream===undefined && (!conversion.utilizedTracks.some(track=>track.isVideoTrack()) ||
+        (audio && !conversion.utilizedTracks.includes(audio)))) {
+      throw new Error('The selected video quality or audio track is unavailable.');
+    }
     return { conversion, dispose: () => input.dispose() };
   } catch (error) { input.dispose(); throw error; }
+}
+
+export async function prepareSharedQuality(file:File,height:number,start:number,portrait:boolean) {
+  if (!await canEncodeVideo('avc')) throw new Error('This browser cannot create a lower-resolution AVC version.');
+  await ensureAacEncoder();
+  return conversionReader(start,(output,offset)=>configureConversion(file,output,undefined,height,offset,portrait));
 }
 
 export async function prepareBrowserQuality(file: File, height: number, audioStream: number | null,

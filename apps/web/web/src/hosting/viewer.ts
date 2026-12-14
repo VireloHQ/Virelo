@@ -2,6 +2,7 @@ import type { PlaybackPolicy } from '../local-library';
 import { createDeviceKey, deviceLogin, signResume, type DeviceLogin } from './device';
 import { derive, proof } from './accounts';
 import type { CollectionChange, CollectionRequest, CollectionResult } from './collections';
+import type { OpenQuality, QualityBlock } from './quality';
 import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
 export type ViewerState =
@@ -96,10 +97,10 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   let videos = new Map<number,SharedVideo>();
   let incoming:Map<number,SharedVideo>|undefined;
   let identity:{name:string;displayName?:string;avatar?:string}|undefined;
-  const pending = new Map<number,(data:ArrayBuffer|null)=>void>();
+  const pending = new Map<number,(data:ArrayBuffer|null,quality?:QualityBlock,restart?:boolean)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
-  let collectionsEnabled=false;
+  let collectionsEnabled=false, lowerQuality=false;
   const commands=new Map<number,{data:string;resolve:(result:CollectionResult)=>void;reject:(error:Error)=>void}>();
   const collection:CollectionRequest=command=>new Promise((resolve,reject)=>{
     if (!ready || reconnecting || closed || dc?.readyState!=='open') return reject(new Error('Please sign in again.'));
@@ -168,6 +169,47 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     videos.clear();
     if (status) update({status,remembered});
   }
+  const openQuality:OpenQuality=(id,height,start,restart)=>{
+    const stream=crypto.randomUUID();
+    let first=true, cancelled=false;
+    let pendingRequest:number|undefined;
+    return {
+      read:()=>new Promise((resolve,reject)=>{
+        const failed=()=>reject(new Error('The selected quality could not be prepared.'));
+        if (closed || cancelled || !ready || !videos.has(id)) return failed();
+        const request=++sequence;
+        pendingRequest=request;
+        const timer=setTimeout(()=>{
+          pendingRequest=undefined;
+          pending.delete(request);
+          reads.delete(request);
+          failed();
+        },25000);
+        pending.set(request,(data,info,reset)=>{
+          pendingRequest=undefined;
+          clearTimeout(timer);
+          if (reset && !cancelled) restart();
+          if (!data || !info || !info.mime?.startsWith('video/mp4') || !Number.isFinite(info.through)) return failed();
+          resolve({chunks:data.byteLength ? [new Uint8Array(data)] : [],mime:info.mime,through:info.through,done:info.done});
+        });
+        const message=JSON.stringify({type:'quality',request,id,stream,height,start:first?start:undefined});
+        first=false;
+        reads.set(request,message);
+        if (!reconnecting && dc?.readyState==='open') dc.send(message);
+      }),
+      cancel() {
+        cancelled=true;
+        if (pendingRequest!==undefined) {
+          const request=pendingRequest;
+          pending.get(request)?.(null);
+          pending.delete(request);
+          reads.delete(request);
+        }
+        if (!closed && dc?.readyState==='open') dc.send(JSON.stringify({type:'cancel-quality',stream}));
+      }
+    };
+  };
+
   function read(id:number, offset?:number, length?:number) {
     return new Promise<ArrayBuffer|null>(resolve=>{
       if (closed || !ready || !videos.has(id)) return resolve(null);
@@ -271,6 +313,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       // Rebuild the catalog if a network outage hid a stop and restart.
       if (ready && publication!==msg.publication) {close();location.reload();return;}
       collectionsEnabled=msg.collections===true;
+      lowerQuality=msg.lowerQuality===true;
       publication=msg.publication;
       const previous=legacyLogin ? undefined : saved || undefined;
       legacyLogin=false;
@@ -307,7 +350,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       navigator.serviceWorker?.addEventListener('message',stream);
       update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
     } else if (msg.type === 'end') {
-      pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null);
+      pending.get(msg.request)?.(msg.ok ? chunks.buffer.slice(0,bytes) : null,msg.quality,msg.restart);
       pending.delete(msg.request);
       reads.delete(msg.request);
       bytes = 0;
@@ -381,6 +424,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   window.addEventListener('storage',changed);
   return {
     path, close, logout, thumbnail, room,
+    get openQuality() { return lowerQuality ? openQuality : undefined; },
     get collection() { return collectionsEnabled ? collection : undefined; },
     forget,
     async login(name:string,secret:string,saveLogin:boolean) {
