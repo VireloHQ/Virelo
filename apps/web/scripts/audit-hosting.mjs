@@ -485,7 +485,9 @@ try {
   await button(host,'Stop hosting').click();
   await host.locator('#settings-nav-activity').click();
   await online.getByText('No viewers are connected.').waitFor();
-  const dormant=host.locator('.saved-login').filter({hasText:'guest'});
+  const savedTable=host.getByRole('table',{name:'Saved logins on offline devices'});
+  await savedTable.getByRole('columnheader',{name:'Expires'}).waitFor();
+  const dormant=savedTable.locator('.saved-login').filter({hasText:'guest'});
   await dormant.nth(1).waitFor();
   await button(dormant.last(),'Sign out session').click();
   await button(host.getByRole('alertdialog'),'Sign out session').click();
@@ -521,7 +523,12 @@ try {
   await startWebHosting(host);
   const republished = await link(host);
   assert.equal(republished,url);
-  await guest.goto(url);
+  await guest.goto(base+'/app/settings?section=sharing');
+  await button(guest,'Connect to host').click();
+  const savedHost=guest.locator('.saved-hosts button').filter({hasText:'guest'});
+  await savedHost.waitFor();
+  assert.equal(await guest.locator('#host-code').inputValue(),'');
+  await savedHost.click();
   await guest.locator('.home-feature').waitFor();
   // Retry the offline viewer with a new connection instead of changing only its hash.
   await button(second,'Try again').click();
@@ -548,6 +555,10 @@ try {
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   await button(guest,'Forget this login on this device').click();
   await button(guest,'Forget this login on this device').waitFor({state:'detached'});
+  await guest.goto(base+'/app/settings?section=sharing');
+  await button(guest,'Connect to host').click();
+  await guest.locator('#host-code').waitFor();
+  assert.equal(await guest.locator('.saved-hosts button').count(),0);
   assert.equal(await guest.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('virelo-viewer:'))),false);
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));
   assert.deepEqual(errors,[]);

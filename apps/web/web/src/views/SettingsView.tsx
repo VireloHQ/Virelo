@@ -28,7 +28,7 @@ import { LibraryMetadataSwitch } from '../components/LibraryMetadataSwitch';
 import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingSetting.tsx';
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
-import { HostSignIn, HostingSettings, LibrarySharingSwitch } from '../hosting/HostingSettings';
+import { HostCodeSettings, HostSignIn, HostingSettings, LibrarySharingSwitch } from '../hosting/HostingSettings';
 import { ViewerSharingPolicy } from '../hosting/HostingPolicy';
 import { HostingAccounts, SavedLogins } from '../hosting/HostingAccounts';
 import type { Library, QueueBehavior } from '../types';
@@ -170,6 +170,7 @@ export function SettingsView() {
             <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
           </div>
           {hosting.unlocked ? <>
+            <HostCodeSettings settings={hosting}/>
             <OnlineSessions sessions={sessions} onSignOut={signOutViewer}/>
             <SavedLogins accounts={hosting.accounts}/>
           </> : <HostSignIn settings={hosting}/>}

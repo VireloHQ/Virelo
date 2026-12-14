@@ -1,5 +1,5 @@
 import { accountKey, createAccount, derive, randomSalt, type Account } from './accounts.ts';
-import { hostKey, savedGrants, saveGrants, signGrant } from './publication.ts';
+import { hostKey, resetHosting, savedGrants, saveGrants, signGrant } from './publication.ts';
 
 type HostData = { accounts: Account[]; secret: string; grantKey:string };
 type Header = {
@@ -104,6 +104,18 @@ export async function unlockHost(storage:Storage, record:string|null, password:s
   const host = await sealHost(storage,record,{accounts,secret,grantKey},key,salt);
   if (old?.secret) storage.removeItem(hostKey);
   return host;
+}
+
+// Commit the new encrypted identity before discarding any usable grants.
+// Rotating the signing key also invalidates copies of old login records.
+export async function rotateInvitation(storage:Storage,host:UnlockedHost) {
+  const next=await sealHost(storage,host.record,{
+    accounts:host.accounts,
+    secret:newHostSecret(),
+    grantKey:base64(crypto.getRandomValues(new Uint8Array(32)).buffer)
+  },host.key,host.salt);
+  resetHosting(storage);
+  return next;
 }
 
 export async function saveHost(storage:Storage,host:UnlockedHost,accounts:Account[],password?:string) {

@@ -40,6 +40,38 @@ function openLogins() {
   });
 }
 
+export interface SavedHost {
+  room: string;
+  name: string;
+  expires: number;
+}
+
+// Project only display data from remembered sign-ins. Typing a code alone
+// never creates history, and opening this list makes no network requests.
+export async function savedHosts(): Promise<SavedHost[]> {
+  const db=await openLogins();
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('logins','readonly');
+      const request=tx.objectStore('logins').openCursor();
+      const hosts:SavedHost[]=[];
+      request.onsuccess=()=>{
+        const cursor=request.result;
+        if (!cursor) return;
+        const room=cursor.key;
+        const record:DeviceLogin=cursor.value;
+        if (typeof room==='string' && /^[a-f0-9]{32}$/.test(room) &&
+            typeof record?.name==='string' && record.expires>Date.now()) {
+          hosts.push({room,name:record.name,expires:record.expires});
+        }
+        cursor.continue();
+      };
+      tx.oncomplete=()=>resolve(hosts.sort((a,b)=>b.expires-a.expires));
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
 // Compare before replacing or deleting so a delayed disconnect from one tab
 // cannot remove a newer login established by another tab.
 export async function deviceLogin(room:string, change?:{previous?:string;next?:DeviceLogin}) {

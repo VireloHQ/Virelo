@@ -78,6 +78,11 @@ const headers={authorization:'Bearer '+token};
 try {
   await host.clock.install();
   await host.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async value=>{window.copiedHostCode=value;}
+    }});
+  });
+  await host.addInitScript(()=>{
     window.WebSocket=class extends WebSocket {
       constructor(...options) {
         super(...options);
@@ -87,6 +92,10 @@ try {
   });
   const url=await prepare(host);
   const otherUrl=await prepare(other);
+  const actions=host.locator('.sharing-actions');
+  const [share,connect]=await Promise.all(['Share Virelo','Connect to host'].map(name=>button(actions,name).boundingBox()));
+  assert.equal(share.y,connect.y);
+  assert.ok(share.x+share.width<=connect.x);
   assert.notEqual(url,otherUrl);
   await watch(url);
   const room=new URL(url).hash.slice('#share='.length);
@@ -107,6 +116,37 @@ try {
   // Retry the blocked page with a new connection rather than a fragment navigation.
   await button(guest,'Try again').tap();
   await watch();
+  await guest.goto('about:blank');
+  await host.locator('#settings-nav-activity').click();
+  const saved=host.getByRole('table',{name:'Saved logins on offline devices'});
+  await saved.getByRole('columnheader',{name:'Last IP address'}).waitFor();
+  await saved.locator('bdi').waitFor();
+  assert.match(await saved.locator('bdi').innerText(),/^[a-f0-9:.]+$/i);
+  await watch(url);
+  const codePanel=host.locator('.host-code-settings');
+  await codePanel.getByText('Show code').click();
+  assert.equal(await codePanel.locator('bdi').innerText(),room);
+  await codePanel.locator('bdi').click();
+  await codePanel.getByText('Copied',{exact:true}).waitFor();
+  assert.equal(await host.evaluate(()=>window.copiedHostCode),room);
+  assert.equal(await codePanel.locator('bdi').innerText(),room);
+  await button(codePanel,'Hide code').click();
+  assert.ok(!(await codePanel.innerText()).includes(room));
+  await button(codePanel,'Regenerate code').click();
+  await button(host.getByRole('alertdialog'),'Cancel').click();
+  assert.ok(await guest.locator('.player video').isVisible());
+  await button(codePanel,'Regenerate code').click();
+  await button(host.getByRole('alertdialog'),'Regenerate code').click();
+  await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
+  await host.locator('#settings-nav-sharing').click();
+  await startWebHosting(host);
+  const replacement=await invitation(host);
+  assert.notEqual(replacement,url);
+  await guest.reload();
+  await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
+  await guest.goto('about:blank');
+  await watch(replacement);
+  console.log('PASS: last IP, rotation confirmation, old URL retired and original account retained.');
   // Simulate loss of responses from the signaling service without breaking direct media.
   await host.evaluate(()=>{
     window.hostSignal.onmessage=null;

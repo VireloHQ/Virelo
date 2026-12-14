@@ -15,7 +15,7 @@ Normally they open the app or a page in the same browser profile. During hosting
 
 ### Optional WebRTC hosting
 
-The hosting tab shows the current connection count and, in the administrator's Activity view, the username, IP address and start time of each active login. Cloudflare forwards the address observed at WebSocket setup to the host during negotiation. It can be a VPN, proxy or shared address. The list lives in memory and is cleared when hosting stops. IPs are excluded from saved login records and no viewing activity log is created.
+The hosting tab shows the current connection count and, in the administrator's Activity view, the username, IP address and start time of each active login. Cloudflare forwards the address observed at WebSocket setup to the host during negotiation. It can be a VPN, proxy or shared address. While hosting, disconnected remembered sessions can also show the last IP address observed during this broadcast. The list lives in memory and is cleared when hosting stops. IPs are excluded from saved login records and no viewing activity log is created.
 
 The user icon or **Settings → Sharing → Host your library** opens administrator setup. At setup or the next successful administrator sign-in, this browser encrypts the hosting credential records, grant signing key and reusable host secret with AES-GCM under a key derived from the administrator password. The administrator’s display name and avatar, collection identifiers and saved sign-in metadata remain readable locally. Hosting credentials are excluded from library backups. Signing out of the host locks the controls. An active publication keeps the data needed to serve viewers in memory until it stops. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.
 
@@ -35,7 +35,7 @@ Only folders with **Sharing** on in **Settings → Libraries** can be sent. The 
 
 The viewer caches the authorized catalog, viewing position and favorite flags in a separate database. When the last viewing tab disconnects normally, the app clears the cached catalog. Closing the browser abruptly can interrupt cleanup. **Sign out** or **Forget this login on this device** removes the saved login and requests deletion of the viewer database. The host can revoke a saved login from **Settings → Activity**, even while the viewer is offline. Revocation prevents the next sign-in with that grant. It cannot erase files from an offline device.
 
-Share only with people you trust and use a unique password for each account. Viewers can save original files, including embedded metadata such as recording times or location if present. Stopping blocks access until you restart. The same link works again after a restart. Reset hosting accounts to retire the link and all sign-ins. Previously received data cannot be recalled.
+Share only with people you trust and use a unique password for each account. Viewers can save original files, including embedded metadata such as recording times or location if present. Stopping blocks access until you restart. The same link works again after a restart. Use **Regenerate code** to retire the link and all sign-ins while keeping accounts and permissions. Previously received data cannot be recalled.
 
 ### Other features
 

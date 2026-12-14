@@ -1,5 +1,5 @@
 import { t, useLocale } from '@edition/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Input, Modal } from '@heroui/react';
 import { Check, Copy, ShareNetwork, X } from '@phosphor-icons/react';
 import { Select } from './Select';
@@ -84,10 +84,13 @@ export function ShareButton({webOnly=false,currentPage=false,invitation,addresse
   </Modal>;
 }
 
-export function SharingSettings({webOnly=false,addresses,onSetup,invitation}:ShareProps){
+export function SharingSettings({webOnly=false,addresses,onSetup,invitation,children}:ShareProps & {children?:ReactNode}){
   useLocale();
   return <section id="settings-panel-sharing" className="settings-card settings-section" aria-labelledby="settings-title-sharing">
     <div className="settings-card-head"><div><h2 id="settings-title-sharing" tabIndex={-1}>{t("Sharing")}</h2><p>{webOnly&&!invitation?t("Share the Virelo app with a link or QR code. Your local videos and libraries stay on this device."):t("Open this server on another device with a link or QR code. Existing sign-in and library permissions still apply.")}</p></div></div>
-    <ShareButton webOnly={webOnly} invitation={invitation} addresses={addresses} onSetup={onSetup}/>
+    <div className="sharing-actions">
+      <ShareButton webOnly={webOnly} invitation={invitation} addresses={addresses} onSetup={onSetup}/>
+      {children}
+    </div>
   </section>;
 }
