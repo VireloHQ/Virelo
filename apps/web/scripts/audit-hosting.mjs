@@ -99,6 +99,8 @@ try {
         media.put({...item,liked:1,progress_position:11,progress_duration:15,progress_updated_at:Date.now()});
         tx.objectStore('settings').put([{key:'queue-owner',updatedAt:Date.now(),
           state:{ids:[id],manualIds:[id],sourceIds:[id],selectedId:id,shuffled:false}}],'queue-sessions');
+        const privateItem=request.result.find(video=>video.title.includes('Private'));
+        tx.objectStore('playlists').add({name:'Private list',revision:1,createdAt:1,updatedAt:1,mediaIds:[privateItem.id]});
         tx.objectStore('playlists').add({name:'Host originals',revision:1,createdAt:1,updatedAt:1,mediaIds:[id]});
       };
       await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onabort=reject;});
@@ -203,6 +205,17 @@ try {
   await signIn(guest,'guest',secret+'2');
   await guest.locator('.home-feature').waitFor();
   assert.equal(await guest.locator('.profile-trigger img').getAttribute('src'),optimized);
+  assert.ok(await host.evaluate(()=>{
+    const accounts=JSON.parse(localStorage.getItem('virelo-web-host-accounts:v1'));
+    const identity=JSON.parse(localStorage.getItem('virelo-web-host-identity:v1'));
+    const grants=JSON.parse(localStorage.getItem('virelo-web-host-sessions:v1'));
+    return !!accounts.encrypted && !JSON.stringify(accounts).includes('verifier') &&
+      !identity.secret && !!grants[0].deviceKey;
+  }),'stored credentials are sealed and the session is bound to a device');
+  assert.ok(await guest.evaluate(room=>{
+    const marker=JSON.parse(localStorage.getItem('virelo-viewer:'+room));
+    return marker.deviceBound && !marker.token;
+  },url.split('#share=')[1]));
   const sibling=await guest.context().newPage();
   await sibling.goto(url);
   await sibling.locator('.home-feature').waitFor();
@@ -301,6 +314,10 @@ try {
   await toggleLibrary('Share Private');
   await privateCard.waitFor({state:'detached'});
   await second.locator('.media-card-link').filter({hasText:'Travel'}).waitFor();
+  await second.goto(sharedRoute('playlists'));
+  await second.getByRole('heading',{name:'Host originals'}).waitFor();
+  assert.equal(await second.getByText('Private list',{exact:true}).count(),0,'fully hidden playlist names stay on the host');
+  await second.getByRole('link',{name:'Library',exact:true}).first().click();
   await toggleLibrary('Share Private');
   await privateCard.waitFor();
   await host.locator('#settings-nav-sharing').click();
@@ -443,11 +460,29 @@ try {
   await button(host,'Stop hosting').click();
   await host.locator('#settings-nav-activity').click();
   await online.getByText('No viewers are connected.').waitFor();
+  const dormant=host.locator('.saved-login').filter({hasText:'guest'});
+  await dormant.nth(1).waitFor();
+  await button(dormant.last(),'Sign out session').click();
+  await button(host.getByRole('alertdialog'),'Sign out session').click();
+  await dormant.nth(1).waitFor({state:'detached'});
   await host.locator('#settings-nav-sharing').click();
   for (const page of [guest,second,waiting]) {
     await page.getByText('Hosting has stopped or this link is unavailable.').waitFor();
     assert.equal(await page.locator('video,[name=password]').count(),0);
   }
+  await guest.waitForFunction(async name=>{
+    const db=await new Promise(resolve=>{
+      const req=indexedDB.open(name);
+      req.onsuccess=()=>resolve(req.result);
+    });
+    try {
+      const tx=db.transaction(['media','libraries']);
+      const media=tx.objectStore('media').count();
+      const libraries=tx.objectStore('libraries').count();
+      await new Promise(resolve=>{tx.oncomplete=resolve;});
+      return !media.result && !libraries.result;
+    } finally {db.close();}
+  },'virelo-viewer-'+url.split('#share=')[1]+'-guest');
   await guest.reload();
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
   assert.equal(await link(host),base+'/app');
@@ -462,7 +497,12 @@ try {
   await guest.goto(url);
   await guest.locator('.home-feature').waitFor();
   await second.goto(direct);
+  await second.locator('[name=password]').waitFor();
+  await second.locator('[name=remember]').uncheck();
+  await signIn(second,'guest',secret+'2');
   await second.locator('.player video').waitFor();
+  await second.reload();
+  await second.locator('[name=password]').waitFor();
   await button(waiting,'Try again').click();
   await waiting.locator('[name=password]').waitFor();
   await button(host,'Connect to host').click();
@@ -478,9 +518,12 @@ try {
   assert.equal(await guest.locator('.home-feature').count(),1);
   await host.reload();
   await guest.getByText('Hosting has stopped or this link is unavailable.').waitFor();
+  await button(guest,'Forget this login on this device').click();
+  await button(guest,'Forget this login on this device').waitFor({state:'detached'});
+  assert.equal(await guest.evaluate(()=>Object.keys(localStorage).some(key=>key.startsWith('virelo-viewer:'))),false);
   assert.ok(frames.length && frames.every(f=>typeof f==='string' && !/testing-a-local-stream|Travel|Private|guest|password|verifier|thumbnail/.test(f)));
   assert.deepEqual(errors,[]);
-  console.log('PASS: host code, same-account collections, Home, queue resume, shared Shorts settings, live library and user changes, targeted revocation, session restoration, recovery, playback, seek, QR, stop and stable restart.');
+  console.log('PASS: sealed credentials, device login, offline revocation, cache cleanup, hidden lists, host code, same-account collections, Home, queue resume, shared Shorts settings, live library and user changes, targeted revocation, session restoration, recovery, playback, seek, QR, stop and stable restart.');
 } catch(error) {
   for(const page of [host,guest]) console.log((await page.locator('body').innerText()).slice(-600));
   console.log(errors,frames.map(f=>f.startsWith('{')?Object.keys(JSON.parse(f)):f));

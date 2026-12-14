@@ -70,6 +70,7 @@ export async function mutatePlaylist(id: number | undefined, body: { name?: stri
           if (!scope.valid()) throw new Error('Please sign in again.');
           const prior: number[] = id===undefined ? [] : current.result?.mediaIds ?? [];
           available=new Set([...prior,...(incoming??[])].filter(scope.allowed));
+          if (prior.length && !prior.some(scope.allowed)) throw new Error('Playlist not found.');
           if (remove && prior.some(value=>!available!.has(value))) throw new Error('One or more videos are unavailable.');
         }
         if (incoming?.some(value => !available!.has(value))) throw new Error('One or more videos are unavailable.');

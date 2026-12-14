@@ -3,6 +3,37 @@ import { bindAppearance } from '../utils/appearance-storage';
 import type { MediaItem } from '../types';
 import type { join, ViewerState } from './viewer';
 
+// Other tabs on the same login read the same IndexedDB. Clear only the
+// reconstructed catalog, never the host database or legacy local playlists.
+export function holdViewerCatalog(room:string,name:string) {
+  const dbName='virelo-viewer-'+room+'-'+name;
+  let release!:()=>void;
+  const done=new Promise<void>(resolve=>{ release=resolve; });
+  const held=navigator.locks?.request(dbName,{mode:'shared'},()=>done);
+  async function clear() {
+    const request=indexedDB.open(dbName);
+    await new Promise<void>((resolve,reject)=>{
+      request.onupgradeneeded=()=>request.transaction?.abort();
+      request.onerror=()=>resolve();
+      request.onsuccess=()=>{
+        const db=request.result;
+        const stores=['media','libraries','thumbnails','titleMetadata'];
+        const tx=db.transaction(stores,'readwrite');
+        tx.oncomplete=()=>resolve();
+        tx.onabort=()=>reject(tx.error);
+        for (const store of stores) tx.objectStore(store).clear();
+        db.close();
+      };
+    });
+  }
+  return async () => {
+    release();
+    if (!held) return clear();
+    await held;
+    await navigator.locks.request(dbName,{ifAvailable:true},lock=>lock ? clear() : undefined);
+  };
+}
+
 // Materialize only approved fields. Existing Home, queue, playlist, favorites and
 // playback queries keep their normal IndexedDB contracts in a separate database.
 export async function mountCatalog(session:ReturnType<typeof join>, state:Extract<ViewerState,{status:'ready'}>) {

@@ -3,7 +3,8 @@ import type { Library } from '../types';
 import { canView, currentAccount, libraryKey, proof, randomSalt, type Account } from './accounts';
 import { accountSnapshot, handleCollection, ownerKey, type CollectionChange } from './collections';
 import { blockSize, splitCollection, type SharedVideo } from './peer';
-import { tokenDigest, type startPublication } from './publication';
+import { importDeviceKey, verifyResume } from './device';
+import { lifetime, tokenDigest, type startPublication } from './publication';
 
 export async function snapshot(selected:Library[]) {
   const libraries = new Map(selected.map(lib=>[lib.id,lib]));
@@ -24,16 +25,22 @@ export async function snapshot(selected:Library[]) {
 
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
 export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(account:Account,digest:string)=>void) {
-  const {sessions,persist,publication}=store;
+  const {publication}=store;
   let digest = '';
   let token = '';
-  let challenge:{nonce:string; account?:Account}|undefined;
+  let challenge:{nonce:string;account?:Account;deviceKey?:string;remember:boolean}|undefined;
+  let resumeNonce:string|undefined;
+  const current = () => store.current(digest);
+  const valid = () => dc.readyState==='open' && !!current();
   let authenticated=false;
   let collectionsEnabled=false;
   let queue = Promise.resolve(), pending = 0;
   const timer = setTimeout(close,60_000);
   dc.addEventListener('close',()=>clearTimeout(timer));
-  const send = (data:object) => dc.send(JSON.stringify(data));
+  function send(data:object) {
+    if (authenticated && !valid()) return close();
+    dc.send(JSON.stringify(data));
+  }
 
   async function writable() {
     if (dc.bufferedAmount > 512*1024) {
@@ -56,9 +63,9 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
 
   // Recheck the live allowlist after asynchronous file reads and send-buffer waits.
   function authorized(id:number) {
-    const session=sessions.get(digest);
+    const session=current();
     const entry=videos.get(id);
-    return entry && session && session.expires>Date.now() && canView(session.account,libraryKey(entry.library)) ? entry : undefined;
+    return entry && session && canView(session.account,libraryKey(entry.library)) ? entry : undefined;
   }
 
   const visible=new Set<number>();
@@ -69,11 +76,11 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   };
   const changed=(event:Event)=>{
     const change=(event as CustomEvent<CollectionChange>).detail;
-    const account=sessions.get(digest)?.account;
+    const account=current()?.account;
     const global=change.field==='hideInShorts' || change.policy!==undefined;
     if (!account || (!global && change.owner!==ownerKey(account))) return;
     queue=queue.then(()=>{
-      if (dc.readyState!=='open' || !sessions.has(digest)) return;
+      if (!valid()) return;
       if (change.id!==undefined && !allowed(change.id)) return;
       if (change.libraryId!==undefined && !libraryAllowed(change.libraryId)) return;
       const {id,liked,progress,libraryId,field,hidden,queue,policy,appearance}=change;
@@ -84,8 +91,8 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
 
   async function sendCatalog(initial:boolean) {
     const permissions=new Map<string,boolean>();
-    const account=sessions.get(digest)?.account;
-    if (!account) return close();
+    const account=current()?.account;
+    if (!account || !valid()) return close();
     if (initial && collectionsEnabled) window.addEventListener('virelo-collection',changed);
     const personal=collectionsEnabled ? await accountSnapshot(account) : undefined;
     visible.clear();
@@ -101,11 +108,14 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
         send({type:'video',video:{...entry.video,...personal?.(id,entry.library.id)}});
       }
     }
-    if (!sessions.has(digest)) return close();
+    if (!current()) return close();
     if (!initial) return send({type:'catalog-end'});
     const policy=playbackPolicy(await readSettings());
-    if (!sessions.has(digest)) return close();
-    send({type:'ready',policy,collections:collectionsEnabled,token,publication,name:account.name,displayName:account.displayName,avatar:account.avatar,expires:sessions.get(digest)?.expires});
+    const login=current();
+    if (!login) return close();
+    send({type:'ready',policy,collections:collectionsEnabled,token,publication,
+      name:account.name,displayName:account.displayName,avatar:account.avatar,
+      expires:login.expires,deviceBound:!!login.deviceKey});
     onReady(account,digest);
   }
 
@@ -115,42 +125,67 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     const message = JSON.parse(data);
     await writable();
     if (!authenticated) {
-      if (message.type==='login' || message.type==='resume') collectionsEnabled=message.collections===true;
-      if (message.type === 'login' && typeof message.name === 'string' && !challenge) {
-        if (!allow()) return send({type:'busy'});
-        const account = store.accounts.find(user=>user.enabled!==false && user.name===message.name);
-        const nonce = crypto.randomUUID();
-        challenge = {nonce,account};
-        return send({type:'challenge',nonce,salt:account?.salt ?? randomSalt()});
+      if (message.type==='login' || message.type==='resume') {
+        if (challenge || resumeNonce) return close();
+        collectionsEnabled=message.collections===true;
+        if (message.deviceKey!==undefined) {
+          if (typeof message.deviceKey!=='string' || message.deviceKey.length!==88) return close();
+          await importDeviceKey(message.deviceKey);
+        }
       }
-      const now=Date.now();
-      for (const [id,saved] of sessions) if (saved.expires<=now) sessions.delete(id);
+      if (message.type==='login' && typeof message.name==='string') {
+        if (!allow()) return send({type:'busy'});
+        const account=store.accounts.find(user=>user.enabled!==false && user.name===message.name);
+        const nonce=crypto.randomUUID();
+        challenge={nonce,account,deviceKey:message.deviceKey,remember:message.remember!==false};
+        return send({type:'challenge',nonce,salt:account?.salt ?? randomSalt(),deviceKey:message.deviceKey});
+      }
       if (message.type==='resume') {
-        if (typeof message.token!=='string') return close();
-        digest=await tokenDigest(message.token);
-        const saved = sessions.get(digest);
-        if (!saved) return send({type:'expired'});
+        if (typeof message.token!=='string' || !message.token) return close();
+        const candidate=await tokenDigest(message.token);
+        const login=await store.resume(candidate);
+        if (!login) return send({type:'expired'});
+        digest=candidate;
         token=message.token;
+        if (login.deviceKey) {
+          resumeNonce=crypto.randomUUID();
+          return send({type:'resume-challenge',nonce:resumeNonce});
+        }
+        // Upgrade a previously issued bearer login on its first successful return.
+        if (message.deviceKey) await store.register(digest,{...login,deviceKey:message.deviceKey});
+      } else if (message.type==='resume-proof' && resumeNonce) {
+        const nonce=resumeNonce;
+        resumeNonce=undefined;
+        const login=current();
+        if (!login?.deviceKey || typeof message.signature!=='string' ||
+          !await verifyResume(login.deviceKey,room,nonce,message.signature) || current()!==login) {
+          return send({type:'expired'});
+        }
       } else {
-        if (message.type !== 'proof' || typeof message.signature !== 'string' || !challenge) return close();
-        const pending = challenge;
-        challenge = undefined;
-        if (!pending.account || !await proof(pending.account.verifier,room+'/'+pending.nonce,message.signature)) return send({type:'denied'});
+        if (message.type!=='proof' || typeof message.signature!=='string' || !challenge) return close();
+        const pending=challenge;
+        challenge=undefined;
+        const context=room+'/'+pending.nonce+(pending.deviceKey ? '/'+pending.deviceKey : '');
+        if (!pending.account || !await proof(pending.account.verifier,context,message.signature)) return send({type:'denied'});
         const account=pending.account;
         token=crypto.randomUUID()+crypto.randomUUID();
-        if (sessions.size>=128) sessions.delete(sessions.keys().next().value!);
         digest=await tokenDigest(token);
         if (!currentAccount(store.accounts,account) || dc.readyState!=='open') return send({type:'denied'});
-        sessions.set(digest,{account,expires:now+7*86400000});
-        persist();
+        await store.register(digest,{account,expires:Date.now()+lifetime,deviceKey:pending.deviceKey,
+          temporary:!pending.remember || !pending.deviceKey});
       }
       clearTimeout(timer);
       authenticated=true;
       return sendCatalog(true);
     }
 
-    if (message.type==='logout') { sessions.delete(digest); persist(); return send({type:'signed-out'}); }
-    if ((sessions.get(digest)?.expires ?? 0)<=Date.now()) return close();
+    const session=current();
+    if (!session || dc.readyState!=='open') return close();
+    if (message.type==='logout') {
+      send({type:'signed-out'});
+      store.revoke(digest);
+      return;
+    }
     const {id,request,offset,length,type} = message;
     if (type==='collection' && collectionsEnabled) {
       if (typeof message.part!=='string' || !Number.isSafeInteger(request) || partial.length+message.part.length>530000) return close();
@@ -161,8 +196,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       const command=JSON.parse(partial);
       partial='';
       partialRequest=undefined;
-      const account=sessions.get(digest)!.account;
-      const valid=()=>dc.readyState==='open' && (sessions.get(digest)?.expires??0)>Date.now();
+      const account=session.account;
       try {
         const result=await handleCollection(account,command,allowed,valid,libraryAllowed);
         for (const frame of splitCollection(request,result)) {
@@ -219,8 +253,8 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
 
   // Serialize catalog updates with binary replies so they cannot split a range.
   return (keys:string[])=>{
-    const session=sessions.get(digest);
-    if (!authenticated || !session || !keys.some(key=>canView(session.account,key))) return;
+    const session=current();
+    if (!authenticated || !valid() || !session || !keys.some(key=>canView(session.account,key))) return;
     queue=queue.then(async()=>{
       if (dc.readyState==='open') await sendCatalog(false);
     }).catch(close);

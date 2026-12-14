@@ -1,26 +1,29 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { removeCollections, type CollectionChange } from './collections';
 import { viewer } from '../local-library';
 import { accountKey, disabledKey, type Account } from './accounts';
 import { resetHosting } from './publication';
-import { resetSelection, updateHostAccounts, useHost, useSharedLibraries } from './host';
+import type { Library } from '../types';
+import { publish, resetSelection, updateHostAccounts, useHost, useSharedLibraries } from './host';
+import { collectionKeys, hostProfile, saveHost, unlockHost, type UnlockedHost } from './vault';
 
-function readAccounts():Account[] {
-  try {
-    const users = JSON.parse(localStorage.getItem(accountKey) || '[]');
-    return Array.isArray(users) && users[0]?.name === 'admin' ? users : [];
-  } catch { return []; }
+function readRecord() {
+  try { return localStorage.getItem(accountKey); }
+  catch { return null; }
 }
 
 // The host unlock belongs to this tab and is never written to device storage.
 function useAccess() {
   const host = useHost();
-  const [accounts,setAccounts] = useState(()=>viewer?[]:readAccounts());
+  const [record,setRecord] = useState(()=>viewer ? null : readRecord());
+  const [vault,setVault] = useState<UnlockedHost|null>(null);
+  const accounts = vault?.accounts ?? [];
+  const profile = useMemo(()=>hostProfile(record),[record]);
   const [loginOpen,setLoginOpen]=useState(false);
   const [connecting,setConnecting]=useState(false);
-  const [enabled,setEnabled] = useState(()=>!!accounts.length && !localStorage.getItem(disabledKey));
-  const [unlocked,setUnlocked] = useState(false);
+  const [enabled,setEnabled] = useState(()=>!!record && !localStorage.getItem(disabledKey));
+  const unlocked = !!vault;
   const selection=useSharedLibraries();
   const active = host.status === 'live' || host.status === 'reconnecting' || host.status === 'starting';
 
@@ -28,12 +31,12 @@ function useAccess() {
     if (viewer) return;
     function changed(event:StorageEvent) {
       if (event.key && event.key !== accountKey && event.key !== disabledKey) return;
-      const next = readAccounts();
+      const next = readRecord();
       setLoginOpen(false);
-      setUnlocked(false);
-      if (!next.length || localStorage.getItem(disabledKey)) resetSelection();
-      setAccounts(next);
-      setEnabled(!!next.length && !localStorage.getItem(disabledKey));
+      setVault(null);
+      if (!next || localStorage.getItem(disabledKey)) resetSelection();
+      setRecord(next);
+      setEnabled(!!next && !localStorage.getItem(disabledKey));
     }
     window.addEventListener('storage',changed);
     return ()=>window.removeEventListener('storage',changed);
@@ -45,19 +48,36 @@ function useAccess() {
       else localStorage.setItem(disabledKey,'1');
     } catch { /* Storage errors surface when saving an account. */ }
     setEnabled(on);
-    setUnlocked(false);
+    setVault(null);
     resetSelection();
   }
-  function save(next:Account[]) {
-    if ((active && !next.length) || (accounts.length && localStorage.getItem(disabledKey)) || JSON.stringify(readAccounts()) !== JSON.stringify(accounts)) throw new Error('This account changed elsewhere. Reload the user before saving.');
-    if (next.length) localStorage.setItem(accountKey,JSON.stringify(next));
-    else { resetHosting(localStorage); localStorage.removeItem(accountKey); }
-    updateHostAccounts(next);
-    for (const account of accounts.slice(1)) {
-      if (!next.some(user=>(user.collectionId ?? user.salt)===(account.collectionId ?? account.salt))) removeCollections(account);
+  async function signIn(password:string,avatar?:string) {
+    const next=await unlockHost(localStorage,record,password,avatar);
+    if (!enabled) enable(true);
+    setRecord(next.record);
+    setVault(next);
+    setLoginOpen(false);
+  }
+  async function save(next:Account[],adminPassword?:string) {
+    if (readRecord()!==record || (active && !next.length)) throw new Error('Could not update this account.');
+    const previousKeys=collectionKeys(record);
+    if (next.length) {
+      if (!vault || localStorage.getItem(disabledKey)) throw new Error('Please sign in again.');
+      const updated=await saveHost(localStorage,vault,next,adminPassword);
+      setRecord(updated.record);
+      setVault(updated);
+    } else {
+      resetHosting(localStorage);
+      localStorage.removeItem(accountKey);
+      setRecord(null);
+      enable(false);
     }
-    setAccounts(next);
-    if (!next.length) enable(false);
+    updateHostAccounts(next);
+    const kept=new Set(next.slice(1).map(user=>user.collectionId ?? user.salt));
+    for (const key of previousKeys) if (!kept.has(key)) removeCollections(key);
+  }
+  function start(libraries:Library[]) {
+    if (vault) return publish(vault.accounts,libraries,vault.secret,vault.record,vault.grantKey);
   }
   function openLogin() {
     setConnecting(false);
@@ -71,8 +91,7 @@ function useAccess() {
     setLoginOpen(false);
   }
   return {host,active,accounts,enabled,enable,unlocked,selection,save,openLogin,openConnection,connecting,loginOpen,dismissLogin,
-    lock:()=>setUnlocked(false),signedIn:()=>{if (!enabled) enable(true);setUnlocked(true);setLoginOpen(false);},
-    showManager:enabled && accounts.length>0};
+    lock:()=>setVault(null),signIn,start,profile,showManager:enabled && !!record};
 }
 
 export type HostingState = ReturnType<typeof useAccess>;

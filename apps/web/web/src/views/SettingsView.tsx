@@ -29,7 +29,7 @@ import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingS
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
 import { HostSignIn, HostingSettings, LibrarySharingSwitch } from '../hosting/HostingSettings';
-import { HostingAccounts } from '../hosting/HostingAccounts';
+import { HostingAccounts, SavedLogins } from '../hosting/HostingAccounts';
 import type { Library, QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
 import { AppWindow, Database } from '@phosphor-icons/react';
@@ -165,7 +165,10 @@ export function SettingsView() {
             <p>{t("Tabs sharing a login appear together. Separate logins appear on separate rows.")}</p></div>
             <Button variant="secondary" onPress={()=>openSection('sharing')}>{t("Sharing")}</Button>
           </div>
-          {hosting.unlocked ? <OnlineSessions sessions={sessions} onSignOut={signOutViewer}/> : <HostSignIn settings={hosting}/>}
+          {hosting.unlocked ? <>
+            <OnlineSessions sessions={sessions} onSignOut={signOutViewer}/>
+            <SavedLogins accounts={hosting.accounts}/>
+          </> : <HostSignIn settings={hosting}/>}
         </section>}
         {activeSection === 'accounts' && <HostingAccounts libraries={libraries.data ?? []} settings={hosting} onSharing={()=>openSection('sharing')}/>}
         {activeSection === 'backup' && <BrowserBackupSettings/>}

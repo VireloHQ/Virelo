@@ -4,7 +4,7 @@ import type { Library } from '../types';
 import { shareLink } from '../utils/share';
 import { accountKey, attemptLimit, disabledKey, libraryKey, type Account } from './accounts';
 import { createPeer, signaling, type Signal } from './peer';
-import { hostKey, startPublication } from './publication';
+import { hostKey, savedGrants, saveGrants, sessionsKey, startPublication } from './publication';
 import type { OnlineSession } from '@virelo/web-ui/components/OnlineSessions.tsx';
 import { serve, snapshot } from './serve';
 
@@ -86,8 +86,10 @@ async function refreshSharedCatalog() {
 }
 let revoke:((id:string)=>void)|undefined;
 export async function signOutViewer(id:string) {
-  if (!revoke) throw new Error('Account not found.');
-  revoke(id);
+  if (revoke) return revoke(id);
+  if (live || state.status==='starting') throw new Error('Could not update this account.');
+  const records=JSON.parse(localStorage.getItem(sessionsKey) || '[]');
+  saveGrants(localStorage,records.filter((record:{digest:string})=>record.digest!==id));
 }
 
 export function useInvitation(videoId?:number) {
@@ -98,7 +100,7 @@ export function useInvitation(videoId?:number) {
 }
 
 // Owned by the tab, not the settings route. Never resume a publication automatically.
-export async function publish(accounts:Account[], libraries:Library[]) {
+export async function publish(accounts:Account[], libraries:Library[],secret:string,record:string,grantKey:string) {
   if (state.status === 'starting' || state.status === 'live' || state.status === 'reconnecting' || !libraries.length || accounts[0]?.name !== 'admin') return;
   const peers = new Map<string,ReturnType<typeof createPeer>>();
   // Several peer connections can share a single revocable browser login.
@@ -106,6 +108,13 @@ export async function publish(accounts:Account[], libraries:Library[]) {
   const refreshers=new Map<string,(keys:string[])=>void>();
   function refreshOnline() {
     updateSessions(Array.from(logins.values(),({row,peers})=>({...row,ip:Array.from(peers.values()).at(-1)})));
+  }
+  function disconnect(digest:string) {
+    const login=logins.get(digest);
+    if (!login) return;
+    logins.delete(digest);
+    for (const key of login.peers.keys()) peers.get(key)?.stop('expired');
+    refreshOnline();
   }
   const allow = attemptLimit();
   let socket:WebSocket|undefined, closed = false;
@@ -115,12 +124,17 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     clearTimeout(metadataTimer);
     metadataTimer=setTimeout(rescan,500);
   }
+  let publication:ReturnType<typeof startPublication>|undefined;
+  const checkExpiry=()=>publication?.expire();
   const changed = (event:StorageEvent) => {
-    if (event.key===accountKey && live && event.newValue) {
-      try {
-        const next=JSON.parse(localStorage.getItem(accountKey) || '[]') as Account[];
-        if (Array.isArray(next) && next[0]?.name==='admin') return updateHostAccounts(next);
-      } catch { /* Stop if the new policy cannot be read. */ }
+    if (event.key===sessionsKey && publication) {
+      const saved=new Set(savedGrants(localStorage,publication.accounts).map(record=>record.digest));
+      for (const [id,session] of publication.sessions) {
+        if (!session.temporary && !saved.has(id)) {
+          publication.sessions.delete(id);
+          disconnect(id);
+        }
+      }
     }
     if (!event.key || event.key === accountKey || event.key === disabledKey ||
       (event.key===hostKey && event.newValue===localStorage.getItem(hostKey))) stopHosting();
@@ -132,6 +146,9 @@ export async function publish(accounts:Account[], libraries:Library[]) {
     closed = true;
     stop = ()=>{};
     revoke=undefined;
+    publication?.dispose();
+    document.removeEventListener('visibilitychange',checkExpiry);
+    window.removeEventListener('pageshow',checkExpiry);
     live=undefined;
     window.removeEventListener('pagehide',stopHosting);
     window.removeEventListener('storage',changed);
@@ -150,37 +167,21 @@ export async function publish(accounts:Account[], libraries:Library[]) {
   window.addEventListener('storage',changed);
   set({status:'starting'});
   try {
-    if (localStorage.getItem(disabledKey) || JSON.stringify(accounts) !== localStorage.getItem(accountKey)) return shutdown(true);
+    if (localStorage.getItem(disabledKey) || record !== localStorage.getItem(accountKey)) return shutdown(true);
     const videos = await snapshot(libraries);
     if (closed) return;
-    if (JSON.stringify(accounts)!==localStorage.getItem(accountKey)) return shutdown(true);
+    if (record!==localStorage.getItem(accountKey)) return shutdown(true);
     for (const [id,item] of videos) if (!selection.includes(libraryKey(item.library))) videos.delete(id);
     if (!videos.size) { shutdown(); set({status:'empty'}); return; }
-    const sessions=startPublication(localStorage,accounts);
-    function disconnect(digest:string) {
-      const login=logins.get(digest);
-      if (!login) return;
-      logins.delete(digest);
-      for (const key of login.peers.keys()) peers.get(key)?.stop('expired');
-      refreshOnline();
-    }
-    revoke=id=>{
-      const digest=[...logins].find(([,login])=>login.row.id===id)?.[0];
-      const saved=digest && sessions.sessions.get(digest);
-      if (!digest || !saved) throw new Error('Account not found.');
-      sessions.sessions.delete(digest);
-      try { sessions.persist(); }
-      catch {
-        sessions.sessions.set(digest,saved);
-        throw new Error('Could not update this account.');
-      }
-      disconnect(digest);
-    };
-    const {secret}=sessions;
+    const sessions=startPublication(localStorage,accounts,grantKey,disconnect);
+    publication=sessions;
+    document.addEventListener('visibilitychange',checkExpiry);
+    window.addEventListener('pageshow',checkExpiry);
+    revoke=sessions.revoke;
     let ids = new Set(videos.keys());
     live={
       accounts(next) {
-        for (const digest of sessions.updateAccounts(next)) disconnect(digest);
+        sessions.updateAccounts(next);
       },
       replace(keys,items) {
         const replacing=new Set(keys), changed=new Set<string>();
@@ -250,7 +251,7 @@ export async function publish(accounts:Account[], libraries:Library[]) {
             dc=>refreshers.set(id,serve(dc,room,videos,allow,peer.close,sessions,(account,digest)=>{
               if (!closed && peers.get(id)===peer && peer.connected) {
                 loginKey=digest;
-                const login=logins.get(digest)??{row:{id,username:account.name,displayName:account.displayName,connectedAt:Date.now()},peers:new Map()};
+                const login=logins.get(digest)??{row:{id:digest,username:account.name,displayName:account.displayName,connectedAt:Date.now()},peers:new Map()};
                 login.peers.set(id,message.ip);
                 logins.set(digest,login);
                 refreshOnline();

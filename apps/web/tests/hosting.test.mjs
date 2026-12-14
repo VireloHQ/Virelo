@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, proof, derive, attemptLimit, libraryKey, canView, currentAccount } from '../web/src/hosting/accounts.ts';
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
-import { startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
+import { accountKey } from '../web/src/hosting/accounts.ts';
+import { unlockHost, saveHost } from '../web/src/hosting/vault.ts';
+import { createDeviceKey, signResume, verifyResume } from '../web/src/hosting/device.ts';
+import { hostKey, sessionsKey, startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
 
 test('large collection writes fit ordered data-channel frames and preserve every ID',()=>{
   const command={op:'write',body:{name:'旅行',mediaIds:Array.from({length:10000},(_,i)=>Number.MAX_SAFE_INTEGER-i)}};
@@ -20,36 +23,37 @@ test('large collection writes fit ordered data-channel frames and preserve every
 });
 
 test('hosting survives reload with fresh grants but never restores revoked credentials',async()=>{
-  const data=new Map();
-  const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  const storage=memoryStorage();
   const account={name:'viewer',salt:'original',libraries:['first']};
-  const first=startPublication(storage,[account]);
+  const first=startPublication(storage,[account],grantKey);
   const digest=await tokenDigest('example bearer token');
-  first.sessions.set(digest,{account,expires:Date.now()+60000});
+  await first.register(digest,{account,expires:Date.now()+60000});
   first.sessions.set('expired',{account,expires:Date.now()-1});
   first.persist();
-  assert.ok(![...data.values()].join('').includes('example bearer token'));
-  const next=startPublication(storage,[{...account,libraries:['second']}]);
-  assert.equal(first.secret,next.secret);
+  assert.ok(!storage.getItem(sessionsKey).includes('example bearer token'));
+  const next=startPublication(storage,[{...account,libraries:['second']}],grantKey);
+  assert.equal(Object.hasOwn(JSON.parse(storage.getItem(hostKey)),'secret'),false);
   assert.notEqual(first.publication,next.publication);
   assert.throws(first.persist);
-  assert.deepEqual(next.sessions.get(digest).account.libraries,['second']);
+  first.dispose();
+  assert.deepEqual((await next.resume(digest)).account.libraries,['second']);
   assert.equal(next.sessions.size,1);
-  assert.equal(startPublication(storage,[{...account,salt:'changed'}]).sessions.size,0);
+  next.dispose();
+  assert.equal(startPublication(storage,[{...account,salt:'changed'}],grantKey).sessions.size,0);
   resetHosting(storage);
-  assert.notEqual(startPublication(storage,[account]).secret,first.secret);
+  assert.equal(storage.getItem(hostKey),null);
+  assert.equal(storage.getItem(sessionsKey),null);
 });
 
-test('live changes revoke only the edited account and invalidate dormant logins',()=>{
-  const data=new Map();
-  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)};
+test('live changes revoke only the edited account and invalidate dormant logins',async()=>{
+  const storage=memoryStorage();
   const admin={name:'admin',salt:'owner',libraries:[]};
   const guest={name:'guest',salt:'one',libraries:['first']};
   const other={name:'other',salt:'two',allLibraries:true,libraries:[]};
-  const host=startPublication(storage,[admin,guest]);
+  const host=startPublication(storage,[admin,guest],grantKey);
   const expires=Date.now()+60000;
-  host.sessions.set('owner',{account:admin,expires});
-  host.sessions.set('guest',{account:guest,expires});
+  await host.register('owner',{account:admin,expires});
+  await host.register('guest',{account:guest,expires});
   host.persist();
   assert.deepEqual(host.updateAccounts([admin,guest,other]),[]);
   assert.ok(currentAccount(host.accounts,other));
@@ -62,10 +66,12 @@ test('live changes revoke only the edited account and invalidate dormant logins'
   assert.deepEqual(host.updateAccounts([admin,changed,other]),['guest']);
   assert.equal(currentAccount(host.accounts,guest),undefined);
   assert.deepEqual([...host.sessions.keys()],['owner']);
-  const restored=startPublication(storage,[admin,changed,other]);
+  const restored=startPublication(storage,[admin,changed,other],grantKey);
   assert.deepEqual([...restored.sessions.keys()],['owner']);
-  restored.sessions.set('guest2',{account:changed,expires});
+  host.dispose();
+  await restored.register('guest2',{account:changed,expires});
   assert.deepEqual(restored.updateAccounts([admin,other]),['guest2']);
+  restored.dispose();
 });
 
 test('only the publishing tab can recover its original invitation',async()=>{
@@ -136,4 +142,79 @@ test('signaling binds viewers to their own socket and closes all viewers on stop
   assert.equal(second.readyState,3);
   room.webSocketClose(host);
   assert.equal(first.readyState,3);
+});
+
+
+const grantKey=btoa('test grant key material for a local test');
+
+function memoryStorage() {
+  const entries=new Map();
+  return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};
+}
+
+test('legacy credentials are sealed on successful unlock, retaining the invitation on password change',async()=>{
+  const storage=memoryStorage();
+  const password='previous admin password';
+  const admin=await createAccount('admin',password,[]);
+  const guest=await createAccount('guest','viewer passphrase',['1/2']);
+  const original=JSON.stringify([admin,guest]);
+  const legacyDigest=await tokenDigest('legacy');
+  storage.setItem(sessionsKey,JSON.stringify([{digest:legacyDigest,name:guest.name,salt:guest.salt,expires:Date.now()+60000}]));
+  const secret='a'.repeat(64);
+  storage.setItem(accountKey,original);
+  storage.setItem(hostKey,JSON.stringify({secret,publication:'previous'}));
+  await assert.rejects(unlockHost(storage,original,'wrong'));
+  assert.equal(storage.getItem(accountKey),original);
+  const opened=await unlockHost(storage,original,password);
+  assert.equal(opened.secret,secret);
+  assert.equal(opened.key.extractable,false);
+  assert.equal(storage.getItem(hostKey),null);
+  for (const value of [admin.verifier,guest.verifier,secret,password]) assert.ok(!opened.record.includes(value));
+  const nextPassword='replacement admin password';
+  const replacement=await createAccount('admin',nextPassword,[]);
+  const next=await saveHost(storage,opened,[replacement,guest],nextPassword);
+  await assert.rejects(unlockHost(storage,next.record,password));
+  await assert.rejects(saveHost(storage,opened,[admin]));
+  const restored=await unlockHost(storage,next.record,nextPassword);
+  assert.deepEqual(restored.accounts,[replacement,guest]);
+  assert.equal(restored.secret,secret);
+  const active=startPublication(storage,restored.accounts,restored.grantKey);
+  assert.ok(await active.resume(legacyDigest));
+  active.dispose();
+  const records=JSON.parse(storage.getItem(sessionsKey));
+  records[0].expires+=1000;
+  storage.setItem(sessionsKey,JSON.stringify(records));
+  const changed=startPublication(storage,restored.accounts,restored.grantKey);
+  assert.equal(await changed.resume(legacyDigest),undefined);
+  changed.dispose();
+});
+
+test('a remembered sign-in requires the original device key and a fresh room challenge',async()=>{
+  const device=await createDeviceKey();
+  const other=await createDeviceKey();
+  assert.equal(device.privateKey.extractable,false);
+  const sig=await signResume(device.privateKey,'room','first');
+  assert.ok(await verifyResume(device.publicKey,'room','first',sig));
+  assert.ok(!await verifyResume(device.publicKey,'room','next',sig));
+  assert.ok(!await verifyResume(device.publicKey,'another','first',sig));
+  assert.ok(!await verifyResume(other.publicKey,'room','first',sig));
+});
+
+test('expiry disconnects only the affected login, and offline revocation survives restart',async t=>{
+  const storage=memoryStorage(), account={name:'viewer',salt:'s',libraries:[]};
+  const disconnected=[];
+  const now=Date.now();
+  t.mock.timers.enable({apis:['Date','setTimeout'],now});
+  const host=startPublication(storage,[account],grantKey,id=>disconnected.push(id));
+  await host.register('first',{account,expires:now+100});
+  await host.register('second',{account,expires:now+200});
+  await host.register('temporary',{account,expires:now+300,temporary:true});
+  t.mock.timers.tick(100);
+  assert.deepEqual(disconnected,['first']);
+  assert.equal(host.current('first'),undefined);
+  assert.ok(host.current('second'));
+  host.revoke('second');
+  assert.deepEqual(disconnected,['first','second']);
+  host.dispose();
+  assert.equal(startPublication(storage,[account],grantKey).sessions.size,0);
 });
