@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+- Open a saved playlist in Shorts to swipe through its videos.
+- Open the profile menu beside Settings to manage your account or sign out. Choose a face and background color or crop a custom picture. Administrators can set pictures when creating or editing accounts.
+- With activity monitoring enabled, administrators can see active sessions and their IP addresses in **Settings → Activity**. Sign out one session to stop its streams and sign out all tabs sharing that login. Other logins stay active.
+- Settings keeps the selected section in view and uses a single focus outline for controls.
+
+Stop the previous server and start 0.11.0 with the same data directory to keep your accounts and libraries.
+
 ## 0.10.0
 
 - Return to the folder you were browsing in Library after opening a video or visiting another screen. Folder history stays in the current tab; a reload starts fresh.
