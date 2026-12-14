@@ -25,7 +25,11 @@ export const stopHosting = () => stop();
 // Selections belong to the host tab. Visiting another route must not reset them.
 let selection:readonly string[]=[];
 const pendingLibraries=new Map<string,symbol>();
+export function lastSessionIp(id:string) {
+  return live?.lastIp(id);
+}
 let live:{
+  lastIp:(id:string)=>string|undefined;
   accounts:(next:Account[])=>void;
   replace:(keys:readonly string[],items?:Awaited<ReturnType<typeof snapshot>>)=>void;
 }|undefined;
@@ -197,6 +201,7 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
     revoke=sessions.revoke;
     let ids = new Set(videos.keys());
     live={
+      lastIp:id=>sessions.current(id)?.lastIp,
       accounts(next) {
         sessions.updateAccounts(next);
       },
@@ -279,6 +284,8 @@ export async function publish(accounts:Account[], libraries:Library[],secret:str
             dc=>refreshers.set(id,serve(dc,room,videos,allow,peer.close,sessions,canServe,(account,digest)=>{
               if (!closed && peers.get(id)===peer && peer.connected) {
                 loginKey=digest;
+                const session=sessions.current(digest);
+                if (session && message.ip) session.lastIp=message.ip;
                 const login=logins.get(digest)??{row:{id:digest,username:account.name,displayName:account.displayName,connectedAt:Date.now()},peers:new Map()};
                 login.peers.set(id,message.ip);
                 logins.set(digest,login);

@@ -6,7 +6,7 @@ import { createAccount, proof, derive, attemptLimit, libraryKey, canView, curren
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
 import { hostingInvitation, reportedInvitation } from '../web/src/hosting/sharing-policy.ts';
 import { accountKey } from '../web/src/hosting/accounts.ts';
-import { unlockHost, saveHost } from '../web/src/hosting/vault.ts';
+import { unlockHost, saveHost, rotateInvitation } from '../web/src/hosting/vault.ts';
 import { createDeviceKey, signResume, verifyResume } from '../web/src/hosting/device.ts';
 import { hostKey, sessionsKey, startPublication, resetHosting, tokenDigest } from '../web/src/hosting/publication.ts';
 
@@ -285,6 +285,31 @@ function memoryStorage() {
   const entries=new Map();
   return {getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value),removeItem:key=>entries.delete(key)};
 }
+
+test('regenerating the invitation keeps accounts and rejects old signed sessions',async()=>{
+  const storage=memoryStorage();
+  const password='test admin password';
+  const initial=await unlockHost(storage,null,password);
+  const guest=await createAccount('guest','test guest password',['1/2']);
+  const host=await saveHost(storage,initial,[...initial.accounts,guest]);
+  const pub=startPublication(storage,host.accounts,host.grantKey);
+  const digest=await tokenDigest('remembered login');
+  await pub.register(digest,{account:host.accounts[0],expires:Date.now()+60000,lastIp:'192.0.2.6'});
+  const old=storage.getItem(sessionsKey);
+  assert.ok(!old.includes('192.0.2.6'));
+  const next=await rotateInvitation(storage,host);
+  pub.dispose();
+  assert.notEqual(await roomId(next.secret),await roomId(host.secret));
+  assert.equal(storage.getItem(sessionsKey),null);
+  await assert.rejects(rotateInvitation(storage,host));
+  const restored=await unlockHost(storage,next.record,password);
+  assert.deepEqual(restored.accounts,JSON.parse(JSON.stringify(host.accounts)));
+  assert.equal(restored.secret,next.secret);
+  storage.setItem(sessionsKey,old);
+  const restarted=startPublication(storage,restored.accounts,restored.grantKey);
+  assert.equal(await restarted.resume(digest),undefined);
+  restarted.dispose();
+});
 
 test('legacy credentials are sealed on successful unlock, retaining the invitation on password change',async()=>{
   const storage=memoryStorage();

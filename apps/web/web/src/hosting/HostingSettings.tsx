@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Switch } from '@heroui/react';
-import { ArrowCounterClockwise, Broadcast, PlugsConnected, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Broadcast, CaretRight, PlugsConnected, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { savedHosts, type SavedHost } from './device';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
 import { LibrarySettingMessage, LibrarySettingSwitch } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
@@ -24,6 +25,26 @@ export function HostSignIn({settings}:{settings:HostingState}) {
 }
 
 function ConnectToHost({settings}:{settings:HostingState}) {
+  const [hosts,setHosts]=useState<SavedHost[]>([]);
+  useEffect(()=>{
+    let current=true;
+    let timer:number|undefined;
+    async function refresh() {
+      const items=await savedHosts().catch(()=>[]);
+      if (!current) return;
+      setHosts(items);
+      window.clearTimeout(timer);
+      const firstExpiry=items.at(-1)?.expires;
+      if (firstExpiry) timer=window.setTimeout(refresh,Math.max(1,firstExpiry-Date.now()));
+    }
+    void refresh();
+    window.addEventListener('storage',refresh);
+    return ()=>{
+      current=false;
+      window.clearTimeout(timer);
+      window.removeEventListener('storage',refresh);
+    };
+  },[]);
   const [error,setError]=useState('');
   const [pendingUrl,setPendingUrl]=useState('');
   const ownInvitation=useInvitation();
@@ -31,7 +52,6 @@ function ConnectToHost({settings}:{settings:HostingState}) {
   function connect(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value=String(new FormData(event.currentTarget).get('host')).trim();
-    const base=shareLink(location.origin,'/',true);
     let invitation=value.replace(/[\s-]/g,'').toLowerCase();
     if (value.includes('#')) {
       try {
@@ -43,7 +63,10 @@ function ConnectToHost({settings}:{settings:HostingState}) {
       setError('Enter a valid host code or a share link from this site.');
       return;
     }
-    const url=base+'#share='+invitation;
+    openInvitation(invitation);
+  }
+  function openInvitation(invitation:string) {
+    const url=shareLink(location.origin,'/',true)+'#share='+invitation;
     if (ownInvitation && (url===ownInvitation || url.startsWith(ownInvitation+'/'))) {
       setError('This tab is already hosting that library.');
       return;
@@ -62,8 +85,17 @@ function ConnectToHost({settings}:{settings:HostingState}) {
           <Modal.Header className="virelo-confirm-header"><Modal.Heading className="virelo-confirm-title">{title}</Modal.Heading></Modal.Header>
           <form className="host-sign-in" onSubmit={connect}>
             <Modal.Body className="virelo-confirm-body account-form">
+              {hosts.length>0 && <div className="saved-hosts">
+                <strong>{t("Saved hosts")}</strong>
+                {hosts.map(({room,name})=><Button type="button" key={room} variant="secondary"
+                  onPress={()=>openInvitation(room)}>
+                  <PlugsConnected aria-hidden="true"/>
+                  <span><bdi>{name}</bdi><small dir="ltr">…{room.slice(-8)}</small></span>
+                  <CaretRight aria-hidden="true"/>
+                </Button>)}
+              </div>}
               <label htmlFor="host-code">{t("Host code or share link")}</label>
-              <Input id="host-code" name="host" autoFocus required autoComplete="off" spellCheck={false}
+              <Input id="host-code" name="host" required autoComplete="off" spellCheck={false}
                 onChange={()=>setError('')} aria-invalid={!!error}/>
               {error && <p role="alert" className="error-copy">{t(error)}</p>}
             </Modal.Body>
@@ -158,6 +190,34 @@ export function HostLogin({settings}:{settings:HostingState}) {
   </Modal>;
 }
 
+export function HostCodeSettings({settings}:{settings:HostingState}) {
+  const invitation=useInvitation();
+  const [replaced,setReplaced]=useState(false);
+  const [show,setShow]=useState(false);
+  const code=invitation?.split('#share=')[1];
+  if (!settings.unlocked || settings.host.status==='starting' || settings.host.status==='unavailable') return null;
+  return <div className="setting-row settings-action-row host-code-settings">
+    <div className="setting-copy">
+      <strong>{t("Host code")}</strong>
+      {code ? <button type="button" className="host-code-value" aria-expanded={show}
+        onClick={()=>setShow(!show)}>
+        <bdi dir="ltr">{show?code:'•••• · '+code.slice(-8)}</bdi>
+        <span>{show?t("Hide code"):t("Show code")}</span>
+      </button> : <p role="status">{replaced?t("Code replaced. Start hosting to share the new code."):t("Start hosting to see your code.")}</p>}
+    </div>
+    <ConfirmationDialog triggerLabel={t("Regenerate code")} triggerVariant="secondary"
+      triggerIcon={<ArrowCounterClockwise aria-hidden="true"/>}
+      title={t("Replace the host code?")} confirmLabel={t("Regenerate code")}
+      onConfirm={async()=>{
+        await settings.regenerateCode();
+        setShow(false);
+        setReplaced(true);
+      }}>
+      <p>{t("This stops hosting, invalidates the old links and QR codes, and signs out all viewers. Accounts and library permissions are kept.")}</p>
+    </ConfirmationDialog>
+  </div>;
+}
+
 export function ResetAccounts({settings}:{settings:HostingState}) {
   return <ConfirmationDialog triggerVariant="danger-soft" triggerIcon={<ArrowCounterClockwise aria-hidden="true"/>} triggerLabel={t("Reset hosting accounts")}
     title={t("Reset hosting accounts")} confirmLabel={t("Reset hosting accounts")}
@@ -226,6 +286,7 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
           <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>
         </div>
       </>}
+      <HostCodeSettings settings={settings}/>
       {active ? <div className="account-editor-actions">
         <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
         <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>

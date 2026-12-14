@@ -22,7 +22,7 @@ type Grant = {
   deviceKey?:string;
   signature?:string;
 };
-type Session = {account:Account;expires:number;deviceKey?:string;temporary?:boolean;signature?:string};
+type Session = {lastIp?:string;account:Account;expires:number;deviceKey?:string;temporary?:boolean;signature?:string};
 
 function grantMessage(digest:string,account:Account,expires:number,deviceKey?:string) {
   return JSON.stringify(['virelo-grant-v2',digest,account.name,account.salt,account.revision,expires,deviceKey]);

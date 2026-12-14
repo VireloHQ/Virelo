@@ -5,8 +5,8 @@ import { viewer } from '../local-library';
 import { accountKey, disabledKey, type Account } from './accounts';
 import { resetHosting } from './publication';
 import type { Library } from '../types';
-import { publish, resetSelection, updateHostAccounts, useHost, useSharedLibraries } from './host';
-import { collectionKeys, hostProfile, saveHost, unlockHost, type UnlockedHost } from './vault';
+import { publish, stopHosting, resetSelection, updateHostAccounts, useHost, useSharedLibraries } from './host';
+import { collectionKeys, hostProfile, rotateInvitation, saveHost, unlockHost, type UnlockedHost } from './vault';
 import { acceptedHostingTerms } from './sharing-policy';
 
 function readRecord() {
@@ -77,6 +77,13 @@ function useAccess() {
     const kept=new Set(next.slice(1).map(user=>user.collectionId ?? user.salt));
     for (const key of previousKeys) if (!kept.has(key)) removeCollections(key);
   }
+  async function regenerateCode() {
+    if (!vault || localStorage.getItem(disabledKey)) throw new Error('Please sign in again.');
+    const next=await rotateInvitation(localStorage,vault);
+    stopHosting();
+    setVault(next);
+    setRecord(next.record);
+  }
   function start(libraries:Library[]) {
     if (vault && acceptedHostingTerms()) return publish(vault.accounts,libraries,vault.secret,vault.record,vault.grantKey);
   }
@@ -92,7 +99,7 @@ function useAccess() {
     setLoginOpen(false);
   }
   return {host,active,accounts,enabled,enable,unlocked,selection,save,openLogin,openConnection,connecting,loginOpen,dismissLogin,
-    lock:()=>setVault(null),signIn,start,profile,showManager:enabled && !!record};
+    lock:()=>setVault(null),signIn,start,regenerateCode,profile,showManager:enabled && !!record};
 }
 
 export type HostingState = ReturnType<typeof useAccess>;

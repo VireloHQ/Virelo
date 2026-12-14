@@ -8,7 +8,7 @@ import { t, useLocale } from '../i18n';
 import type { Library } from '../types';
 import { allLibraries, createAccount, libraryKey, type Account } from './accounts';
 import { savedGrants, sessionsKey } from './publication';
-import { signOutViewer, useOnlineSessions } from './host';
+import { lastSessionIp, signOutViewer, useOnlineSessions } from './host';
 import { HostSignIn, ResetAccounts } from './HostingSettings';
 import type { HostingState } from './HostAccess';
 
@@ -34,19 +34,35 @@ export function SavedLogins({accounts}:{accounts:Account[]}) {
   },[deadline,tick]);
   const offline=records.filter(row=>!online.some(active=>active.id===row.digest));
   if (!offline.length) return null;
-  return <section className="saved-logins">
-    <h4>{t("Saved logins on offline devices")}</h4>
-    {offline.map(row=>{
-      const expiry=new Date(row.expires).toLocaleString(locale);
-      return <div key={row.digest} className="saved-login">
-        <div><strong>{row.name}</strong><small>{t("Expires {value0}",{value0:expiry})}</small></div>
-        <ConfirmationDialog triggerLabel={t("Sign out session")} title={t("Sign out this session?")}
-          confirmLabel={t("Sign out session")} onConfirm={()=>signOutViewer(row.digest)}>
-          <p>{row.name} · {t("Expires {value0}",{value0:expiry})}</p>
-          <p>{t("All tabs using this login will be signed out. Other logins will stay connected.")}</p>
-        </ConfirmationDialog>
-      </div>;
-    })}
+  const title=t("Saved logins on offline devices");
+  return <section className="session-table saved-logins">
+    <h4>{title} <span>{offline.length}</span></h4>
+    <div className="admin-table-scroll">
+      <table className="admin-table" aria-label={title}>
+        <thead><tr>
+          <th scope="col">{t("User")}</th>
+          <th scope="col">{t("Last IP address")}</th>
+          <th scope="col">{t("Expires")}</th>
+          <th scope="col" className="session-action">{t("Actions")}</th>
+        </tr></thead>
+        <tbody>{offline.map(row=>{
+          const expiry=new Date(row.expires);
+          const time=expiry.toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+          return <tr key={row.digest} className="saved-login">
+            <th scope="row">{row.name}</th>
+            <td><bdi dir="ltr">{lastSessionIp(row.digest) ?? '—'}</bdi></td>
+            <td><time dateTime={expiry.toISOString()}>{time}</time></td>
+            <td className="session-action">
+              <ConfirmationDialog triggerLabel={t("Sign out session")} title={t("Sign out this session?")}
+                confirmLabel={t("Sign out session")} onConfirm={()=>signOutViewer(row.digest)}>
+                <p>{row.name} · {t("Expires {value0}",{value0:expiry.toLocaleString(locale)})}</p>
+                <p>{t("All tabs using this login will be signed out. Other logins will stay connected.")}</p>
+              </ConfirmationDialog>
+            </td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
   </section>;
 }
 
@@ -123,7 +139,10 @@ function ViewerEditor({user,libraries,settings,close}:Props & {user?:Account;clo
       <h3>{user?t("Edit {value0}",{value0:user.displayName||user.name}):t("New user")}</h3>
       <AccountTabs tab={tab} onTab={setTab} tabs={user?[...accountTabs,{id:'activity',label:'Activity',icon:Eye}]:accountTabs}/>
       <div id="user-editor-panel" role="tabpanel" aria-labelledby={'user-tab-'+tab} tabIndex={0}>
-        {user && tab==='activity' ? <OnlineSessions sessions={sessions.filter(s=>s.username===user.name)} onSignOut={signOutViewer}/> :
+        {user && tab==='activity' ? <>
+          <OnlineSessions sessions={sessions.filter(s=>s.username===user.name)} onSignOut={signOutViewer}/>
+          <SavedLogins accounts={[user]}/>
+        </> :
         <form noValidate onSubmit={submit}>
           {tab==='profile' ? <><AccountIdentity avatar={avatar} onAvatar={setAvatar} editing={!!user} disabled={saving} username={username} maxLength={48} passwordMaxLength={256}
             onUsername={admin?undefined:setUsername} password={password} onPassword={setPassword}

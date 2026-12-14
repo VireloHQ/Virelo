@@ -21,7 +21,7 @@ export function OnlineSessions({sessions,monitoring=false,onSignOut}:{
 }) {
   const locale=useLocale();
   const time=(value:number)=>new Date(value).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  return <div className="online-sessions">
+  return <div className="online-sessions session-table">
     <h4 aria-live="polite">{t("Online now")} <span>{sessions.length}</span></h4>
     <div className="admin-table-scroll">
       <table className="admin-table" aria-label={t("Online now")}>
@@ -32,7 +32,7 @@ export function OnlineSessions({sessions,monitoring=false,onSignOut}:{
           {monitoring && <th scope="col">{t("Video")}</th>}
           <th scope="col">{t("Connected since")}</th>
           {monitoring && <th scope="col">{t("Last seen")}</th>}
-          <th scope="col"><span className="sr-only">{t("Actions")}</span></th>
+          <th scope="col" className="session-action">{t("Actions")}</th>
         </tr></thead>
         <tbody>
           {sessions.map(entry=><tr key={entry.id}>
