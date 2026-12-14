@@ -78,6 +78,11 @@ const headers={authorization:'Bearer '+token};
 try {
   await host.clock.install();
   await host.addInitScript(()=>{
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async value=>{window.copiedHostCode=value;}
+    }});
+  });
+  await host.addInitScript(()=>{
     window.WebSocket=class extends WebSocket {
       constructor(...options) {
         super(...options);
@@ -87,6 +92,10 @@ try {
   });
   const url=await prepare(host);
   const otherUrl=await prepare(other);
+  const actions=host.locator('.sharing-actions');
+  const [share,connect]=await Promise.all(['Share Virelo','Connect to host'].map(name=>button(actions,name).boundingBox()));
+  assert.equal(share.y,connect.y);
+  assert.ok(share.x+share.width<=connect.x);
   assert.notEqual(url,otherUrl);
   await watch(url);
   const room=new URL(url).hash.slice('#share='.length);
@@ -117,6 +126,12 @@ try {
   const codePanel=host.locator('.host-code-settings');
   await codePanel.getByText('Show code').click();
   assert.equal(await codePanel.locator('bdi').innerText(),room);
+  await codePanel.locator('bdi').click();
+  await codePanel.getByText('Copied',{exact:true}).waitFor();
+  assert.equal(await host.evaluate(()=>window.copiedHostCode),room);
+  assert.equal(await codePanel.locator('bdi').innerText(),room);
+  await button(codePanel,'Hide code').click();
+  assert.ok(!(await codePanel.innerText()).includes(room));
   await button(codePanel,'Regenerate code').click();
   await button(host.getByRole('alertdialog'),'Cancel').click();
   assert.ok(await guest.locator('.player video').isVisible());

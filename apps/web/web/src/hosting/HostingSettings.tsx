@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Input, Modal, Switch } from '@heroui/react';
-import { ArrowCounterClockwise, Broadcast, CaretRight, PlugsConnected, Folders, Stop, UsersThree } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Broadcast, CaretRight, Check, Copy, PlugsConnected, Folders, Stop, UsersThree } from '@phosphor-icons/react';
 import { savedHosts, type SavedHost } from './device';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { SharingSettings } from '@virelo/web-ui/components/ShareButton.tsx';
@@ -190,27 +190,62 @@ export function HostLogin({settings}:{settings:HostingState}) {
   </Modal>;
 }
 
+function HostCodeValue({code}:{code:string}) {
+  const [show,setShow]=useState(false);
+  const [feedback,setFeedback]=useState<'copied'|'manual'>();
+  useEffect(()=>{
+    if (feedback!=='copied') return;
+    const timer=window.setTimeout(()=>setFeedback(undefined),2000);
+    return ()=>window.clearTimeout(timer);
+  },[feedback]);
+
+  async function copyCode(button:HTMLButtonElement) {
+    try {
+      await navigator.clipboard.writeText(code);
+      if (button.isConnected) setFeedback('copied');
+    } catch {
+      const value=button.querySelector('bdi');
+      if (!value || !button.isConnected) return;
+      const range=document.createRange();
+      range.selectNodeContents(value);
+      const selection=window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      setFeedback('manual');
+    }
+  }
+
+  return <>
+    <div className="host-code-value">
+      {show ? <button type="button" className="host-code-copy" aria-label={t("Copy host code")}
+        onClick={event=>void copyCode(event.currentTarget)}>
+        <bdi dir="ltr">{code}</bdi>
+        {feedback==='copied'?<Check aria-hidden="true"/>:<Copy aria-hidden="true"/>}
+      </button> : <bdi dir="ltr">{'•••• · '+code.slice(-8)}</bdi>}
+      <button type="button" className="host-code-toggle" aria-expanded={show}
+        onClick={()=>{setFeedback(undefined);setShow(!show);}}>
+        {show?t("Hide code"):t("Show code")}
+      </button>
+    </div>
+    <span role="status">{feedback==='copied'?t("Copied"):feedback==='manual'?t("Copy is unavailable here. Select and copy the code above."):null}</span>
+  </>;
+}
+
 export function HostCodeSettings({settings}:{settings:HostingState}) {
   const invitation=useInvitation();
   const [replaced,setReplaced]=useState(false);
-  const [show,setShow]=useState(false);
   const code=invitation?.split('#share=')[1];
   if (!settings.unlocked || settings.host.status==='starting' || settings.host.status==='unavailable') return null;
   return <div className="setting-row settings-action-row host-code-settings">
     <div className="setting-copy">
       <strong>{t("Host code")}</strong>
-      {code ? <button type="button" className="host-code-value" aria-expanded={show}
-        onClick={()=>setShow(!show)}>
-        <bdi dir="ltr">{show?code:'•••• · '+code.slice(-8)}</bdi>
-        <span>{show?t("Hide code"):t("Show code")}</span>
-      </button> : <p role="status">{replaced?t("Code replaced. Start hosting to share the new code."):t("Start hosting to see your code.")}</p>}
+      {code ? <HostCodeValue key={code} code={code}/> : <p role="status">{replaced?t("Code replaced. Start hosting to share the new code."):t("Start hosting to see your code.")}</p>}
     </div>
     <ConfirmationDialog triggerLabel={t("Regenerate code")} triggerVariant="secondary"
       triggerIcon={<ArrowCounterClockwise aria-hidden="true"/>}
       title={t("Replace the host code?")} confirmLabel={t("Regenerate code")}
       onConfirm={async()=>{
         await settings.regenerateCode();
-        setShow(false);
         setReplaced(true);
       }}>
       <p>{t("This stops hosting, invalidates the old links and QR codes, and signs out all viewers. Accounts and library permissions are kept.")}</p>
@@ -257,10 +292,11 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
     else setPolicy('terms');
   }
   return <>
-    <SharingSettings webOnly invitation={invitation}/>
-    <Button className="host-connect" variant="secondary" onPress={settings.openConnection}>
-      <PlugsConnected aria-hidden="true"/>{t("Connect to host")}
-    </Button>
+    <SharingSettings webOnly invitation={invitation}>
+      <Button className="host-connect" variant="secondary" onPress={settings.openConnection}>
+        <PlugsConnected aria-hidden="true"/>{t("Connect to host")}
+      </Button>
+    </SharingSettings>
     <section className="settings-section peer-host">
       <div className="setting-row">
         <div className="setting-copy"><strong>{t("Host your library")}</strong>
