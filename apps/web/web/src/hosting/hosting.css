@@ -17,6 +17,22 @@
 
 .host-sign-in .profile-identity small { display:block; margin-top:2px; }
 
+.hosting-policy-body {
+  display:flex; flex-direction:column; gap:14px; min-height:0; overflow:auto;
+  color:var(--text); line-height:1.55;
+}
+.hosting-rules { display:grid; gap:10px; padding-inline-start:1.3em; list-style:disc; color:var(--text-muted); }
+.hosting-choice { display:flex; flex:none; align-items:center; gap:10px; padding-block:8px; min-height:44px; margin-top:8px; cursor:pointer; }
+.hosting-choice input { flex:none; width:18px; height:18px; accent-color:var(--color-brand); }
+.viewer-sharing-policy { display:flex; flex-wrap:wrap; align-items:center; column-gap:16px; row-gap:2px; margin-top:10px; }
+.hosting-text-link {
+  display:inline-flex; align-items:center; gap:4px; align-self:flex-start; min-height:36px;
+  color:var(--text); font:inherit; text-align:start; text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+}
+.hosting-text-link:focus-visible, .hosting-choice input:focus-visible {
+  outline:2px solid var(--color-brand); outline-offset:2px; border-radius:3px;
+}
+
 @media(max-width:600px),(max-height:760px){
   .host-sign-in .account-form { gap:6px; }
   .host-sign-in .account-form label { margin-top:8px; }

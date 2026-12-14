@@ -29,6 +29,7 @@ import { VolumeLevelingSetting } from '@virelo/web-ui/components/VolumeLevelingS
 import { PreviewSetting } from '@virelo/web-ui/components/PreviewSetting.tsx';
 import { accountSection } from '@virelo/web-ui/components/AccountManager.tsx';
 import { HostSignIn, HostingSettings, LibrarySharingSwitch } from '../hosting/HostingSettings';
+import { ViewerSharingPolicy } from '../hosting/HostingPolicy';
 import { HostingAccounts, SavedLogins } from '../hosting/HostingAccounts';
 import type { Library, QueueBehavior } from '../types';
 import { BrowserBackupSettings } from '../components/BrowserBackup';
@@ -157,7 +158,10 @@ export function SettingsView() {
             <Button variant="secondary" onPress={viewer.logout}>{t("Sign out")}</Button></div>
         </section>}
         {activeSection==='appearance'&&<AppearanceSettings/>}
-        {activeSection === 'sharing' && (viewer ? <SharingSettings webOnly invitation={invitation}/> :
+        {activeSection === 'sharing' && (viewer ? <>
+          <SharingSettings webOnly invitation={invitation}/>
+          <ViewerSharingPolicy room={viewer.room}/>
+        </> :
           <HostingSettings libraries={libraries.data ?? []} settings={hosting} onManage={()=>openSection('accounts')}
             onActivity={()=>openSection('activity')} onLibraries={()=>openSection('libraries')}/>)}
         {activeSection==='activity' && <section id="settings-panel-activity" className="settings-card settings-section" aria-labelledby="settings-title-activity">

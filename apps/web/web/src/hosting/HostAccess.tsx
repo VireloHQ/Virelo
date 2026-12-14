@@ -7,6 +7,7 @@ import { resetHosting } from './publication';
 import type { Library } from '../types';
 import { publish, resetSelection, updateHostAccounts, useHost, useSharedLibraries } from './host';
 import { collectionKeys, hostProfile, saveHost, unlockHost, type UnlockedHost } from './vault';
+import { acceptedHostingTerms } from './sharing-policy';
 
 function readRecord() {
   try { return localStorage.getItem(accountKey); }
@@ -77,7 +78,7 @@ function useAccess() {
     for (const key of previousKeys) if (!kept.has(key)) removeCollections(key);
   }
   function start(libraries:Library[]) {
-    if (vault) return publish(vault.accounts,libraries,vault.secret,vault.record,vault.grantKey);
+    if (vault && acceptedHostingTerms()) return publish(vault.accounts,libraries,vault.secret,vault.record,vault.grantKey);
   }
   function openLogin() {
     setConnecting(false);

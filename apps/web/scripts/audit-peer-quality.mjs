@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {openPlaybackSetting} from './helpers/playback-settings.mjs';
+import {startWebHosting} from './helpers/hosting-policy.mjs';
 
 const base=process.env.VIRELO_HOST_TEST || 'http://127.0.0.1:8873';
 assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname));
@@ -69,8 +70,7 @@ try {
   await button(host,'Library settings').click();
   await host.getByRole('switch',{name:'Share Travel'}).press('Space');
   await host.locator('#settings-nav-sharing').click();
-  await button(host,'Start hosting').click();
-  await host.getByText('Hosting via WebRTC',{exact:true}).waitFor();
+  await startWebHosting(host);
   await button(host,'Share Virelo').click();
   const link=await host.getByLabel('Share link',{exact:true}).inputValue();
   await button(host,'Close share').click();

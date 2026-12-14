@@ -28,7 +28,11 @@ Video files are read through browser file APIs. Local playback sends no media of
 4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL, QR code and host code. On a second device open the same site and choose **Settings → Sharing → Connect to host** or use the profile button. Paste the host code or share link, then sign in. Connections open in the current tab. If this tab is hosting, switching hosts asks you to stop the current stream first. A code opens the library and a video link opens that video. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
 5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. The selection stays in this tab across navigation and stops. Closing or reloading ends the session and clears the selection. The next start in the same browser profile reuses the URL and QR. Reset hosting accounts or clear site data to retire the link.
 
+Before starting, review the browser and self-hosting options and accept the Web sharing terms. The browser remembers your choices. Turn the prompt back on from **Settings → Sharing → Hosting options**. Updated terms require a new acceptance even if the hosting options prompt is hidden.
+
 The host can change **Libraries → Sharing** during a session. Connected viewers see only folders both shared and allowed for their account. Grid and Explorer preserve the relative subfolders containing those videos, including custom folder labels. Turning a folder off blocks new reads and removes it from the viewer catalog. Already received data cannot be recalled. A manual scan refreshes the published catalog. No restart or new link is needed.
+
+Use **Report a shared library** on the invitation sign-in screen or in the viewer's sharing settings. Send the invitation, the time and a description of the issue. Include a public reference link if available. Keep passwords and files out of the report.
 
 As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. Edit them in the publishing tab. Changes made in another tab stop the current publication to prevent stale permissions. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
 
@@ -221,6 +225,16 @@ Connect the existing `virelo-web` Worker to `VireloHQ/Virelo` with Workers Build
 Install dependencies from the repository root and include development dependencies. Preserve the existing Worker and both custom domains. See [Workers Builds monorepos](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/#monorepos) and [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
 
 The Worker handles `/api/metadata/*` and WebSocket signaling at `/api/rtc/*`. Hosting requires the `ROOMS` Durable Object binding, the initial `SignalingRoom` migration and `ROOM_LIMIT` from `wrangler.jsonc`. Preview environments use separate bindings. No video storage, signaling database writes or TURN credentials are needed. A static-only mirror can still play local files.
+
+### Pausing sharing or blocking an invitation
+
+The deployed Worker accepts optional runtime secrets for its signaling endpoint.
+
+- Set `VIRELO_WEBRTC_PAUSED` to `1` to refuse new and reconnecting WebRTC signaling connections. Remove it or set it to `0` to resume.
+- For a status list shared by all of the Worker's custom domains, set `VIRELO_WEBRTC_BLOCKED_ROOMS` to invitation IDs separated by commas or whitespace. Use the 32 hexadecimal characters immediately after `#share=`, without a video ID.
+- For a single reported invitation, set `VIRELO_WEBRTC_MODERATION_TOKEN` to a randomly generated 32-byte lowercase hex secret. Set it in the Worker dashboard and in the operator's shell. Run `node apps/web/scripts/moderate-webrtc.mjs block <invitation>` from the repository root after reviewing the report. Use `unblock` to lift the stored restriction. Pass the full link when its domain differs from app.virelo.dev. The command only connects to the official domains and takes no viewer credentials.
+
+Keep the token and active invitation IDs out of public Git and logs. The operator command saves only a block flag for the reported room and tells connected browsers to stop. The current host player closes its streams upon receiving the notice and requires a recent signaling acknowledgment to keep sending media. A brief interruption can recover. Without acknowledgment, the active host player stops serving after about two minutes. Older or modified clients can continue an already established peer connection. Previously transferred data stays on the receiving device. Revoke the reported invitation as needed. A block applies to an invitation, and a different invitation has a different ID.
 
 To exercise the full flow locally, run `npm run build -w apps/web` then `npx wrangler dev --local --config apps/web/wrangler.jsonc --port 8873` at the repository root. In another terminal run `node apps/web/scripts/audit-hosting.mjs` with FFmpeg and Playwright Chromium available. The audit uses isolated profiles and generated video.
 

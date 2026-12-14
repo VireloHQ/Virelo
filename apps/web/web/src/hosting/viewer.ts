@@ -403,7 +403,8 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     if (closed) return;
     const ws=socket=signaling(room);
     timeout=setTimeout(()=>retry(ws),15000);
-    ws.onclose=()=>{
+    ws.onclose=event=>{
+      if (event.code===4403 && !closed && socket===ws) return close('offline');
       if (dc?.readyState==='open' && ready && !reconnecting) return;
       if (!saved && !password) return close('offline');
       retry(ws);
@@ -411,6 +412,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     ws.onmessage=({data})=>{
       if (closed || socket!==ws) return;
       const msg=JSON.parse(data);
+      if (msg.type==='hosting-disabled') return close('offline');
       if (msg.room===room) {
         clearTimeout(timeout);
         if (saved) {

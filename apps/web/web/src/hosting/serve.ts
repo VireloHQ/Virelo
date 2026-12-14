@@ -26,7 +26,7 @@ export async function snapshot(selected:Library[]) {
 }
 
 type Catalog = Awaited<ReturnType<typeof snapshot>>;
-export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, onReady:(account:Account,digest:string)=>void) {
+export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>boolean, close:()=>void, store:ReturnType<typeof startPublication>, canServe:()=>boolean, onReady:(account:Account,digest:string)=>void) {
   const {publication}=store;
   const encoder=peerEncoder();
   let lowerQuality=false;
@@ -35,7 +35,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   let token = '';
   let challenge:{nonce:string;account?:Account;deviceKey?:string;remember:boolean}|undefined;
   let resumeNonce:string|undefined;
-  const current = () => store.current(digest);
+  const current = () => canServe() ? store.current(digest) : undefined;
   const valid = () => dc.readyState==='open' && !!current();
   let authenticated=false;
   let collectionsEnabled=false;
@@ -43,7 +43,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   const timer = setTimeout(close,60_000);
   dc.addEventListener('close',()=>clearTimeout(timer));
   function send(data:object) {
-    if (authenticated && !valid()) return close();
+    if (!canServe() || authenticated && !valid()) return close();
     dc.send(JSON.stringify(data));
   }
 
@@ -130,6 +130,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   async function handle(data:string) {
     const message = JSON.parse(data);
     await writable();
+    if (!canServe()) return close();
     if (!authenticated) {
       if (message.type==='login' || message.type==='resume') {
         if (challenge || resumeNonce) return close();

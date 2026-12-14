@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAccount, proof, derive, attemptLimit, libraryKey, canView, currentAccount } from '../web/src/hosting/accounts.ts';
 import { SignalingRoom, signal, roomId } from '../worker/rooms.mjs';
+import { hostingInvitation, reportedInvitation } from '../web/src/hosting/sharing-policy.ts';
 import { accountKey } from '../web/src/hosting/accounts.ts';
 import { unlockHost, saveHost } from '../web/src/hosting/vault.ts';
 import { createDeviceKey, signResume, verifyResume } from '../web/src/hosting/device.ts';
@@ -134,8 +135,107 @@ test('signaling checks the route, origin, upgrade and quota before allocating a 
   assert.equal((await signal(request('new',headers),{})).status,503);
   const env = {ROOM_LIMIT:{limit:async()=>({success:false})},ROOMS:{}};
   assert.equal((await signal(request('new',headers),env)).status,429);
-  const empty = new SignalingRoom({getWebSockets:()=>[]});
-  assert.equal(empty.fetch(new Request('https://room/'+'a'.repeat(32))).status,404);
+  const empty = new SignalingRoom({getWebSockets:()=>[],storage:{get:async()=>undefined}});
+  assert.equal((await empty.fetch(new Request('https://room/'+'a'.repeat(32)))).status,404);
+});
+
+test('an operator can pause signaling or block one room for both host and viewer',async()=>{
+  const origin='https://example.org';
+  const secret='c'.repeat(64), blocked=await roomId(secret), other='d'.repeat(32);
+  const request=(room,key)=>new Request(origin+'/api/rtc/'+room,{headers:{
+    Origin:origin,Upgrade:'websocket',...(key ? {'Sec-WebSocket-Protocol':key} : {})
+  }});
+  const calls=[];
+  const env={
+    ROOM_LIMIT:{limit:async()=>({success:true})},
+    ROOMS:{idFromName:name=>name,get:name=>({
+      fetch:async()=>{calls.push(name);return new Response(null,{status:204});}
+    })},
+    VIRELO_WEBRTC_PAUSED:'1'
+  };
+  assert.equal((await signal(request('new',secret),env)).status,503);
+  assert.equal((await signal(request(other),env)).status,503);
+  env.VIRELO_WEBRTC_PAUSED='0';
+  env.VIRELO_WEBRTC_BLOCKED_ROOMS='\n'+blocked.toUpperCase()+', '+ 'e'.repeat(32);
+  assert.equal((await signal(request(blocked),env)).status,404);
+  assert.equal((await signal(request('new',secret),env)).status,404);
+  assert.deepEqual(calls,[]);
+  assert.equal((await signal(request(other),env)).status,204);
+  env.VIRELO_WEBRTC_BLOCKED_ROOMS='';
+  assert.equal((await signal(request('new',secret),env)).status,204);
+  assert.deepEqual(calls,[origin+'/'+other,origin+'/'+blocked]);
+});
+
+test('operator commands require a token, persist a scoped block and notify connected browsers',async()=>{
+  const origin='https://app.virelo.dev', otherOrigin='https://virelo.riyo.me';
+  const secret='b'.repeat(64), room=await roomId(secret), token='7'.repeat(64);
+  const rooms=new Map();
+  function record(name) {
+    if (!rooms.has(name)) {
+      const data=new Map(), sockets=[];
+      const state={
+        storage:{get:async key=>data.get(key),put:async (key,value)=>data.set(key,value),delete:async key=>data.delete(key)},
+        getWebSockets:tag=>tag?sockets.filter(ws=>ws.tag===tag):sockets
+      };
+      rooms.set(name,{data,sockets,state});
+    }
+    return rooms.get(name);
+  }
+  const key=origin+'/'+room, target=record(key), other=record(otherOrigin+'/'+room);
+  const connected = tag => ({
+    tag,readyState:1,received:[],
+    send(data){this.received.push(JSON.parse(data));},
+    close(code){this.code=code;this.readyState=3;}
+  });
+  target.sockets.push(connected('host'),connected('viewer'));
+  other.sockets.push(connected('host'));
+  const forwarded=[];
+  const env={
+    VIRELO_WEBRTC_MODERATION_TOKEN:token,
+    ROOM_LIMIT:{limit:async()=>({success:true})},
+    ROOMS:{idFromName:name=>name,get:name=>({
+      fetch:async (url,init)=>{
+        forwarded.push({name,init});
+        return new SignalingRoom(record(name).state).fetch(new Request(url,init));
+      }
+    })}
+  };
+  const action=(method,bearer=token)=>signal(new Request(origin+'/api/rtc/moderation/'+room,{
+    method,headers:{Authorization:'Bearer '+bearer}
+  }),env);
+  assert.equal((await action('GET')).status,404);
+  assert.equal((await action('POST','8'.repeat(64))).status,404);
+  assert.deepEqual(forwarded,[]);
+  assert.equal(target.data.size,0);
+  assert.equal((await action('POST')).status,204);
+  assert.deepEqual(forwarded,[{name:key,init:{method:'POST'}}]);
+  assert.deepEqual([...target.data.values()],[true]);
+  for (const ws of target.sockets) {
+    assert.deepEqual(ws.received,[{type:'hosting-disabled'}]);
+    assert.equal(ws.code,4403);
+  }
+  assert.equal(other.data.size,0);
+  assert.equal(other.sockets[0].readyState,1);
+  const signalingRequest=(base,path,headers={})=>signal(new Request(base+'/api/rtc/'+path,{
+    headers:{Origin:base,Upgrade:'websocket',...headers}
+  }),env);
+  // Fresh Durable Object instances still honor the block on every entry point.
+  assert.equal((await signalingRequest(origin,room)).status,404);
+  assert.equal((await signalingRequest(origin,'new',{'Sec-WebSocket-Protocol':secret})).status,404);
+  assert.equal((await action('DELETE')).status,204);
+  assert.equal(target.data.size,0);
+  assert.equal((await action('DELETE')).status,204);
+});
+
+test('reported invitations preserve the official origin without retaining a video or accepting credentials',()=>{
+  const room='a'.repeat(32), origin='https://virelo.riyo.me';
+  assert.deepEqual(hostingInvitation(origin+'/#share='+room+'/42'),{origin,room});
+  assert.deepEqual(hostingInvitation(room.toUpperCase()),{origin:'https://app.virelo.dev',room});
+  assert.equal(reportedInvitation(origin,room),origin+'/#share='+room);
+  for (const link of ['http://app.virelo.dev/','https://app.virelo.dev.example.com/','https://user:password@app.virelo.dev/']) {
+    assert.equal(hostingInvitation(link+'#share='+room),null);
+  }
+  assert.equal(reportedInvitation('https://example.org',room),'');
 });
 
 test('signaling binds viewers to their own socket and closes all viewers on stop',()=>{
@@ -162,6 +262,20 @@ test('signaling binds viewers to their own socket and closes all viewers on stop
   assert.equal(second.readyState,3);
   room.webSocketClose(host);
   assert.equal(first.readyState,3);
+});
+
+test('a pause notifies existing connections on the next heartbeat',()=>{
+  const socket={
+    readyState:1,
+    messages:[],
+    send(data){this.messages.push(JSON.parse(data));},
+    close(code){this.code=code;this.readyState=3;},
+    deserializeAttachment:()=>({id:'host',remaining:4096})
+  };
+  const room = new SignalingRoom({getWebSockets:()=>[socket]},{VIRELO_WEBRTC_PAUSED:'1'});
+  room.webSocketMessage(socket,'ping');
+  assert.deepEqual(socket.messages,[{type:'hosting-disabled'}]);
+  assert.equal(socket.code,4403);
 });
 
 

@@ -1,12 +1,46 @@
-// One ephemeral room per publication. Only the Worker may allocate a host ID.
-// The object retains socket tags and negotiation budgets across hibernation, no database rows.
+const blockedKey = 'moderation-blocked';
+const disabledCode = 4403;
+const unavailable = JSON.stringify({type:'hosting-disabled'});
+const noStore = status => new Response(null, {status, headers:{'Cache-Control':'no-store'}});
+const encoder = new TextEncoder();
+
+function sharingPaused(env) {
+  return env.VIRELO_WEBRTC_PAUSED === '1';
+}
+
+function listedRoom(env, room) {
+  const list = env.VIRELO_WEBRTC_BLOCKED_ROOMS;
+  return !!room && typeof list === 'string' && list.toLowerCase().split(/[\s,]+/).includes(room);
+}
+
+// Only the edge Worker can authenticate an operator and forward a moderation request.
+async function moderate(request, env, url, room) {
+  if (request.method !== 'POST' && request.method !== 'DELETE') return noStore(404);
+  const token = env.VIRELO_WEBRTC_MODERATION_TOKEN;
+  const presented = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+  if (!token || !/^[a-f0-9]{64}$/.test(token) || !presented || !env.ROOMS || !env.ROOM_LIMIT) return noStore(404);
+  const quota = await env.ROOM_LIMIT.limit({key:'moderation:'+(request.headers.get('CF-Connecting-IP') || 'unknown')});
+  if (!quota.success) return noStore(429);
+  const key = await crypto.subtle.importKey('raw', encoder.encode('virelo-room-moderation'), {
+    name:'HMAC', hash:'SHA-256'
+  },false,['sign','verify']);
+  const expected = await crypto.subtle.sign('HMAC',key,encoder.encode(token));
+  if (!await crypto.subtle.verify('HMAC',key,expected,encoder.encode(presented))) return noStore(404);
+  const stub = env.ROOMS.get(env.ROOMS.idFromName(url.origin + '/' + room));
+  return stub.fetch('https://room/' + room + '/moderation', {method:request.method});
+}
+
+// Publication and negotiation remain ephemeral. Only operator blocks are saved.
 export async function signal(request, env) {
   const url = new URL(request.url);
+  if (url.search) return noStore(404);
+  const review = /^\/api\/rtc\/moderation\/([a-f0-9]{32})$/.exec(url.pathname);
+  if (review) return moderate(request,env,url,review[1]);
   const match = /^\/api\/rtc\/(new|[a-f0-9]{32})$/.exec(url.pathname);
-  if (!match || url.search || request.method !== 'GET') return new Response(null, {status:404});
+  if (!match || request.method !== 'GET') return noStore(404);
   if (request.headers.get('Origin') !== url.origin) return new Response(null, {status:403});
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response(null, {status:426});
-  if (!env.ROOMS || !env.ROOM_LIMIT) return new Response(null, {status:503});
+  if (sharingPaused(env) || !env.ROOMS || !env.ROOM_LIMIT) return noStore(503);
   const {success} = await env.ROOM_LIMIT.limit({key:request.headers.get('CF-Connecting-IP') || 'unknown'});
   if (!success) return new Response(null, {status:429});
   const host = match[1] === 'new';
@@ -15,6 +49,8 @@ export async function signal(request, env) {
   const key = request.headers.get('Sec-WebSocket-Protocol');
   if (host && !/^[a-f0-9]{64}$/.test(key || '')) return new Response(null,{status:400});
   const room = host ? await roomId(key) : match[1];
+  // Apply the same restriction to invitations and the host's automatic reconnect.
+  if (listedRoom(env,room)) return noStore(404);
   const stub = env.ROOMS.get(env.ROOMS.idFromName(url.origin + '/' + room));
   const headers = {Upgrade:'websocket'};
   if (host) headers['Sec-WebSocket-Protocol'] = key;
@@ -34,12 +70,25 @@ const randomId = () => crypto.randomUUID().replaceAll('-', '');
 const open = socket => socket.readyState === 1;
 
 export class SignalingRoom {
-  constructor(state) {
+  constructor(state,env={}) {
     this.state = state;
+    this.env = env;
   }
 
-  fetch(request) {
+  async fetch(request) {
     const [,room,role] = new URL(request.url).pathname.split('/');
+    if (role === 'moderation') {
+      if (request.method === 'DELETE') {
+        await this.state.storage.delete(blockedKey);
+        return noStore(204);
+      }
+      if (request.method !== 'POST') return noStore(404);
+      await this.state.storage.put(blockedKey,true);
+      this.stopConnections();
+      return noStore(204);
+    }
+    if (request.method !== 'GET') return noStore(404);
+    if (await this.state.storage.get(blockedKey)) return noStore(404);
     const host = role === 'host';
     const owner = this.state.getWebSockets('host').find(open);
     if (!host && !owner) return new Response(null, {status:404});
@@ -48,14 +97,25 @@ export class SignalingRoom {
     const [client, socket] = Object.values(new WebSocketPair());
     const id = host ? 'host' : randomId();
     this.state.acceptWebSocket(socket,[id]);
-    socket.serializeAttachment({id,remaining:host ? 4096 : 65,ip:request.headers.get('X-Viewer-IP')});
+    socket.serializeAttachment({id,room,remaining:host ? 4096 : 65,ip:request.headers.get('X-Viewer-IP')});
     socket.send(JSON.stringify({room}));
     const headers = host ? {'Sec-WebSocket-Protocol':request.headers.get('Sec-WebSocket-Protocol')} : {};
     return new Response(null,{status:101,webSocket:client,headers});
   }
 
+  stopConnections() {
+    for (const socket of this.state.getWebSockets().filter(open)) {
+      try { socket.send(unavailable); } catch { /* There may already be a close in flight. */ }
+      try { socket.close(disabledCode,'Hosting disabled'); } catch { /* Already closed. */ }
+    }
+  }
+
   webSocketMessage(socket, data) {
     const state = socket.deserializeAttachment();
+    if (sharingPaused(this.env) || listedRoom(this.env,state.room)) {
+      this.stopConnections();
+      return;
+    }
     const host = state.id === 'host';
     if (host && data === 'ping') return socket.send('pong');
     if (typeof data !== 'string' || data.length > 16384 || --state.remaining < 0) return socket.close(1008);
