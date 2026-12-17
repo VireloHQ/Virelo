@@ -90,6 +90,8 @@
   "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.",
   "Stop hosting": "Stop hosting",
   "Start hosting": "Start hosting",
+  "Auto Host": "Auto Host",
+  "Start hosting connected shared libraries when you sign in as administrator.": "Start hosting connected shared libraries when you sign in as administrator.",
   "Original video files are never deleted.": "Original video files are never deleted.",
   "Use at least 12 characters.": "Use at least 12 characters.",
   "Could not host. Check the connection and select a library with videos.": "Could not host. Check the connection and select a library with videos.",

@@ -393,6 +393,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
       const duplicate=await matchingLibrary(libraries,handle.name,handle,id);
       if(duplicate)throw new Error(`This folder is already registered as "${duplicate.label}". Reconnect that library instead.`);
       // A new handle may point to a different physical folder, even if its name is the same.
+      window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
       await revokeLibraryMetadata(current);
       library=await storeHandle({...current,metadataGrant:undefined,label:current.label===current.path?handle.name:current.label,path:handle.name},handle);
       knownLibraries.set(id, library);
@@ -409,6 +410,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
     const libraries=await readAll<StoredLibrary>('libraries'),current=libraries.find(item=>item.id===id);
     if(!current)throw new Error('Library not found.');
     await matchingLibrary(libraries,label,undefined,id);
+    window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
     await revokeLibraryMetadata(current);
     library = { ...current, metadataGrant:undefined, label:current.label===current.path?label:current.label, path: label, persistent: false };
     await writeStore('libraries', library);

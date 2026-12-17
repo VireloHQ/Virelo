@@ -90,6 +90,8 @@
   "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "이 탭을 열어 두세요. 공유를 중지하면 시청자 연결이 끊기고, 다시 시작하면 같은 링크를 사용할 수 있습니다.",
   "Stop hosting": "공유 중지",
   "Start hosting": "공유 시작",
+  "Auto Host": "자동 호스팅",
+  "Start hosting connected shared libraries when you sign in as administrator.": "관리자로 로그인하면 공유 대상으로 선택한 라이브러리 중 연결된 라이브러리만 호스팅합니다.",
   "Original video files are never deleted.": "원본 동영상 파일은 삭제되지 않습니다.",
   "Use at least 12 characters.": "12자 이상 입력하세요.",
   "Could not host. Check the connection and select a library with videos.": "공유할 수 없습니다. 연결을 확인하고 영상이 있는 라이브러리를 선택하세요.",

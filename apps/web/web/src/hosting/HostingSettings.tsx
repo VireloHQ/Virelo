@@ -15,7 +15,7 @@ import { Avatar } from '@virelo/web-ui/components/Avatar.tsx';
 import '@virelo/web-ui/components/AccountForm.css';
 import { AvatarPicker } from '@virelo/web-ui/components/AvatarPicker.tsx';
 import type { HostingState } from './HostAccess';
-import { setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
+import { selectedLibraries, setLibraryShared, stopHosting, useInvitation, useOnlineSessions } from './host';
 import { HostingPolicyDialog, type HostingPolicyStep } from './HostingPolicy';
 import { acceptedHostingTerms, acceptHostingTerms, saveHostingGuideChoice, skipHostingGuide } from './sharing-policy';
 import './hosting.css';
@@ -282,7 +282,8 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
   const invitation = useInvitation();
   const sessions = useOnlineSessions();
   const available = isSecureContext && !!globalThis.RTCPeerConnection;
-  const selected = libraries.filter(lib=>lib.connected && selection.includes(libraryKey(lib)));
+  const selected = selectedLibraries(libraries,selection);
+  const autoHost=useMutation({mutationFn:async (on:boolean)=>settings.setAutoHost(on)});
   function start() {
     setPolicy(null);
     if (!active && enabled && unlocked && selected.length) void settings.start(selected);
@@ -291,6 +292,13 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
     if (acceptedHostingTerms()) start();
     else setPolicy('terms');
   }
+  const autoToggle=unlocked && available && enabled && (
+    <Switch className="host-auto-toggle" aria-label={t("Auto Host")} aria-describedby="auto-host-help"
+      isSelected={settings.autoHost} isDisabled={!settings.autoHost && !selected.length} onChange={on=>autoHost.mutate(on)}>
+      <span>{t("Auto Host")}</span>
+      <Switch.Content><Switch.Control><Switch.Thumb/></Switch.Control></Switch.Content>
+    </Switch>
+  );
   return <>
     <SharingSettings webOnly invitation={invitation}>
       <Button className="host-connect" variant="secondary" onPress={settings.openConnection}>
@@ -327,6 +335,7 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         <strong role="status">{host.status === 'live'?t("Hosting via WebRTC"):host.status==='reconnecting'?t("Reconnecting to the stream…"):t("Connecting…")}</strong>
         <Button variant="secondary" onPress={onActivity}>{t("Online now")} ({sessions.length})</Button>
         <Button variant="secondary" onPress={stopHosting}><Stop/>{t("Stop hosting")}</Button>
+        {autoToggle}
       </div> : enabled && available && (unlocked ? <>
         <p className="account-notice">{t("Viewers see shared subfolder names. This device converts video for lower qualities.")}</p>
         <p className="account-notice">{t("Your IP address may be visible before sign-in. Viewers can save original files, including embedded metadata.")}</p>
@@ -335,8 +344,11 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         {host.status === 'unavailable' && <p className="error-copy" role="alert">{t("WebRTC hosting is unavailable. You can still watch local files.")}</p>}
         <div className="account-editor-actions">
           <Button isDisabled={!selected.length} onPress={()=>skipHostingGuide()?startWithTerms():setPolicy('guide')}><Broadcast/>{t("Start hosting")}</Button>
+          {autoToggle}
         </div>
       </> : <HostSignIn settings={settings}/>)}
+      {autoToggle && <p id="auto-host-help" className="account-notice">{t("Start hosting connected shared libraries when you sign in as administrator.")}</p>}
+      {autoToggle && autoHost.isError && <LibrarySettingMessage error>{t("Could not save this library setting.")}</LibrarySettingMessage>}
       <div className="viewer-sharing-policy">
         <button type="button" className="hosting-text-link" onClick={()=>setPolicy('options')}>{t("Hosting options")}</button>
         <button type="button" className="hosting-text-link" onClick={()=>setPolicy('read')}>{t("Web sharing terms")}</button>

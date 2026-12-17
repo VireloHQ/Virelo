@@ -5,6 +5,18 @@
 .peer-host .setting-copy, .library-host-unlock { min-width:0; overflow-wrap:anywhere; }
 .library-host-unlock { margin:12px 0; }
 .peer-host .account-editor-actions { margin-top:12px; }
+.peer-host .account-editor-actions:has(.host-auto-toggle) { gap:4px 20px; }
+.peer-host .account-editor-actions .host-auto-toggle {
+  display:inline-flex;
+  flex-flow:row nowrap;
+  align-items:center;
+  gap:10px;
+  width:auto;
+  min-height:44px;
+  font-size:.875rem;
+  font-weight:500;
+  white-space:nowrap;
+}
 .host-sign-in input[readonly] { color:var(--text-muted); }
 
 .host-sign-in .account-form>p:first-child {color:var(--text-muted);margin-bottom:6px;}
