@@ -72,5 +72,7 @@ export async function auditPlaylistShorts(page, mode, id, title, label, check) {
     await page.goto(url.origin+(mode==='web'?'/app/settings?section=about':'/settings#about'));
     const support=page.getByRole('link',{name:'Support Virelo',exact:true});
     check(await support.getAttribute('href')==='https://buymeacoffee.com/riyoway',label+' About links to the same verified support page');
+    check(await support.getByText('Your support helps cover hosting and ongoing maintenance.',{exact:true}).isVisible(),
+      label+' About explains what development support helps pay for');
   }
 }

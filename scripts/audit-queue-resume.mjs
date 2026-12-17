@@ -99,12 +99,23 @@ export async function auditPlaylistPlayAll(page, mode, base, prefix, playlistId,
       check(start<5,label+' Play all starts '+clip+' from the beginning (position: '+start+')');
     }
     check(new URL(page.url()).searchParams.get('playlistId')===String(playlistId),label+' Play all opens this playlist rather than the full library');
-    await player.evaluate(video=>{video.currentTime=37;});
+    // Let Chromium complete the seek and flush the pause before document navigation.
+    await player.evaluate(async video=>{
+      await new Promise(resolve=>{
+        video.addEventListener('seeked',resolve,{once:true});
+        video.currentTime=37;
+      });
+      if(!video.paused) await new Promise(resolve=>{
+        video.addEventListener('pause',resolve,{once:true});
+        video.pause();
+      });
+    });
     await page.waitForFunction(async ({mode,playlistId})=>{
       const api=mode==='web'?(await import('/src/api.ts')).api:null;
-      const item=api?await api.mediaById(3):await(await fetch('/api/media/3')).json();
-      const sessions=api?await api.queueSessions():await(await fetch('/api/queue-sessions')).json();
-      return item.progress_position>=36&&item.progress_position<50&&sessions.some(row=>row.key==='playlist-'+playlistId&&row.item.id===3);
+      const key='playlist-'+playlistId;
+      const session=api?await api.queueSession(key):await(await fetch('/api/queue-sessions/'+key)).json();
+      const saved=session.items?.find(item=>item.id===3)?.progress_position;
+      return session.state?.selectedId===3&&saved>=36&&saved<50;
     },{mode,playlistId});
     await page.goto(base+prefix+'/');
     const link=page.getByRole('region',{name:'Continue watching titles',exact:true})

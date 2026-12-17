@@ -117,10 +117,13 @@ try {
   await screen.locator('.live-tv-checked time').waitFor();
   const a = screen.getByRole('button',{name:'Studio A',exact:true}), b = screen.getByRole('button',{name:'Studio B',exact:true});
   const row=a.locator('..');
-  const readHover=()=>row.evaluate(element=>({
-    row:getComputedStyle(element).backgroundColor,
-    buttons:[...element.querySelectorAll('button')].map(button=>getComputedStyle(button).backgroundColor)
-  }));
+  const readHover=()=>row.evaluate(async element=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {
+      row:getComputedStyle(element).backgroundColor,
+      buttons:[...element.querySelectorAll('button')].map(button=>getComputedStyle(button).backgroundColor)
+    };
+  });
   await a.hover();
   const playHover=await readHover();
   await row.locator('.live-channel-check').hover();

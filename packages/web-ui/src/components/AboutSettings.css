@@ -32,6 +32,22 @@
 .settings-about-links a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .settings-about-links svg { width: 100%; height: auto; color: var(--text-muted); }
 .settings-about-notice { margin: 16px 0 0; color: var(--text-muted); font-size: .8125rem; line-height: 1.5; }
-.settings-about-support { display:inline-flex; align-items:center; gap:7px; min-block-size:44px; color:var(--text-muted); font-size:.8125rem; }
-.settings-about-support:hover { color:var(--text); text-decoration:underline; }
-.settings-about-support:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; border-radius:4px; }
+.settings-about-support {
+  display:grid;
+  grid-template-columns:20px minmax(0,1fr) 16px;
+  align-items:center;
+  gap:12px;
+  max-inline-size:36rem;
+  margin-block-start:16px;
+  padding:14px 12px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--text);
+}
+.settings-about-support:hover { background:var(--surface-2); }
+.settings-about-support:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+.settings-about-support svg { inline-size:100%; block-size:auto; color:var(--text-muted); }
+.settings-about-support strong,.settings-about-support small { display:block; overflow-wrap:anywhere; }
+.settings-about-support strong { font-size:1rem; font-weight:650; }
+.settings-about-support small { margin-block-start:3px; color:var(--text-muted); font-size:.8125rem; line-height:1.5; }

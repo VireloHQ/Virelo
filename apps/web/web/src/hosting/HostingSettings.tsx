@@ -176,7 +176,7 @@ export function HostLogin({settings}:{settings:HostingState}) {
               {error && <p className="error-copy" role="alert">{t(error)}</p>}
             </Modal.Body>
             <div className="host-sign-in-actions">
-              <Button variant="secondary" type="button" isDisabled={saving} onPress={settings.dismissLogin}>{t("Cancel")}</Button>
+              <Button className="host-auth-cancel" variant="secondary" type="button" isDisabled={saving} onPress={settings.dismissLogin}>{t("Cancel")}</Button>
               <Button type="submit" isPending={saving}>{creating?t("Create administrator"):t("Sign in")}</Button>
               <Button className="host-connect" type="button" variant="secondary" isDisabled={saving} onPress={settings.openConnection}>
                 <PlugsConnected aria-hidden="true"/>{t("Connect to host")}
