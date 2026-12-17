@@ -42,13 +42,16 @@ try {
   assert.ok(await auto.isDisabled());
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:800});
-    const row=page.locator('.host-auto-toggle');
-    const label=await row.getByText('Auto Host',{exact:true}).boundingBox();
-    const track=await row.locator('.switch__control').boundingBox();
-    assert.ok(label.x+label.width<=track.x && Math.abs(label.y+label.height/2-track.y-track.height/2)<2);
-    assert.ok(track.x+track.width<=width);
-    const start=await button('Start hosting').boundingBox();
-    assert.ok(Math.abs(start.y+start.height/2-track.y-track.height/2)<2);
+    const {label,track,start}=await page.locator('.account-editor-actions').filter({has:auto}).evaluate(async row=>{
+      await document.fonts.ready;
+      const rect=selector=>row.querySelector(selector).getBoundingClientRect().toJSON();
+      return {label:rect('.host-auto-toggle > span'),track:rect('.switch__control'),start:rect('button')};
+    });
+    const center=rect=>rect.y+rect.height/2;
+    const detail=JSON.stringify({width,label,track,start});
+    assert.ok(label.right<=track.left && Math.abs(center(label)-center(track))<2,detail);
+    assert.ok(start.right<=label.left && Math.abs(center(start)-center(track))<2,detail);
+    assert.ok(track.right<=width,detail);
   }
   await page.setViewportSize({width:1280,height:800});
   await button('Library settings').click();
