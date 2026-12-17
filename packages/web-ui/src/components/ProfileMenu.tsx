@@ -3,6 +3,7 @@ import { Button, Popover } from '@heroui/react';
 import { SignOut, UserCircle, type Icon } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
 import { Avatar } from './Avatar';
+import { AnchoredMenuPointer } from './AnchoredMenuPointer';
 import './ProfileMenu.css';
 
 type Props = {
@@ -25,7 +26,8 @@ export function ProfileMenu({user,signIn,actions,signOut}:Props) {
     <Button isIconOnly variant="ghost" className="profile-trigger" aria-label={t("Profile")}>
       <Avatar name={user.username} value={user.avatar}/>
     </Button>
-    <Popover.Content className="profile-popover" placement="bottom end" offset={6}>
+    <Popover.Content className="profile-popover" placement="bottom end" offset={4} arrowBoundaryOffset={12}>
+      <AnchoredMenuPointer/>
       <Popover.Dialog aria-label={t("Account")} className="profile-menu">
         <div className="profile-identity"><Avatar name={user.username} value={user.avatar} size={42}/>
           <div><strong>{name}</strong><small>{user.isAdmin?t("Administrator"):t("User")} · @{user.username}</small></div>
