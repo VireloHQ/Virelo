@@ -76,6 +76,16 @@ try {
   const auto=toggle('Auto Host');
   await auto.waitFor();
   assert.ok(await auto.isDisabled());
+  await page.locator('.profile-trigger').click();
+  await page.getByRole('dialog',{name:'Account',exact:true}).waitFor();
+  const pointer=page.locator('.profile-popover .anchored-menu-pointer');
+  assert.ok(await pointer.evaluate(element=>{
+    const arrow=element.getBoundingClientRect(), trigger=document.querySelector('.profile-trigger').getBoundingClientRect();
+    const center=arrow.left+arrow.width/2;
+    return arrow.width>0&&center>=trigger.left&&center<=trigger.right&&!!element.querySelector('[aria-hidden="true"]');
+  }),'Profile menu points toward its trigger');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog',{name:'Account',exact:true}).waitFor({state:'hidden'});
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:800});
     const {label,track,start}=await page.locator('.account-editor-actions').filter({has:auto}).evaluate(async row=>{

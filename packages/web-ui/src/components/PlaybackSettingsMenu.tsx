@@ -113,7 +113,7 @@ export function PlaybackSettingsMenu({
       const above=Math.max(0,button.top-22), below=Math.max(0,window.innerHeight-button.bottom-22);
       const content=menuRef.current?.querySelector<HTMLElement>('.video-settings-content,.playback-track-list');
       const desiredHeight=Math.min(limit,(content?.scrollHeight||0)
-        +(menuRef.current?.querySelector<HTMLElement>('.playback-menu-heading')?.offsetHeight||36)+16);
+        +(menuRef.current?.querySelector<HTMLElement>('.playback-menu-heading')?.offsetHeight??0)+16);
       if(context) {
         const side=sidePopoverPlacement(button,{width,height:desiredHeight},{width:innerWidth,height:innerHeight});
         const next={...side,maxHeight:Math.min(limit,side.maxHeight)};
@@ -222,10 +222,10 @@ export function PlaybackSettingsMenu({
         options[next].focus({preventScroll:true});
       }}>
       <div key={shown} className="playback-menu-page">
-      <div className="playback-menu-heading">
-        {unified&&(shown!=='settings'||context)?<><button type="button" className="playback-menu-back" aria-label={context&&shown==='settings'?t("Back to video actions"):t("Back to playback settings")} onClick={event=>{setAnimateOpen(event.detail>0);context&&shown==='settings'?closeMenu(true):goBack();}}><CaretLeft/></button><h3>{label}</h3></>
-          :<h3>{shown==='settings'?<Gear/>:shown==='quality'?<MonitorPlay/>:shown==='audio'?<SpeakerHigh/>:shown==='speed'?<Gauge/>:<Subtitles/>}{label}</h3>}
-      </div>
+      {(shown!=='settings'||context)&&<div className="playback-menu-heading">
+        {unified?<><button type="button" className="playback-menu-back" aria-label={context&&shown==='settings'?t("Back to video actions"):t("Back to playback settings")} onClick={event=>{setAnimateOpen(event.detail>0);context&&shown==='settings'?closeMenu(true):goBack();}}><CaretLeft/></button><h3>{label}</h3></>
+          :<h3>{shown==='quality'?<MonitorPlay/>:shown==='audio'?<SpeakerHigh/>:shown==='speed'?<Gauge/>:<Subtitles/>}{label}</h3>}
+      </div>}
       {shown==='video'?pictureControls:<div className="playback-track-list">
         {shown==='settings'&&<>
           {qualityOptions.length>0&&sectionButton('quality',<MonitorPlay/>,displayedQuality)}

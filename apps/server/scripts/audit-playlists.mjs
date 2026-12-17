@@ -403,15 +403,31 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     await openPicker.scrollIntoViewIfNeeded();
     await row.waitFor();
     const top=await row.evaluate(element=>element.getBoundingClientRect().top+scrollY);
+    if(name==='desktop')await page.emulateMedia({reducedMotion:'no-preference'});
     await openPicker.click();
     await picker.waitFor();
+    const bubble=page.locator('.playlist-video-popover');
+    if(name==='desktop'){
+      check(await bubble.evaluate(el=>el.dataset.animate==='true'&&getComputedStyle(el).transitionProperty.includes('opacity')),
+        label+' Add videos has a pointer-open transition');
+      await bubble.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+      const arrow=await bubble.locator('.anchored-menu-pointer').boundingBox(), anchor=await openPicker.boundingBox();
+      check(arrow&&anchor&&arrow.width>0&&arrow.x+arrow.width/2>=anchor.x&&arrow.x+arrow.width/2<=anchor.x+anchor.width,
+        label+' Add videos points to its button');
+    }
     check(await row.evaluate((element,top)=>Math.abs(element.getBoundingClientRect().top+scrollY-top)<2,top),
       label+' opening Add videos does not push the playlist down');
     await page.keyboard.press('Escape');
     await picker.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.getElementById('playlist-add-videos')===document.activeElement,undefined,{timeout:5000});
     check(true,label+' closing Add videos restores focus');
-    await openPicker.click();
+    if(name==='desktop'){
+      await openPicker.press('Enter');
+      await picker.waitFor();
+      check(await bubble.evaluate(el=>el.dataset.animate==='false'&&getComputedStyle(el).transitionDuration==='0s'),
+        label+' Add videos opens immediately from the keyboard');
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }else await openPicker.click();
     check(await picker.getByRole('checkbox',{name:'Clip 1',exact:true}).isDisabled(),label+' picker disables videos already in this playlist');
     if(name!=='desktop')check(await picker.evaluate(element=>element.getBoundingClientRect().bottom<=document.querySelector('.mobile-nav').getBoundingClientRect().top),
       label+' the open picker keeps its actions above the navigation dock');

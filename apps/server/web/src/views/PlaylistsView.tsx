@@ -61,6 +61,7 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
   const navigate = useNavigate(), client = useQueryClient();
   const [name, setName] = useState(playlist.name), [notice, setNotice] = useState('');
   const [adding,setAdding] = useState(false);
+  const [animatePicker,setAnimatePicker] = useState(false);
   const addVideos=useRef<HTMLButtonElement>(null);
   const { queue, items, update } = usePlaybackQueue(playlist.items, playlist.items[0]?.id ?? 0);
   const dirty = name.trim() !== playlist.name || items.length !== playlist.items.length || items.some((item, index) => item.id !== playlist.items[index]?.id);
@@ -107,9 +108,10 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
     {playlist.unavailableCount > 0 && <p className="playlist-notice">{t('{count} videos are unavailable. Check library access.',{count:playlist.unavailableCount})}</p>}
     <PlaybackQueue editing items={items} activeIndex={-1} repeatMode="off" onRepeatChange={() => {}} onSelect={index => play(index)} state={queue} onEdit={update}
       headerActions={<Button ref={addVideos} id="playlist-add-videos" variant="secondary" className="playlist-add-videos" aria-haspopup="dialog" aria-expanded={adding} aria-controls={adding?'playlist-video-picker':undefined}
-        isDisabled={save.isPending} onPress={()=>adding?closePicker():setAdding(true)}><ListPlus aria-hidden="true"/><span>{t("Add videos")}</span></Button>}
+        isDisabled={save.isPending} onPressStart={event=>setAnimatePicker(['mouse','touch','pen'].includes(event.pointerType))}
+        onPress={()=>adding?closePicker():setAdding(true)}><ListPlus aria-hidden="true"/><span>{t("Add videos")}</span></Button>}
       />
-    {adding&&<PlaylistVideoPicker anchorRef={addVideos} items={items} capacity={MAX_PLAYLIST_ITEMS-items.length-playlist.unavailableCount} dirty={dirty}
+    {adding&&<PlaylistVideoPicker anchorRef={addVideos} animate={animatePicker} items={items} capacity={MAX_PLAYLIST_ITEMS-items.length-playlist.unavailableCount} dirty={dirty}
       pending={save.isPending} error={save.error} onClose={closePicker} onAdd={ids=>save.mutate(ids)}/>}
     <footer className="playlist-management">
       <span role="status">{dirty ? t("Unsaved changes") : t("All changes saved")}</span>
