@@ -92,7 +92,7 @@ npx virelo --media "C:\Users\You\Videos" --random-port
 | 📚 | **Library** | Recursive scanning, folders, search, and sorting. |
 | ▶️ | **Playback** | Range streaming, seeking, watch progress, queue controls and pitch-preserving 0.25–2× speed. |
 | 🎛️ | **Video settings** | Fit or crop to fill, rotate in 90° steps, and adjust brightness, contrast and saturation without modifying files or changing quality. |
-| 📱 | **Shorts** | A vertical feed for portrait videos with swipe-friendly controls. |
+| 📱 | **Shorts** | A vertical feed with swipe-friendly controls. It starts videos from the beginning unless an administrator enables **Resume videos in Shorts**. |
 | 💜 | **Favorites** | Save videos and Shorts with the heart; browse every saved item in Favorites. |
 | ☷ | **Playlists** | Save named, ordered collections per account; edit, shuffle and play them across devices connected to the same server. |
 | 🖼️ | **Artwork** | Automatic movie and series metadata, posters, backdrops, and episode images. |
@@ -149,6 +149,10 @@ autoplay**. If no preference is saved, it is off: automatic queue advancement
 starts the next video from zero. Enable it to resume saved positions; existing
 saved choices are preserved. Selecting a video manually or resuming
 through Continue watching still restores its saved position.
+
+A saved playlist's **Play all** starts a fresh run: every video starts from
+the beginning, even when queue autoplay resume is enabled. You can still
+resume that run later through **Continue watching**.
 
 ## 🧭 CLI
 

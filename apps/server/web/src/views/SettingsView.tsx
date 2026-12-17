@@ -55,7 +55,7 @@ const QUEUE_OPTIONS = [
 ];
 const sectionFields: Record<string, readonly (keyof Settings)[]> = {
   network:['externalMetadataEnabled','externalImagesEnabled'],
-  playback:['queueBehavior','queueResumePosition'], shorts:['shortsIncludeLandscapes']
+  playback:['queueBehavior','queueResumePosition'], shorts:['shortsIncludeLandscapes','shortsResumePosition']
 };
 export function SettingsView(){
   useLocale();
@@ -161,6 +161,7 @@ export function SettingsView(){
         {activeSection==='shorts'&&<section id="settings-panel-shorts" className="settings-card settings-section" aria-labelledby="settings-title-shorts">
           <div className="settings-card-head"><div><h2 id="settings-title-shorts" tabIndex={-1}>{t("Shorts")}</h2><p>{t("Choose which videos appear in the vertical feed.")}</p></div></div>
           <SettingSwitch checked={form.shortsIncludeLandscapes} onChange={(v)=>setForm({...form,shortsIncludeLandscapes:v})} title={t("Include landscape videos")} description={t("Add landscape videos with known dimensions to the Shorts feed.")}/>
+          <SettingSwitch checked={form.shortsResumePosition} onChange={v=>setForm({...form,shortsResumePosition:v})} title={t("Resume videos in Shorts")} description={t("Continue from the saved position instead of starting from the beginning.")}/>
           {saveAction}
           <ShortsLibrarySettings load={api.libraries} save={api.setShortsLibraryHidden}/>
         </section>}

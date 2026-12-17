@@ -55,7 +55,9 @@
 .playlist-picker-option:has(:checked) .playlist-picker-check { border-color:transparent; background:var(--color-brand); color:var(--accent-ink); }
 .playlist-picker-option:has(:checked) .playlist-picker-check svg { visibility:visible; }
 .playlist-picker-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.playlist-video-picker { width:min(calc(100% - 24px),32rem); margin:12px 12px 4px auto; padding-top:12px; scroll-margin-block-end:calc(var(--mobile-dock-offset,0px) + 12px); }
+.playlist-video-popover,.virelo-confirm-container.playlist-video-container { width:min(32rem,calc(100vw - 24px)); }
+.playlist-video-popover .playlist-picker { flex:1 1 auto; }
+.playlist-video-picker { display:flex; flex-direction:column; min-height:0; padding-top:12px; }
 .playlist-video-picker .playlist-picker-footer { justify-content:flex-end; flex-wrap:wrap; }
 .playlist-video-picker .playlist-picker-footer p { flex-basis:100%; margin:0; font-size:.875rem; }
 .playlist-video-picker .playlist-picker-footer .button { min-height:44px; max-width:100%; height:auto; white-space:normal; text-align:center; }

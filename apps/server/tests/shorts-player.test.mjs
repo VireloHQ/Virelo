@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 test('Shorts use the normal playback pipeline instead of a separate player', async () => {
   const shorts = await readFile(new URL('../web/src/views/ShortsView.tsx', import.meta.url), 'utf8');
   const player = await readFile(new URL('../web/src/components/Player.tsx', import.meta.url), 'utf8');
-  assert.match(shorts, /<Player item=\{item\} autoPlay repeatMode="one" shorts=/);
+  assert.match(shorts, /<Player item=\{item\} autoPlay resumeFromHistory=\{resumeFromHistory\} repeatMode="one" shorts=/);
   assert.match(shorts, /if \(!active\) return <ShortsPreview/);
   assert.doesNotMatch(shorts, /useHlsFallback|startFallback|togglePlay|shorts-back/);
   assert.match(player, /<ShortsPlayerControls[\s\S]*?\{playbackSettings\(\)\}/);

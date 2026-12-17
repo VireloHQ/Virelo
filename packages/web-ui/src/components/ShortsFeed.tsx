@@ -17,22 +17,27 @@ const RENDER_WINDOW = 2;
 export interface ShortsClipProps {
   item: MediaItem;
   active: boolean;
+  resumeFromHistory: boolean;
   onSkip?: () => void;
   pipOn: boolean;
   onPip: (on: boolean) => void;
 }
 
 type FeedProps = { base: '' | '/app'; Clip: ComponentType<ShortsClipProps> };
+type FeedWithPreference = FeedProps & { resumeFromHistory: boolean };
 
 export function ShortsFeed(props: FeedProps) {
   useLocale();
   const { startId, playlistId } = usePlaybackSource('shorts');
+  const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
+  if (settings.isPending) return <PageSkeleton kind="shorts"/>;
+  const resumeFromHistory = settings.data?.shortsResumePosition === true;
   return playlistId !== undefined
-    ? <PlaylistFeed {...props} playlistId={playlistId}/>
-    : <DiscoveryFeed {...props} startId={startId}/>;
+    ? <PlaylistFeed {...props} playlistId={playlistId} resumeFromHistory={resumeFromHistory}/>
+    : <DiscoveryFeed {...props} startId={startId} resumeFromHistory={resumeFromHistory}/>;
 }
 
-function PlaylistFeed({ base, Clip, playlistId }: FeedProps & { playlistId: number }) {
+function PlaylistFeed({ base, Clip, playlistId, resumeFromHistory }: FeedWithPreference & { playlistId: number }) {
   // A deliberate playlist selection uses its accessible items in saved order, not the discovery filters.
   const query = useQuery({
     queryKey: ['playlist', playlistId, 'shorts'],
@@ -52,10 +57,10 @@ function PlaylistFeed({ base, Clip, playlistId }: FeedProps & { playlistId: numb
   if (!items.length) return <MediaEmptyState fill kind="playlists" heading="h1" title={t("No available videos in this playlist")}>
     <Link to={to} className={buttonVariants({variant:'secondary'})}>{t("Open playlist")}</Link>
   </MediaEmptyState>;
-  return <ShortsScroller Clip={Clip} items={items} playlist={{ name, to }}/>;
+  return <ShortsScroller Clip={Clip} items={items} playlist={{ name, to }} resumeFromHistory={resumeFromHistory}/>;
 }
 
-function DiscoveryFeed({ base, Clip, startId }: FeedProps & { startId?: number }) {
+function DiscoveryFeed({ base, Clip, startId, resumeFromHistory }: FeedWithPreference & { startId?: number }) {
   const [seed] = useState(() => crypto.getRandomValues(new Uint32Array(1))[0]);
 
   const query = useInfiniteQuery({
@@ -80,12 +85,13 @@ function DiscoveryFeed({ base, Clip, startId }: FeedProps & { startId?: number }
       <Link to={base + '/library'} className={buttonVariants({variant:'secondary'})}>{t("Browse library")}</Link>
     </MediaEmptyState>;
   }
-  return <ShortsScroller Clip={Clip} items={items} loadMore={query.hasNextPage ? query.fetchNextPage : undefined}/>;
+  return <ShortsScroller Clip={Clip} items={items} loadMore={query.hasNextPage ? query.fetchNextPage : undefined} resumeFromHistory={resumeFromHistory}/>;
 }
 
-function ShortsScroller({ Clip, items, playlist, loadMore }: {
+function ShortsScroller({ Clip, items, playlist, loadMore, resumeFromHistory }: {
   Clip: FeedProps['Clip'];
   items: MediaItem[];
+  resumeFromHistory: boolean;
   playlist?: { name: string; to: string };
   loadMore?: () => Promise<unknown>;
 }) {
@@ -148,7 +154,7 @@ function ShortsScroller({ Clip, items, playlist, loadMore }: {
         {items.map((item, i) => (
           <div className="short-slot" data-active={i === activeIndex || undefined} key={item.id}>
             {i === activeIndex || !minimized && Math.abs(i - activeIndex) <= RENDER_WINDOW
-              ? <div className="short-stage"><Clip item={item} active={i === activeIndex}
+              ? <div className="short-stage"><Clip item={item} active={i === activeIndex} resumeFromHistory={resumeFromHistory}
                   onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
                   pipOn={pipOn} onPip={setPipOn}/></div>
               : <div className="short-slot-placeholder" />}

@@ -43,7 +43,7 @@ Choose a face and background color or crop an image under **Edit profile picture
 
 Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Favorites and playlists follow the account on this host. Admin uses the hosting browser’s existing favorites and playlists. Other accounts start with separate collections. Playlist edits preserve inaccessible items. Playlists containing only inaccessible videos are hidden. Continue watching, video positions, completion, saved queues, library visibility on Home, controller style and accent color follow the same account. The host browser stores these preferences. Older data saved only on viewing devices is not imported automatically.
 
-**Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, queue advance and autoplay resume are administrator settings shared by all accounts. A signed-in administrator can change them for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
+**Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, **Resume videos in Shorts**, queue advance and autoplay resume are administrator settings shared by all accounts. Shorts start from the beginning unless **Resume videos in Shorts** is enabled. A signed-in administrator can change these options for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
 
 On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
 
@@ -172,6 +172,10 @@ whether automatic queue advancement restores each video's saved position or
 starts from zero. If no preference is saved, it is off, so automatic next starts
 from zero. Existing saved choices are preserved. Manually selecting a video or choosing
 Continue watching still restores the saved position.
+
+A saved playlist's **Play all** starts a fresh run: every video starts from
+the beginning, even when queue autoplay resume is enabled. You can still
+resume that run later through **Continue watching**.
 
 ## Development
 

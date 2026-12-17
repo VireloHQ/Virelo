@@ -51,3 +51,79 @@ export async function auditQueueResume(page, mode, base, prefix, playlistId, lab
   await play(2);
   await roundTrip('playlist-' + playlistId, 2, [2, 1, 3]);
 }
+
+// The saved session remains resumable even though every clip begins at zero during Play all.
+export async function auditPlaylistPlayAll(page, mode, base, prefix, playlistId, label, check) {
+  const updateSettings = data => page.evaluate(async ({mode,data}) => {
+    if(mode==='web') {
+      const {api}=await import('/src/api.ts');
+      return data ? api.saveSettings(data) : api.settings();
+    }
+    const response=await fetch('/api/settings',data ? {method:'POST',
+      headers:{'content-type':'application/json','x-virelo-request':'1'},body:JSON.stringify(data)} : undefined);
+    if(!response.ok)throw new Error(await response.text());
+    return response.json();
+  },{mode,data});
+  const previous=await updateSettings();
+  try {
+    await updateSettings({queueBehavior:'auto',queueResumePosition:true});
+    await page.evaluate(async mode=>{
+      for(const [id,position] of [[2,32],[1,41],[3,58]]) {
+        if(mode==='web')await (await import('/src/api.ts')).api.progress(id,position,120);
+        else {
+          const response=await fetch('/api/media/'+id+'/progress',{method:'POST',
+            headers:{'content-type':'application/json','x-virelo-request':'1'},body:JSON.stringify({position,duration:120})});
+          if(!response.ok)throw new Error(await response.text());
+        }
+      }
+    },mode);
+    // The initial playlist query may have been cached before the fixture positions were written.
+    await page.reload();
+    const position=async (clip,previousSrc)=>{
+      const handle=await page.waitForFunction(({clip,previousSrc})=>{
+        const video=document.querySelector('.watch-view .player video');
+        return document.querySelector('.watch-copy h1')?.textContent===clip&&video&&video.currentSrc!==previousSrc&&!video.paused&&video.currentTime>.1
+          ? video.currentTime : false;
+      },{clip,previousSrc});
+      return handle.jsonValue();
+    };
+    const player=page.locator('.watch-view .player video');
+    await page.getByRole('button',{name:'Play all',exact:true}).click();
+    for(const [index,clip] of ['Clip 2','Clip 1','Clip 3'].entries()){
+      const previousSrc=index>0?await player.evaluate(video=>{
+        const src=video.currentSrc;
+        video.dispatchEvent(new Event('ended'));
+        return src;
+      }):undefined;
+      const start=await position(clip,previousSrc);
+      check(start<5,label+' Play all starts '+clip+' from the beginning (position: '+start+')');
+    }
+    check(new URL(page.url()).searchParams.get('playlistId')===String(playlistId),label+' Play all opens this playlist rather than the full library');
+    // Let Chromium complete the seek and flush the pause before document navigation.
+    await player.evaluate(async video=>{
+      await new Promise(resolve=>{
+        video.addEventListener('seeked',resolve,{once:true});
+        video.currentTime=37;
+      });
+      if(!video.paused) await new Promise(resolve=>{
+        video.addEventListener('pause',resolve,{once:true});
+        video.pause();
+      });
+    });
+    await page.waitForFunction(async ({mode,playlistId})=>{
+      const api=mode==='web'?(await import('/src/api.ts')).api:null;
+      const key='playlist-'+playlistId;
+      const session=api?await api.queueSession(key):await(await fetch('/api/queue-sessions/'+key)).json();
+      const saved=session.items?.find(item=>item.id===3)?.progress_position;
+      return session.state?.selectedId===3&&saved>=36&&saved<50;
+    },{mode,playlistId});
+    await page.goto(base+prefix+'/');
+    const link=page.getByRole('region',{name:'Continue watching titles',exact:true})
+      .locator('.media-card-link[href*="resumeSession=playlist-'+playlistId+'"]');
+    await link.click();
+    const resumed=await position('Clip 3');
+    check(resumed>=36&&resumed<50,label+' Continue Watching resumes progress made during Play all (position: '+resumed+')');
+  } finally {
+    await updateSettings({queueBehavior:previous.queueBehavior,queueResumePosition:previous.queueResumePosition});
+  }
+}

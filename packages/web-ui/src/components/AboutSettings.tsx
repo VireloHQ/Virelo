@@ -1,5 +1,5 @@
 import { t } from '@edition/i18n';
-import { ArrowUpRight, FileText, GithubLogo } from '@phosphor-icons/react';
+import { ArrowUpRight, FileText, GithubLogo, Heart } from '@phosphor-icons/react';
 import './AboutSettings.css';
 
 export function AboutSettings() {
@@ -19,6 +19,15 @@ export function AboutSettings() {
         <FileText aria-hidden="true"/><span>{t("AGPL-3.0-only")}</span><ArrowUpRight aria-hidden="true"/>
       </a>
     </nav>
+    <a className="settings-about-support" href="https://buymeacoffee.com/riyoway" target="_blank" rel="noreferrer"
+      aria-labelledby="settings-about-support-title" aria-describedby="settings-about-support-description">
+      <Heart aria-hidden="true"/>
+      <span>
+        <strong id="settings-about-support-title">{t("Support Virelo")}</strong>
+        <small id="settings-about-support-description">{t("Your support helps cover hosting and ongoing maintenance.")}</small>
+      </span>
+      <ArrowUpRight aria-hidden="true"/>
+    </a>
     <p className="settings-about-notice">{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</p>
   </section>;
 }

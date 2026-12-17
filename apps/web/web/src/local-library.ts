@@ -55,6 +55,7 @@ interface StoredThumbnail { id: number; blob: Blob | null; version?: number; siz
 const DEFAULT_SETTINGS: Settings = {
   audioAnalysisEnabled: false,
   shortsIncludeLandscapes: false,
+  shortsResumePosition: false,
   queueBehavior: 'auto',
   queueResumePosition: false
 };
@@ -1158,16 +1159,18 @@ export async function readSettings() {
   return {
     audioAnalysisEnabled: stored?.audioAnalysisEnabled === true,
     shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? DEFAULT_SETTINGS.shortsIncludeLandscapes,
+    shortsResumePosition: stored?.shortsResumePosition === true,
     queueBehavior: stored?.queueBehavior ?? DEFAULT_SETTINGS.queueBehavior,
     queueResumePosition: typeof stored?.queueResumePosition === 'boolean' ? stored.queueResumePosition : DEFAULT_SETTINGS.queueResumePosition
   };
 }
 
-export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'queueBehavior'|'queueResumePosition'>;
+export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'shortsResumePosition'|'queueBehavior'|'queueResumePosition'>;
 
 export function playbackPolicy(settings:PlaybackPolicy):PlaybackPolicy {
   return {
     shortsIncludeLandscapes:settings.shortsIncludeLandscapes,
+    shortsResumePosition:settings.shortsResumePosition === true,
     queueBehavior:settings.queueBehavior,
     queueResumePosition:settings.queueResumePosition
   };
@@ -1186,7 +1189,9 @@ export async function writeSettings(settings: Partial<Settings>) {
 }
 
 export async function cacheSettings(settings: Partial<Settings>) {
-  if (Object.hasOwn(settings, 'queueResumePosition') && typeof settings.queueResumePosition !== 'boolean') throw new Error('Invalid settings.');
+  for (const key of ['queueResumePosition','shortsResumePosition'] as const) {
+    if (Object.hasOwn(settings,key) && typeof settings[key] !== 'boolean') throw new Error('Invalid settings.');
+  }
   const next = { ...await readSettings(), ...settings };
   next.audioAnalysisEnabled = next.audioAnalysisEnabled === true;
   await writeStore('settings', next, 'current');

@@ -34,6 +34,21 @@ try {
   await page.reload();
   await section('sharing');
   await toggle('Host your library').press('Space');
+  await page.locator('#host-password').waitFor();
+  for (const width of [1280,320]) {
+    await page.setViewportSize({width,height:800});
+    const {cancel,submit,connect,avatar,username}=await page.locator('.host-sign-in').evaluate(async form=>{
+      await document.fonts.ready;
+      const rect=selector=>form.querySelector(selector).getBoundingClientRect().toJSON();
+      return {cancel:rect('.host-auth-cancel'),submit:rect('[type=submit]'),connect:rect('.host-connect'),
+        avatar:rect('.avatar-edit'),username:rect('#host-username')};
+    });
+    assert.ok(Math.abs(cancel.left-connect.left)<2 && Math.abs(submit.right-connect.right)<2
+      && Math.abs(cancel.top-submit.top)<2, 'Authentication buttons align: '+JSON.stringify({width,cancel,submit,connect}));
+    assert.ok(Math.abs(avatar.left-username.left)<2 && Math.abs(avatar.right-username.right)<2,
+      'Profile picture aligns with the Username input: '+JSON.stringify({width,avatar,username}));
+  }
+  await page.setViewportSize({width:1280,height:800});
   await page.locator('#host-password').fill(password);
   await page.locator('#host-confirm').fill(password);
   await button('Create administrator').click();
