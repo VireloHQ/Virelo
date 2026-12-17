@@ -15,6 +15,7 @@ export interface Settings {
   tmdbApiKeyConfigured: boolean;
   libraryWatchEnabled: boolean;
   shortsIncludeLandscapes: boolean;
+  shortsResumePosition: boolean;
   queueBehavior: QueueBehavior;
   queueResumePosition: boolean;
 }

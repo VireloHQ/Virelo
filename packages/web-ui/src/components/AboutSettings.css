@@ -32,3 +32,6 @@
 .settings-about-links a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .settings-about-links svg { width: 100%; height: auto; color: var(--text-muted); }
 .settings-about-notice { margin: 16px 0 0; color: var(--text-muted); font-size: .8125rem; line-height: 1.5; }
+.settings-about-support { display:inline-flex; align-items:center; gap:7px; min-block-size:44px; color:var(--text-muted); font-size:.8125rem; }
+.settings-about-support:hover { color:var(--text); text-decoration:underline; }
+.settings-about-support:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; border-radius:4px; }

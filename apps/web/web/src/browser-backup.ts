@@ -68,12 +68,13 @@ function unique<T extends { id: number }>(items: T[]): T[] {
   return items;
 }
 function settings(value: unknown): Settings {
-  const row = record(value, ['audioAnalysisEnabled', 'shortsIncludeLandscapes', 'queueBehavior', 'queueResumePosition']);
+  const row = record(value, ['audioAnalysisEnabled', 'shortsIncludeLandscapes', 'shortsResumePosition', 'queueBehavior', 'queueResumePosition']);
+  const shortsResumePosition = Object.hasOwn(row, 'shortsResumePosition') ? row.shortsResumePosition : false;
   const queueResumePosition = Object.hasOwn(row, 'queueResumePosition') ? row.queueResumePosition : false;
   check(typeof row.audioAnalysisEnabled === 'boolean' && typeof row.shortsIncludeLandscapes === 'boolean'
-    && typeof queueResumePosition === 'boolean'
+    && typeof queueResumePosition === 'boolean' && typeof shortsResumePosition === 'boolean'
     && ['auto', 'loop', 'manual'].includes(row.queueBehavior as string));
-  return { audioAnalysisEnabled: row.audioAnalysisEnabled, shortsIncludeLandscapes: row.shortsIncludeLandscapes, queueBehavior: row.queueBehavior as Settings['queueBehavior'], queueResumePosition };
+  return { audioAnalysisEnabled: row.audioAnalysisEnabled, shortsIncludeLandscapes: row.shortsIncludeLandscapes, shortsResumePosition, queueBehavior: row.queueBehavior as Settings['queueBehavior'], queueResumePosition };
 }
 function trackKey(value: unknown): void {
   const tuple = rows(JSON.parse(text(value, 2048)), 6);
@@ -214,7 +215,7 @@ export async function exportBrowserData(kind: BackupKind): Promise<Blob> {
         const [libraries = [], items = [], playlists = []] = requests.map(request => request.result as Record<string, unknown>[]);
         const stored = current.result as Partial<Settings> | undefined;
         resolve(validate({ format: 'virelo-browser-backup', version: 1, kind, createdAt: Date.now(),
-          settings: { audioAnalysisEnabled: stored?.audioAnalysisEnabled ?? false, shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? false, queueBehavior: stored?.queueBehavior ?? 'auto', queueResumePosition: stored?.queueResumePosition ?? false },
+          settings: { audioAnalysisEnabled: stored?.audioAnalysisEnabled ?? false, shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? false, shortsResumePosition: stored?.shortsResumePosition ?? false, queueBehavior: stored?.queueBehavior ?? 'auto', queueResumePosition: stored?.queueResumePosition ?? false },
           preferences: readPreferences(),
           libraries: libraries.map(row => ({ id: row.id, label: row.label, path: row.path, created_at: row.created_at, persistent: false, folderLabels: row.folderLabels ?? {}, ...(row.hideInShorts===true?{hideInShorts:true}:{}) })),
           media: items.map(row => Object.fromEntries([...MEDIA_TEXT, ...MEDIA_NULL_TEXT, ...MEDIA_NULL_NUMBER, ...MEDIA_NUMBER, ...MEDIA_OPTIONAL, 'kind', 'audio_loudness']

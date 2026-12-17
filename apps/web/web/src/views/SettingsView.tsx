@@ -242,6 +242,7 @@ export function SettingsView() {
         {activeSection === 'shorts' && <section id="settings-panel-shorts" className="settings-card settings-section" aria-labelledby="settings-title-shorts">
           <div className="settings-card-head"><div><h2 id="settings-title-shorts" tabIndex={-1}>{t("Shorts")}</h2><p>{t("Choose which local videos appear in the vertical feed.")}</p></div></div>
           <SettingSwitch checked={save.isPending&&save.variables.shortsIncludeLandscapes!==undefined?save.variables.shortsIncludeLandscapes:form.shortsIncludeLandscapes} onChange={(value)=>save.mutate({shortsIncludeLandscapes:value})} title={t("Include landscape videos")} description={t("Fit landscape videos by width in the Shorts player.")}/>
+          <SettingSwitch checked={save.isPending?(save.variables.shortsResumePosition??form.shortsResumePosition):form.shortsResumePosition} onChange={value=>save.mutate({shortsResumePosition:value})} title={t("Resume videos in Shorts")} description={t("Continue from the saved position instead of starting from the beginning.")}/>
           <ShortsLibrarySettings load={api.libraries} save={api.setShortsLibraryHidden}/>
         </section>}
 

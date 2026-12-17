@@ -116,6 +116,18 @@ try {
   await form.getByRole('button',{name:'Add playlist',exact:true}).click();
   await screen.locator('.live-tv-checked time').waitFor();
   const a = screen.getByRole('button',{name:'Studio A',exact:true}), b = screen.getByRole('button',{name:'Studio B',exact:true});
+  const row=a.locator('..');
+  const readHover=()=>row.evaluate(element=>({
+    row:getComputedStyle(element).backgroundColor,
+    buttons:[...element.querySelectorAll('button')].map(button=>getComputedStyle(button).backgroundColor)
+  }));
+  await a.hover();
+  const playHover=await readHover();
+  await row.locator('.live-channel-check').hover();
+  const checkHover=await readHover();
+  assert.notEqual(playHover.row,'rgba(0, 0, 0, 0)','hover highlights the channel row');
+  assert.deepEqual(playHover,checkHover,'hover stays continuous across play and check');
+  assert.ok(playHover.buttons.every(color=>color==='rgba(0, 0, 0, 0)'),'nested buttons do not cut off the hover');
   const video = screen.locator('.live-tv-player video');
   const frame = web ? page.frames().find(frame=>frame.url()===base+'/media/iptv/') : page.mainFrame();
   const waitForPlayback = () => frame.waitForFunction(()=> {

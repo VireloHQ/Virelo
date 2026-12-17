@@ -174,7 +174,7 @@ export async function handleCollection(account:Account,command:CollectionCommand
     if (!admin || !settings || typeof settings!=='object' || !Object.keys(settings).length ||
       !Object.entries(settings).every(([key,value])=>
         key==='queueBehavior' ? ['auto','loop','manual'].includes(value as string) :
-        (key==='shortsIncludeLandscapes' || key==='queueResumePosition') && typeof value==='boolean')) {
+        (key==='shortsIncludeLandscapes' || key==='shortsResumePosition' || key==='queueResumePosition') && typeof value==='boolean')) {
       throw new Error('Invalid settings.');
     }
     const saved=await writeSettings(settings);

@@ -1,5 +1,5 @@
 import { t } from '@edition/i18n';
-import { ArrowUpRight, FileText, GithubLogo } from '@phosphor-icons/react';
+import { ArrowUpRight, FileText, GithubLogo, Heart } from '@phosphor-icons/react';
 import './AboutSettings.css';
 
 export function AboutSettings() {
@@ -20,5 +20,8 @@ export function AboutSettings() {
       </a>
     </nav>
     <p className="settings-about-notice">{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</p>
+    <a className="settings-about-support" href="https://buymeacoffee.com/riyoway" target="_blank" rel="noreferrer">
+      <Heart size={16} aria-hidden="true"/>{t("Support Virelo")}
+    </a>
   </section>;
 }
