@@ -11,10 +11,33 @@ try {
   const toggle=name=>page.getByRole('switch',{name,exact:true});
   const section=id=>page.locator('#settings-nav-'+id).click();
   const password=crypto.randomUUID();
+  const assertHostActions=async()=>{
+    const {width:previousWidth,height}=page.viewportSize();
+    for (const width of [1280,320]) {
+      await page.setViewportSize({width,height});
+      const {cancel,submit,connect}=await page.locator('.host-sign-in').evaluate(async form=>{
+        await document.fonts.ready;
+        const rect=selector=>form.querySelector(selector).getBoundingClientRect().toJSON();
+        return {cancel:rect('.host-auth-cancel'),submit:rect('[type=submit]'),connect:rect('.host-connect')};
+      });
+      assert.ok(Math.abs(submit.left-connect.left)<2 && Math.abs(cancel.right-connect.right)<2
+        && Math.abs(cancel.top-submit.top)<2 && submit.right<=cancel.left && submit.width>cancel.width
+        && submit.height>=44 && cancel.height>=44,
+      'The wider primary action is first: '+JSON.stringify({width,cancel,submit,connect}));
+    }
+    await page.setViewportSize({width:previousWidth,height});
+  };
   const login=async()=>{
     await page.locator('.profile-trigger').click();
     await page.locator('#host-password').fill(password);
-    await page.locator('.host-sign-in [type=submit]').click();
+    await assertHostActions();
+    const submit=page.locator('.host-sign-in [type=submit]');
+    await page.locator('#host-password').focus();
+    await page.keyboard.press('Tab');
+    assert.ok(await submit.evaluate(button=>button===document.activeElement));
+    await page.keyboard.press('Tab');
+    assert.ok(await page.locator('.host-auth-cancel').evaluate(button=>button===document.activeElement));
+    await submit.click();
     await page.locator('#host-password').waitFor({state:'hidden'});
   };
   let starts=0;
@@ -35,16 +58,14 @@ try {
   await section('sharing');
   await toggle('Host your library').press('Space');
   await page.locator('#host-password').waitFor();
+  await assertHostActions();
   for (const width of [1280,320]) {
     await page.setViewportSize({width,height:800});
-    const {cancel,submit,connect,avatar,username}=await page.locator('.host-sign-in').evaluate(async form=>{
+    const {avatar,username}=await page.locator('.host-sign-in').evaluate(async form=>{
       await document.fonts.ready;
       const rect=selector=>form.querySelector(selector).getBoundingClientRect().toJSON();
-      return {cancel:rect('.host-auth-cancel'),submit:rect('[type=submit]'),connect:rect('.host-connect'),
-        avatar:rect('.avatar-edit'),username:rect('#host-username')};
+      return {avatar:rect('.avatar-edit'),username:rect('#host-username')};
     });
-    assert.ok(Math.abs(cancel.left-connect.left)<2 && Math.abs(submit.right-connect.right)<2
-      && Math.abs(cancel.top-submit.top)<2, 'Authentication buttons align: '+JSON.stringify({width,cancel,submit,connect}));
     assert.ok(Math.abs(avatar.left-username.left)<2 && Math.abs(avatar.right-username.right)<2,
       'Profile picture aligns with the Username input: '+JSON.stringify({width,avatar,username}));
   }
@@ -104,5 +125,5 @@ try {
   await section('libraries');
   assert.ok(!await share.isChecked());
   assert.equal(starts,2);
-  console.log('PASS: opt-in, consent, login-only Auto Host, stop, saved sharing and deselection');
+  console.log('PASS: host form layout and keyboard order, opt-in, consent, login-only Auto Host, stop, saved sharing and deselection');
 } finally { await browser.close(); }
