@@ -90,6 +90,8 @@
   "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "配信中はこのタブを開いたままにしてください。停止すると視聴者の接続が切れ、再開すると同じリンクが使えます。",
   "Stop hosting": "配信を停止",
   "Start hosting": "配信を開始",
+  "Auto Host": "自動ホスト",
+  "Start hosting connected shared libraries when you sign in as administrator.": "管理者としてログインすると、共有対象のうち接続済みのライブラリだけを配信します。",
   "Original video files are never deleted.": "元の動画ファイルは削除されません。",
   "Use at least 12 characters.": "12文字以上で入力してください。",
   "Could not host. Check the connection and select a library with videos.": "配信できませんでした。接続を確認し、動画のあるライブラリを選んでください。",

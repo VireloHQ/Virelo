@@ -123,7 +123,7 @@ export function SettingsView() {
         {library.connected ? <span className="library-connected"><CheckCircle aria-hidden="true"/>{t("Connected")}</span>
           : <Button size="sm" variant="ghost" className="library-reconnect" aria-label={t("Reconnect {value0}",{value0:library.label})}
             isPending={reconnect.isPending&&reconnect.variables===library.id} isDisabled={reconnect.isPending}
-            onPress={()=>{unshareLibrary(libraryKey(library));reconnect.mutate(library.id);}}><ArrowsClockwise aria-hidden="true"/>{t("Reconnect")}</Button>}
+            onPress={()=>reconnect.mutate(library.id)}><ArrowsClockwise aria-hidden="true"/>{t("Reconnect")}</Button>}
         {!hosting.showManager && !library.persistent && <span>{t("Temporary")}</span>}
       </div>}
       actions={<RemoveLibraryButton label={library.label} onRemove={()=>{

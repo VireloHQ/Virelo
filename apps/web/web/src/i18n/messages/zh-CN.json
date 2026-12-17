@@ -90,6 +90,8 @@
   "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "请保持此标签页打开。停止分享后，观看者将断开连接。重新开始分享时可使用原链接。",
   "Stop hosting": "停止分享",
   "Start hosting": "开始分享",
+  "Auto Host": "自动共享",
+  "Start hosting connected shared libraries when you sign in as administrator.": "以管理员身份登录时，自动共享已选中且已连接的媒体库。",
   "Original video files are never deleted.": "不会删除原始视频文件。",
   "Use at least 12 characters.": "请至少输入 12 个字符。",
   "Could not host. Check the connection and select a library with videos.": "无法开始分享。请检查网络并选择包含视频的媒体库。",

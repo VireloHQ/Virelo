@@ -22,8 +22,20 @@ function updateSessions(next:OnlineSession[]) {
   listeners.forEach(notify=>notify());
 }
 export const stopHosting = () => stop();
-// Selections belong to the host tab. Visiting another route must not reset them.
-let selection:readonly string[]=[];
+// Only explicit choices persist. Connection state and credentials stay in the host tab.
+export const selectionKey='virelo-web-host-libraries:v1';
+export const autoHostKey='virelo-web-auto-host:v1';
+function savedSelection():readonly string[] {
+  try {
+    const keys:unknown=JSON.parse(localStorage.getItem(selectionKey) ?? '[]');
+    if (Array.isArray(keys) && keys.every(key=>typeof key==='string' && /^\d+\/\d+$/.test(key))) return keys;
+  } catch { /* Unreadable preferences never grant access. */ }
+  return [];
+}
+let selection:readonly string[]=savedSelection();
+export function selectedLibraries(libraries:Library[],keys=selection) {
+  return libraries.filter(lib=>lib.connected && keys.includes(libraryKey(lib)));
+}
 const pendingLibraries=new Map<string,symbol>();
 export function lastSessionIp(id:string) {
   return live?.lastIp(id);
@@ -38,8 +50,18 @@ function setSelection(keys:readonly string[]) {
   selection=keys;
   listeners.forEach(notify=>notify());
 }
+export function reloadSelection() {
+  const keys=savedSelection();
+  if (keys.length===selection.length && keys.every(key=>selection.includes(key))) return;
+  // Never silently add folders to a running or starting publication from another tab.
+  stopHosting();
+  pendingLibraries.clear();
+  setSelection(keys);
+}
 export function resetSelection() {
   if (!live) {
+    localStorage.removeItem(selectionKey);
+    localStorage.removeItem(autoHostKey);
     pendingLibraries.clear();
     setSelection([]);
   }
@@ -54,7 +76,11 @@ export function unshareLibrary(key:string) {
   pendingLibraries.delete(key);
   if (!selection.includes(key)) return;
   live?.replace([key]);
-  setSelection(selection.filter(item=>item!==key));
+  const remaining=selection.filter(item=>item!==key);
+  setSelection(remaining);
+  if (!remaining.length) localStorage.removeItem(autoHostKey);
+  try { localStorage.setItem(selectionKey,JSON.stringify(remaining)); }
+  catch (error) { localStorage.removeItem(selectionKey); throw error; }
 }
 
 export async function setLibraryShared(library:Library,on:boolean) {
@@ -69,11 +95,12 @@ export async function setLibraryShared(library:Library,on:boolean) {
       const items=await snapshot([library]);
       if (!await hasLibraryAccess(library.id,library.created_at)) throw new Error('Folder access needs to be restored.');
       if (current!==live || pendingLibraries.get(key)!==pending) return;
+      localStorage.setItem(selectionKey,JSON.stringify([...selection,key]));
       current.replace([key],items);
     } finally {
       if (pendingLibraries.get(key)===pending) pendingLibraries.delete(key);
     }
-  }
+  } else localStorage.setItem(selectionKey,JSON.stringify([...selection,key]));
   setSelection([...selection,key]);
 }
 
@@ -82,11 +109,10 @@ export async function setLibraryShared(library:Library,on:boolean) {
 async function refreshSharedCatalog() {
   const current=live, keys=selection;
   if (!current || !keys.length) return;
-  const libraries=(await listLocalLibraries()).filter(lib=>lib.connected && keys.includes(libraryKey(lib)));
+  const libraries=selectedLibraries(await listLocalLibraries(),keys);
   const refreshed=await snapshot(libraries);
   if (live!==current || keys!==selection) return;
   current.replace(keys,refreshed);
-  setSelection(libraries.map(libraryKey));
 }
 let revoke:((id:string)=>void)|undefined;
 export async function signOutViewer(id:string) {
@@ -103,7 +129,7 @@ export function useInvitation(videoId?:number) {
   return videoId && host.ids.has(videoId) ? host.url + '/' + videoId : host.url;
 }
 
-// Owned by the tab, not the settings route. Never resume a publication automatically.
+// Only manual start or an opted-in administrator sign-in may start a publication.
 export async function publish(accounts:Account[], libraries:Library[],secret:string,record:string,grantKey:string) {
   if (state.status === 'starting' || state.status === 'live' || state.status === 'reconnecting' || !libraries.length || accounts[0]?.name !== 'admin') return;
   const peers = new Map<string,ReturnType<typeof createPeer>>();

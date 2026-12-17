@@ -90,6 +90,8 @@
   "Keep this tab open. Stopping disconnects viewers. The same link works when you restart.": "Не закрывайте вкладку. При остановке зрители отключатся. После перезапуска ссылка снова заработает.",
   "Stop hosting": "Остановить трансляцию",
   "Start hosting": "Начать трансляцию",
+  "Auto Host": "Автохостинг",
+  "Start hosting connected shared libraries when you sign in as administrator.": "При входе администратора автоматически открывать доступ только к подключённым медиатекам, выбранным для общего доступа.",
   "Original video files are never deleted.": "Исходные видеофайлы не удаляются.",
   "Use at least 12 characters.": "Введите не менее 12 символов.",
   "Could not host. Check the connection and select a library with videos.": "Не удалось начать трансляцию. Проверьте соединение и выберите медиатеку с видео.",
