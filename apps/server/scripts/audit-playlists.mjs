@@ -409,7 +409,8 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
       label+' opening Add videos does not push the playlist down');
     await page.keyboard.press('Escape');
     await picker.waitFor({state:'hidden'});
-    check(await openPicker.evaluate(element=>element===document.activeElement),label+' closing Add videos restores focus');
+    await page.waitForFunction(()=>document.getElementById('playlist-add-videos')===document.activeElement,undefined,{timeout:5000});
+    check(true,label+' closing Add videos restores focus');
     await openPicker.click();
     check(await picker.getByRole('checkbox',{name:'Clip 1',exact:true}).isDisabled(),label+' picker disables videos already in this playlist');
     if(name!=='desktop')check(await picker.evaluate(element=>element.getBoundingClientRect().bottom<=document.querySelector('.mobile-nav').getBoundingClientRect().top),

@@ -74,7 +74,17 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
       if(additions)requestAnimationFrame(()=>document.getElementById('playlist-add-videos')?.focus({preventScroll:true}));
     }
   });
-  const closePicker=()=>{setAdding(false);save.reset();addVideos.current?.focus({preventScroll:true});};
+  const closePicker=()=>{
+    setAdding(false);
+    save.reset();
+    requestAnimationFrame(()=>{
+      // The trigger can still be inert until the dialog unmounts.
+      // Do not take focus from a control activated outside the picker.
+      if(document.activeElement===document.body||document.activeElement?.closest('#playlist-video-picker')) {
+        addVideos.current?.focus({preventScroll:true});
+      }
+    });
+  };
   const play = (index: number, mode: 'resume' | 'restart' | 'shuffle' = 'resume') => {
     if (dirty) { setNotice('Save your changes before starting playback.'); return; }
     const shuffle = mode === 'shuffle';
