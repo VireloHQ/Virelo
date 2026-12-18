@@ -31,6 +31,8 @@ export function WatchView() {
   const queueEnabled = Boolean(searchParams.queue || searchParams.playlistId || seriesQueue || searchParams.resumeSession);
   const resumeQ = useQuery({ queryKey: ['queue-session', searchParams.resumeSession], queryFn: async ({ signal }) => { await waitForQueueSessionWrites(client, searchParams.resumeSession!); if (signal.aborted) throw signal.reason; return api.queueSession(searchParams.resumeSession!); }, enabled: Boolean(searchParams.resumeSession), staleTime: 0, refetchOnMount: 'always' });
   const playlistId = searchParams.resumeSession ? resumeQ.data?.playlistId : searchParams.playlistId;
+  // Play all starts a new run. A saved Continue Watching session always uses normal resume rules.
+  const restartPlaylist = Boolean(playlistId && !searchParams.resumeSession && searchParams.restartPlaylist);
   const playlistQ = useQuery({ queryKey: ['playlist', playlistId], queryFn: () => api.playlist(playlistId!), enabled: playlistId !== undefined, ...(searchParams.resumeSession ? { staleTime: 0, refetchOnMount: 'always' as const } : {}) });
   const queueLayout = useQueueLayout(state => state.layout);
   const settingsQ = useQuery({ queryKey: ['settings'], queryFn: api.settings });
@@ -54,9 +56,9 @@ export function WatchView() {
     const retry = () => { if (searchParams.resumeSession) void resumeQ.refetch(); if (playlistId) void playlistQ.refetch(); else if (!searchParams.resumeSession) void queueQ.refetch(); };
     if (error && (!source || searchParams.resumeSession)) return <div className="watch-empty" role="alert"><h1>{t("Could not load queue")}</h1><p>{t(error.message)}</p><button onClick={retry}>{t("Try again")}</button></div>;
     if (!source || settingsQ.isPending || searchParams.resumeSession && (!resumeQ.isFetchedAfterMount || playlistId && !playlistQ.isFetchedAfterMount)) return <PageSkeleton kind="watch" queueLayout={queueLayout}/>;
-    return <QueuedWatch key={JSON.stringify([mediaId, searchParams.search, searchParams.folder, searchParams.exactFolder, searchParams.libraryId, searchParams.seriesTitle, searchParams.sort, searchParams.favorites, searchParams.playlistId, searchParams.resumeSession])}
+    return <QueuedWatch key={JSON.stringify([mediaId, searchParams.search, searchParams.folder, searchParams.exactFolder, searchParams.libraryId, searchParams.seriesTitle, searchParams.sort, searchParams.favorites, searchParams.playlistId, searchParams.resumeSession, restartPlaylist])}
       source={source} initialId={Number(mediaId)} behavior={settingsQ.data?.queueBehavior ?? 'auto'} shuffle={searchParams.sort === 'random'}
-      saved={resumeQ.data?.state} resumeKey={searchParams.resumeSession} queueResumePosition={settingsQ.data?.queueResumePosition ?? false}
+      saved={resumeQ.data?.state} resumeKey={searchParams.resumeSession} queueResumePosition={settingsQ.data?.queueResumePosition ?? false} restartPlaylist={restartPlaylist}
       playlist={playlistId ? playlistQ.data : undefined} refreshError={error?.message} onRetry={retry}/>;
   }
   if (itemQ.isError) return <div className="watch-empty"><h1>{t("Video unavailable")}</h1><p>{t(itemQ.error.message)}</p><button onClick={() => void itemQ.refetch()}>{t("Try again")}</button></div>;
@@ -66,7 +68,7 @@ export function WatchView() {
   </>}</div>;
 }
 
-function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshError, onRetry, saved, resumeKey, queueResumePosition }: { source: MediaItem[]; initialId: number; behavior: QueueBehavior; shuffle: boolean; playlist?: PlaylistDetail; refreshError?: string; onRetry: () => void; saved?: SavedQueueState; resumeKey?: string; queueResumePosition: boolean }) {
+function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshError, onRetry, saved, resumeKey, queueResumePosition, restartPlaylist }: { source: MediaItem[]; initialId: number; behavior: QueueBehavior; shuffle: boolean; playlist?: PlaylistDetail; refreshError?: string; onRetry: () => void; saved?: SavedQueueState; resumeKey?: string; queueResumePosition: boolean; restartPlaylist: boolean }) {
   useLocale();
   const { queue, items, activeIndex, update, select } = usePlaybackQueue(source, initialId, shuffle, saved);
   const minimized=usePlaybackDock()?.minimized;
@@ -93,7 +95,7 @@ function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshEr
   };
   return <div className="watch-view has-queue" data-queue-layout={layout}>
     <div className="watch-main">
-      <Player item={current} queue={items} queueIndex={activeIndex} onEnded={() => advance(1, true)} resumeFromHistory={resumeFromHistory}
+      <Player item={current} queue={items} queueIndex={activeIndex} onEnded={() => advance(1, true)} resumeFromHistory={!restartPlaylist && resumeFromHistory}
         onNext={() => advance(1)} onPrev={() => advance(-1)}
         canGoNext={items.length > 1 && (activeIndex < items.length - 1 || wraps)} canGoPrev={items.length > 1 && (activeIndex > 0 || wraps)}
         repeatMode={repeat} onRepeatChange={setRepeatOverride} shuffled={queue.shuffled} onShuffle={()=>update(toggleQueueShuffle)} autoPlay/>

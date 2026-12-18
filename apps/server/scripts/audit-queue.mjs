@@ -152,6 +152,11 @@ try {
       await settle(page);
     };
     const reset = async () => { await queue.getByRole('button', { name: 'Queue options', exact: true }).click(); await page.getByRole('menuitem', { name: 'Reset queue', exact: true }).click(); await settle(page); };
+    const checkCurrentThumbnail = async layout => {
+      const current = queue.locator('.playback-queue-item[aria-current="true"]');
+      await current.getByText('Now playing',{exact:true}).waitFor();
+      check(await current.locator('.playback-queue-art svg').count()===0, label+' '+layout+' shows Now playing without an overlay');
+    };
     if (scenario.name==='desktop') {
       await page.evaluate(prefix=>window.__router.navigate({to:prefix+'/watch/1',search:{queue:false}}),prefix);
       await page.waitForFunction(()=>{const video=document.querySelector('.watch-view:not(.has-queue) .player video');return video&&!video.paused&&video.currentTime>.1;});
@@ -160,6 +165,7 @@ try {
     }
     await queue.waitFor(); await page.waitForFunction(() => { const video=document.querySelector('.player video'); return video&&video.readyState>=2&&!video.paused&&video.currentTime>.1; });
     await auditMiniplayer(page,label+' Watch');
+    await checkCurrentThumbnail('horizontal');
     await page.locator('.player').hover();await page.locator('.player-play-button').click();
     await page.waitForFunction(()=>document.querySelector('.player video').paused);
     const watchInfo=page.getByRole('region',{name:'Video information'});
@@ -283,6 +289,7 @@ try {
     check(continuity.sameNode && continuity.sourceUnchanged && continuity.reloads === 0 && continuity.paused && continuity.loads === continuity.baseline && Math.abs(continuity.time-10)<.1, label + ' edits never reload or restart current video: ' + JSON.stringify(continuity));
     await queue.getByRole('button', { name: 'Use vertical queue', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.playback-queue')?.dataset.layout === 'vertical');
+    await checkCurrentThumbnail('vertical');
     await settle(page);
     const geometry = await page.evaluate(() => { const p = document.querySelector('.player').getBoundingClientRect(), q = document.querySelector('.playback-queue').getBoundingClientRect(); return { side: q.left >= p.right, below: q.top >= p.bottom, width: document.documentElement.scrollWidth, viewport: innerWidth }; });
     check(scenario.width >= 1200 ? geometry.side : geometry.below, label + ' vertical layout adapts beside or below the video');

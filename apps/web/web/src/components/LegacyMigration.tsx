@@ -25,7 +25,7 @@ export function LegacyMigration() {
   const old = new URL(window.location.href); old.searchParams.set('legacy', '1');
   const next = newAppUrl(window.location.href); next.pathname = '/settings'; next.search = ''; next.searchParams.set('section', 'backup'); next.searchParams.set('lang', getLocale()); next.hash = '';
   return <main className="migration-page"><section className="migration-card" aria-labelledby="migration-title">
-    <div className="migration-brand"><img src="/virelo-icon-180.png?v=ribbon-1" alt="" width={58} height={58}/><span>Virelo</span></div>
+    <div className="migration-brand"><img src="/virelo-icon-180.png?v=ribbon-3" alt="" width={58} height={58}/><span>Virelo</span></div>
     <h1 id="migration-title">{t('Virelo has moved')}</h1>
     {checking ? <p role="status"><LoadingSpinner/>{t('Checking saved data…')}</p> : <>
       <p>{t('Your library is still saved here. Export it, then import the backup at app.virelo.dev.')}</p>

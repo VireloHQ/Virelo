@@ -1,0 +1,21 @@
+.shorts-view .short-info:has(.short-playlist-link) {
+  text-shadow:0 1px 3px #0009;
+}
+@media (min-width:901px) {
+  .shorts-view .short-info:has(.short-playlist-link) {
+    /* Leave room for the playlist link even beside a tall portrait frame. */
+    --frame-start:calc((100% - var(--short-frame-width)) / 2);
+    left:max(20px,calc(var(--frame-start) - min(340px,30vw) - 28px));
+    width:clamp(150px,calc(var(--frame-start) - 48px),min(340px,30vw));
+  }
+}
+.short-playlist-link {
+  display:flex; align-items:center; gap:7px; width:fit-content; max-width:100%; min-height:36px;
+  color:var(--text-muted); font-size:.875rem; pointer-events:auto;
+}
+.short-playlist-link svg { flex:none; width:17px; height:17px; }
+.short-playlist-link span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.short-playlist-link small { flex:none; font-size:.8125rem; font-variant-numeric:tabular-nums; }
+.short-playlist-link:is(:hover,:focus-visible) { color:var(--text); }
+.short-playlist-link:is(:hover,:focus-visible) span { text-decoration:underline; }
+.short-actions button:disabled { opacity:.45; cursor:default; }

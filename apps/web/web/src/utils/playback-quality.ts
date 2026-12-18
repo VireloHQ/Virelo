@@ -1,5 +1,6 @@
 export type QualityPreference = 'auto' | 'source' | number;
 const STORAGE_KEY = 'virelo-playback-quality:v1';
+const REMOTE_KEY = 'virelo-webrtc-quality:v1';
 const LEGACY_KEY = 'virelo-playback-quality';
 let sessionPreference: QualityPreference | undefined;
 
@@ -65,4 +66,23 @@ export function boundedQualityLevel(levels: readonly {width: number; height: num
   });
   if (selected < 0) throw new Error(`No stream at or below ${qualityLabel(ceiling)} is available.`);
   return selected;
+}
+
+// WebRTC links have a different bandwidth budget from the local player.
+export function readPeerQuality():QualityPreference {
+  try { return parsePreference(window.localStorage.getItem(REMOTE_KEY)) ?? 'auto'; }
+  catch { return 'auto'; }
+}
+
+export function savePeerQuality(value:QualityPreference) {
+  try { window.localStorage.setItem(REMOTE_KEY,String(value)); } catch { /* Use this selection in memory. */ }
+}
+
+export function preferredPeerHeight(item:{size:number;duration:number|null},heights:number[],preference:QualityPreference) {
+  const original=heights[0];
+  if (preference==='source' || !item.duration || !original) return original;
+  const bitrate=item.size*8/item.duration;
+  if (preference==='auto' && bitrate<=4_000_000) return original;
+  const ceiling=preference==='auto' ? 480 : preference;
+  return heights.find(height=>height<=ceiling) ?? original;
 }

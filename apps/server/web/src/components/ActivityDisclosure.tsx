@@ -16,7 +16,7 @@ export function ActivityDisclosure({policy,compact=false}:{policy?:ActivityPolic
     return()=>{observer.disconnect();shell.style.removeProperty('--activity-notice-height');};
   },[policy?.enabled,compact]);
   if(!policy?.enabled)return null;
-  const copy=<p><Trans message="Administrators can see online status and playback, and keep sign-in, playback, account/library operations, favorites and playlist change logs for up to {value0} days ({value1} events maximum). Passwords, IP addresses and file paths are not included." values={{value0:policy.retentionDays,value1:policy.maxEvents.toLocaleString(getLocale())}}/></p>;
+  const copy=<p><Trans message="Administrators can see online status and playback, and keep sign-in, playback, account/library operations, favorites and playlist change logs for up to {value0} days ({value1} events maximum). Logs exclude passwords, IP addresses and file paths." values={{value0:policy.retentionDays,value1:policy.maxEvents.toLocaleString(getLocale())}}/> {t("Administrators can see your IP address while you are online. It is not saved in activity logs.")}</p>;
   return compact?<details ref={ref} data-notice-version={policy.revision} className="activity-disclosure activity-disclosure-compact" aria-label={t("Activity monitoring notice")}><summary><Eye aria-hidden="true"/>{t("Activity monitoring is on")} <span><Trans message="· {value0}-day history" values={{value0:policy.retentionDays}}/></span></summary>{copy}</details>:<aside className="activity-disclosure" aria-label={t("Activity monitoring notice")}><Eye aria-hidden="true"/><div><strong>{t("Activity monitoring is on")}</strong>{copy}</div></aside>;
 }
 
@@ -36,7 +36,7 @@ export function ActivityReporter({policy}:{policy?:ActivityPolicy}) {
       const notice=document.querySelector<HTMLElement>('.activity-disclosure-compact');
       if(notice?.dataset.noticeVersion!==String(policy.revision)||!notice.getClientRects().length)return;
       inFlight=true;
-      try{await api.reportActivity({...playbackActivity(),tabId,noticeVersion:policy.revision});}
+      try{await api.reportActivity({...playbackActivity(),tabId,noticeVersion:policy.revision,ipNotice:true});}
       catch{/* Monitoring must not interrupt playback or sign-in recovery. */}
       finally{inFlight=false;}
     };

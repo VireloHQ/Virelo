@@ -72,12 +72,14 @@ export class AccountActivity {
       if(!session||session.expires_at<=now||session.last_seen+day<=now||!user?.enabled||user.revision!==session.revision)this.live.delete(key);
     }
   }
-  heartbeat(user:Account,value:string,input:ActivityHeartbeat) {
+  heartbeat(user:Account,value:string,input:ActivityHeartbeat,ip?:string) {
     if(!this.acknowledge(value,user.id,input.noticeVersion))return {accepted:false};
     this.pruneLive();
     const digest=sessionDigest(value),key=digest+':'+input.tabId,previous=this.live.get(key);
     if(!previous&&(this.live.size>=1024||[...this.live.values()].filter(entry=>entry.userId===user.id).length>=32))throw new AccountError('Too many active sessions. Try again later.',429);
-    const entry={id:previous?.id??randomUUID(),userId:user.id,digest,lastSeen:Date.now(),state:input.state,mediaId:input.mediaId,position:input.position};
+    const now=Date.now();
+    const login=previous??[...this.live.values()].find(entry=>entry.digest===digest);
+    const entry={id:login?.id??randomUUID(),userId:user.id,digest,ip,connectedAt:login?.connectedAt??now,lastSeen:now,state:input.state,mediaId:input.mediaId,position:input.position};
     if(previous?.mediaId!==entry.mediaId&&previous?.mediaId!=null)this.record(user.id,'playback.stopped',null,previous.mediaId,true);
     if(entry.mediaId!==null&&(previous?.mediaId!==entry.mediaId||previous.state!==entry.state))
       this.record(user.id,entry.state==='playing'?(previous?.mediaId===entry.mediaId?'playback.resumed':'playback.started'):(previous?.mediaId===entry.mediaId?'playback.paused':'playback.opened'),null,entry.mediaId,true);
@@ -88,12 +90,31 @@ export class AccountActivity {
     const media=mediaId===null?undefined:this.catalog.getMedia(mediaId,scope);
     return {mediaId:media?.id??null,title:media?.title??(mediaId===null?null:'Unavailable or restricted video')};
   }
-  active(scope:CatalogScope):LiveActivity[] {
+  revokeSession(id:string,current:string) {
+    this.pruneLive(true);
+    const target=[...this.live.values()].find(entry=>entry.id===id);
+    if (!target || !this.policy().enabled) throw new AccountError('Session not found.',404);
+    if (target.digest===sessionDigest(current)) throw new AccountError('Use Sign out for your current session.',403);
+    this.catalog.db.prepare('DELETE FROM account_sessions WHERE digest=? AND user_id=?').run(target.digest,target.userId);
+    for (const [key,entry] of this.live) if (entry.digest===target.digest) this.live.delete(key);
+    return {userId:target.userId,digest:target.digest};
+  }
+  active(scope:CatalogScope,current:string):LiveActivity[] {
+    const own=sessionDigest(current);
     this.pruneLive(true);
     if(!this.policy().enabled)return [];
-    return [...this.live.values()].map(({digest,...entry})=>{
+    // Keep tab-level playback events, but display one row per sign-in.
+    const logins=new Map<string,LiveEntry>();
+    const priority={playing:2,paused:1,idle:0};
+    for(const entry of [...this.live.values()].sort((a,b)=>b.lastSeen-a.lastSeen)) {
+      const latest=logins.get(entry.digest);
+      if(!latest) logins.set(entry.digest,entry);
+      else if(priority[entry.state]>priority[latest.state])
+        logins.set(entry.digest,{...entry,lastSeen:latest.lastSeen,ip:latest.ip});
+    }
+    return [...logins.values()].map(({digest,...entry})=>{
       const user=this.accounts.get(entry.userId)!;
-      return {...entry,displayName:user.displayName,username:user.username,...this.visibleMedia(entry.mediaId,scope)};
+      return {...entry,current:digest===own,displayName:user.displayName,username:user.username,...this.visibleMedia(entry.mediaId,scope)};
     }).sort((a,b)=>b.lastSeen-a.lastSeen);
   }
   events(scope:CatalogScope,userId?:number,before?:number):ActivityPage {

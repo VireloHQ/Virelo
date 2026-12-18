@@ -6,6 +6,18 @@ import { AVI_MAX_FILE_BYTES } from './utils/avi';
 import type { TitleMatch, TitleQuery, VideoRevision } from './title-metadata';
 
 const DB_NAME = 'virelo-web';
+// A viewer never opens the device owner's database or file handles.
+export const viewing = typeof location !== 'undefined' && location.hash.startsWith('#share=');
+let viewerDatabase = '';
+export let viewer: {openQuality?:import('./hosting/quality').OpenQuality;collection?: import('./hosting/collections').CollectionRequest;path:string;room:string;name:string;displayName?:string;avatar?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export function clearViewerThumbnail(id:number) {
+  if (viewing) releaseMediaUrls(id);
+}
+export function bindViewer(session:NonNullable<typeof viewer>) {
+  if (!viewing) throw new Error();
+  viewer=session;
+  viewerDatabase='virelo-viewer-'+session.room+'-'+session.name;
+}
 const DB_VERSION = 4;
 const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'mpg', 'mpeg', 'ts', 'm2ts', 'flv', 'ogv', '3gp']);
 
@@ -24,6 +36,7 @@ interface StoredLibrary {
   handle?: FileSystemDirectoryHandle;
   folderLabels?: Record<string,string>;
   hideOnHome?: boolean;
+  hideInShorts?: boolean;
   metadataGrant?: string;
 }
 
@@ -42,6 +55,7 @@ interface StoredThumbnail { id: number; blob: Blob | null; version?: number; siz
 const DEFAULT_SETTINGS: Settings = {
   audioAnalysisEnabled: false,
   shortsIncludeLandscapes: false,
+  shortsResumePosition: false,
   queueBehavior: 'auto',
   queueResumePosition: false
 };
@@ -197,7 +211,8 @@ function idleScanStatus(): ScanStatus {
 
 export function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    if (viewing && !viewerDatabase) return reject(new Error('Please sign in again.'));
+    const request = indexedDB.open(viewing ? viewerDatabase : DB_NAME, DB_VERSION);
     request.onerror = () => reject(request.error ?? new Error('Could not open browser storage.'));
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -379,6 +394,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
       const duplicate=await matchingLibrary(libraries,handle.name,handle,id);
       if(duplicate)throw new Error(`This folder is already registered as "${duplicate.label}". Reconnect that library instead.`);
       // A new handle may point to a different physical folder, even if its name is the same.
+      window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
       await revokeLibraryMetadata(current);
       library=await storeHandle({...current,metadataGrant:undefined,label:current.label===current.path?handle.name:current.label,path:handle.name},handle);
       knownLibraries.set(id, library);
@@ -395,6 +411,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
     const libraries=await readAll<StoredLibrary>('libraries'),current=libraries.find(item=>item.id===id);
     if(!current)throw new Error('Library not found.');
     await matchingLibrary(libraries,label,undefined,id);
+    window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
     await revokeLibraryMetadata(current);
     library = { ...current, metadataGrant:undefined, label:current.label===current.path?label:current.label, path: label, persistent: false };
     await writeStore('libraries', library);
@@ -415,6 +432,7 @@ export async function renameLocalLibrary(id:number, value:unknown, path:unknown=
     const updated=folder?{...library,folderLabels:{...library.folderLabels,[folder]:label}}:{...library,label};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
+    if (typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
     return toLibrary(updated,await permissionState(updated)==='granted');
   });
 }
@@ -437,6 +455,7 @@ export async function removeLocalLibrary(id: number) {
 
 export async function listLocalLibraries(): Promise<Library[]> {
   const libraries = await readAll<StoredLibrary>('libraries');
+  if (viewer) return libraries.map(lib=>toLibrary(lib,true));
   knownLibraries.clear();
   for (const library of libraries) knownLibraries.set(library.id, library);
   return Promise.all(libraries.sort((a, b) => a.created_at - b.created_at).map(async (library) => toLibrary(library, await permissionState(library) === 'granted')));
@@ -446,11 +465,31 @@ export async function hiddenHomeLibraries() {
   return (await readAll<StoredLibrary>('libraries')).filter(library=>library.hideOnHome===true).map(library=>library.id);
 }
 
+export async function hiddenShortsLibraries(home:boolean) {
+  return (await readAll<StoredLibrary>('libraries')).filter(library=>library.hideInShorts===true || home&&library.hideOnHome===true).map(library=>library.id);
+}
+
 export function setHomeLibraryHidden(id:number, hidden:boolean) {
+  return setLibraryVisibility(id,'hideOnHome',hidden);
+}
+
+export function setShortsLibraryHidden(id:number, hidden:boolean) {
+  return setLibraryVisibility(id,'hideInShorts',hidden);
+}
+
+export type VisibilityField='hideOnHome'|'hideInShorts';
+
+async function setLibraryVisibility(id:number,field:VisibilityField,hidden:boolean) {
+  if (viewer?.collection) await viewer.collection({op:'visibility',libraryId:id,field,hidden});
+  await cacheLibraryVisibility(id,field,hidden);
+  if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',libraryId:id,field,hidden}}));
+}
+
+export function cacheLibraryVisibility(id:number,field:VisibilityField,hidden:boolean,valid=()=>true) {
   return editLibraries(async()=>{
     const library=await readStore<StoredLibrary>('libraries',id);
-    if(!library)throw new Error('Library not found.');
-    const updated={...library,hideOnHome:hidden};
+    if(!library || !valid())throw new Error('Library not found.');
+    const updated={...library,[field]:hidden};
     await writeStore('libraries',updated);
     knownLibraries.set(id,updated);
   });
@@ -507,7 +546,7 @@ async function revokeLibraryMetadata(library:StoredLibrary) {
 }
 
 function toLibrary(library: StoredLibrary, connected: boolean): Library {
-  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true, metadataEnabled:Boolean(library.metadataGrant) };
+  return { id: library.id, label: library.label, path: library.path, created_at: library.created_at, persistent: library.persistent, connected, folderLabels:library.folderLabels??{}, hideOnHome:library.hideOnHome===true, hideInShorts:library.hideInShorts===true, metadataEnabled:Boolean(library.metadataGrant) };
 }
 
 export async function startLocalScan() {
@@ -541,6 +580,7 @@ async function runScan(libraryIds?: number[], requestPermission = false) {
     throw error;
   }
   // Adding/reconnecting waits only for baseline metadata and thumbnails, never for loudness.
+  if (!libraryIds && typeof window!=='undefined') window.dispatchEvent(new Event('virelo-library-rescanned'));
   const status = scanStatus;
   void startAudioAnalysis(status).then(() => prepareLegacyThumbnails(status, legacyThumbnails)).catch(() => {});
 }
@@ -767,6 +807,13 @@ export async function getStoredMedia(id: number) {
   return readStore<StoredMedia>('media', id);
 }
 
+// A removed folder's numeric ID can be reused. Recheck the original registration
+// and current permission before serving even a cached File or thumbnail.
+export async function hasLibraryAccess(id:number, createdAt:number) {
+  const library = await readStore<StoredLibrary>('libraries',id);
+  return !!library && library.created_at === createdAt && await permissionState(library) === 'granted';
+}
+
 export async function hydrateMediaIds(ids: number[]): Promise<MediaItem[]> {
   const db = await openDatabase();
   return new Promise<MediaItem[]>((resolve, reject) => {
@@ -801,15 +848,20 @@ export async function saveStoredMedia(item: StoredMedia) {
 }
 
 // Read and write in the same transaction: progress, likes and resets must not overwrite each other.
-export async function updateStoredMedia(id: number, update: (item: StoredMedia) => void) {
+export function updateStoredMedia(id:number, update:(item:StoredMedia)=>void):Promise<StoredMedia>;
+export function updateStoredMedia(id:number, update:(item:StoredMedia)=>void, options:{skipMissing:true}):Promise<StoredMedia|undefined>;
+export async function updateStoredMedia(id: number, update: (item: StoredMedia) => void, options?:{skipMissing:true}) {
   const db = await openDatabase();
-  return new Promise<StoredMedia>((resolve, reject) => {
+  return new Promise<StoredMedia|undefined>((resolve, reject) => {
     const transaction = db.transaction('media', 'readwrite');
     const store = transaction.objectStore('media');
-    let result: StoredMedia;
+    let result: StoredMedia|undefined;
     const request = store.get(id);
     request.onsuccess = () => {
-      if (!request.result) { transaction.abort(); return; }
+      if (!request.result) {
+        if (!options?.skipMissing) transaction.abort();
+        return;
+      }
       result = request.result as StoredMedia;
       update(result);
       store.put(result);
@@ -977,14 +1029,18 @@ export async function hydrateMedia(item: CatalogMedia, source:'lookup'|'snapshot
   return {...(source!=='none' ? catalogMetadata(snapshot?.original??item,match) : item),thumbnail_path};
 }
 
+export async function storedThumbnail(id:number) {
+  return (await readStore<StoredThumbnail>('thumbnails', id))?.blob ?? null;
+}
+
 async function localThumbnailUrl(id: number) {
   const cached = thumbnailUrls.get(id);
   if (cached) return cached;
-  const stored = await readStore<StoredThumbnail>('thumbnails', id);
-  if (!stored?.blob) return null;
+  const blob = await storedThumbnail(id);
+  if (!blob) return null;
   const existing = thumbnailUrls.get(id);
   if (existing) return existing;
-  const url = URL.createObjectURL(stored.blob);
+  const url = URL.createObjectURL(blob);
   thumbnailUrls.set(id, url);
   return url;
 }
@@ -992,6 +1048,18 @@ async function localThumbnailUrl(id: number) {
 export function ensureLocalThumbnail(id: number, retryMissing = false): Promise<string | null> {
   const pending = thumbnailTasks.get(id);
   if (pending) return pending;
+  if (viewer) {
+    const cached=thumbnailUrls.get(id);
+    if (cached) return Promise.resolve(cached);
+    const request=viewer.thumbnail(id).then(bytes=>{
+      if (!bytes) return null;
+      const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+      thumbnailUrls.set(id,url);
+      return url;
+    }).finally(()=>thumbnailTasks.delete(id));
+    thumbnailTasks.set(id,request);
+    return request;
+  }
   const task = new Promise<string | null>(resolve => {
     const start = () => {
       activeThumbnails++;
@@ -1048,6 +1116,7 @@ async function directoryFile(handle:FileSystemDirectoryHandle,path:string) {
 }
 
 export async function localMediaFile(id: number) {
+  if (viewing) throw new Error('Video unavailable');
   let file = sessionFiles.get(id);
   if (!file) {
     const media = await getStoredMedia(id);
@@ -1063,6 +1132,10 @@ export async function localMediaFile(id: number) {
 }
 
 export async function localMediaUrl(id: number) {
+  if (viewer) {
+    if (!navigator.serviceWorker?.controller) throw new Error('Allow service workers in this browser to play shared videos.');
+    return viewer.path+id;
+  }
   const cached = mediaUrls.get(id);
   if (cached) return cached;
   const file = await localMediaFile(id);
@@ -1086,13 +1159,39 @@ export async function readSettings() {
   return {
     audioAnalysisEnabled: stored?.audioAnalysisEnabled === true,
     shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? DEFAULT_SETTINGS.shortsIncludeLandscapes,
+    shortsResumePosition: stored?.shortsResumePosition === true,
     queueBehavior: stored?.queueBehavior ?? DEFAULT_SETTINGS.queueBehavior,
     queueResumePosition: typeof stored?.queueResumePosition === 'boolean' ? stored.queueResumePosition : DEFAULT_SETTINGS.queueResumePosition
   };
 }
 
+export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'shortsResumePosition'|'queueBehavior'|'queueResumePosition'>;
+
+export function playbackPolicy(settings:PlaybackPolicy):PlaybackPolicy {
+  return {
+    shortsIncludeLandscapes:settings.shortsIncludeLandscapes,
+    shortsResumePosition:settings.shortsResumePosition === true,
+    queueBehavior:settings.queueBehavior,
+    queueResumePosition:settings.queueResumePosition
+  };
+}
+
 export async function writeSettings(settings: Partial<Settings>) {
-  if (Object.hasOwn(settings, 'queueResumePosition') && typeof settings.queueResumePosition !== 'boolean') throw new Error('Invalid settings.');
+  if (viewer?.collection) {
+    await viewer.collection({op:'policy',settings});
+    return cacheSettings(settings);
+  }
+  const next=await cacheSettings(settings);
+  if (!viewer && typeof window!=='undefined') {
+    window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',policy:playbackPolicy(next)}}));
+  }
+  return next;
+}
+
+export async function cacheSettings(settings: Partial<Settings>) {
+  for (const key of ['queueResumePosition','shortsResumePosition'] as const) {
+    if (Object.hasOwn(settings,key) && typeof settings[key] !== 'boolean') throw new Error('Invalid settings.');
+  }
   const next = { ...await readSettings(), ...settings };
   next.audioAnalysisEnabled = next.audioAnalysisEnabled === true;
   await writeStore('settings', next, 'current');

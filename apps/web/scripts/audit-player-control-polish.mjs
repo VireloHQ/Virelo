@@ -1,4 +1,5 @@
 import { sharedModuleBase } from '../../../scripts/vite-audit-url.mjs';
+import { auditPlayerToolbarFit } from '../../../scripts/audit-player-toolbar-fit.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {mkdtemp,readFile} from 'node:fs/promises';
@@ -38,6 +39,7 @@ try{
       const createRoot=dom.createRoot||dom.default.createRoot;
       const {QueryClient,QueryClientProvider}=await import(imports.find(url=>url.includes('react-query')));
       const {PlayerControls}=await import(shared+'components/PlayerControls.tsx');
+      const {useFullscreenAction}=await import(shared+'hooks/useFullscreenAction.tsx');
       const {PlayerActionMenu}=await import(shared+'components/PlayerActionMenu.tsx');
       const {PlaybackSettingsMenu}=await import(shared+'components/PlaybackSettingsMenu.tsx');
       const {RepeatControl}=await import(shared+'components/RepeatControl.tsx');
@@ -51,19 +53,23 @@ try{
       const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
       client.setQueryData(['appearance'],window.__appearance);window.__client=client;
       function Fixture(){
+        const [extraTools,setExtraTools]=React.useState(false);
         const [repeat,setRepeat]=React.useState('off'),[paused,setPaused]=React.useState(true),[hasQueue,setHasQueue]=React.useState(true);
         const [visible,setVisible]=React.useState(true),[volume,setVolume]=React.useState(.6),[muted,setMuted]=React.useState(false);
-        const [position,setPosition]=React.useState(null),player=React.useRef(null);
+        const [position,setPosition]=React.useState(null),player=React.useRef(null),video=React.useRef(null);
+        const fullscreenAction=useFullscreenAction(player,video);
         const settings=context=>React.createElement(PlaybackSettingsMenu,{unified:true,context,
           audioTracks:[],subtitleTracks:[],selectedAudio:null,selectedSubtitle:null,selectedQuality:null,qualityPreference:'source',
           qualityOptions:[{height:1080,label:'1080p',bitrate:5000000},{height:720,label:'720p',bitrate:2800000}],
           onSelectAudio:()=>{},onSelectSubtitle:()=>{},onSelectQuality:()=>{window.__qualityChanges=(window.__qualityChanges||0)+1;}});
-        window.__setRepeat=setRepeat;window.__setQueue=setHasQueue;window.__setControlsVisible=setVisible;
+        window.__setRepeat=setRepeat;window.__setQueue=setHasQueue;window.__setControlsVisible=setVisible;window.__setExtraTools=setExtraTools;
         return React.createElement('div',{className:'app-shell'},
           React.createElement('div',{className:'player has-queue'+(visible?' controls-visible':''),ref:player,tabIndex:0,style:{width:'min(1100px,100%)',margin:'24px auto'},
             onContextMenu:event=>{event.preventDefault();setPosition({x:event.clientX,y:event.clientY});}},
-            React.createElement(PlayerControls,{current:10,duration:120,paused,busy:false,visible,volume,muted,pip:false,pipSupported:false,canGoPrev:true,canGoNext:true,hasQueue,
-              repeat,onRepeat:setRepeat,onToggle:()=>setPaused(value=>!value),onSeek:()=>{},onSeekBy:()=>{},onPrev:()=>{},onNext:()=>{},onShuffle:()=>{},onVolume:setVolume,onMute:()=>setMuted(value=>!value),onFullscreen:()=>{},onPip:()=>{},favorite:null,settings:settings(false)}),
+            React.createElement('video',{ref:video,hidden:true}),
+            React.createElement(PlayerControls,{current:10,duration:120,paused,busy:false,visible,volume,muted,pip:false,pipSupported:extraTools,canGoPrev:true,canGoNext:true,hasQueue,
+              repeat,onRepeat:setRepeat,onToggle:()=>setPaused(value=>!value),onSeek:()=>{},onSeekBy:()=>{},onPrev:()=>{},onNext:()=>{},onShuffle:()=>{},onVolume:setVolume,onMute:()=>setMuted(value=>!value),fullscreenAction,onPip:()=>{},
+              favorite:extraTools?React.createElement('button',{type:'button','aria-label':'Favorite'}):null,settings:settings(false)}),
             position&&React.createElement(PlayerActionMenu,{position,label:'Video actions',returnFocus:player.current,onClose:()=>setPosition(null),
               actions:[{label:'Play',action:()=>{}},{label:'Settings',content:settings(true)}]})),
           React.createElement('div',{className:'playback-queue-nav',style:{margin:'16px'}},React.createElement(RepeatControl,{mode:repeat,hasQueue:true,onChange:setRepeat,queueOnly:true})));
@@ -72,12 +78,21 @@ try{
     }, sharedModuleBase);
     await page.locator('.player-controls').waitFor();
     await page.evaluate(()=>document.fonts.ready);
+    if(!touch)await auditPlayerToolbarFit(page,check);
     const volumeTrigger=page.getByRole('button',{name:'Volume',exact:true});
     const volumePanel=page.getByRole('dialog',{name:'Volume',exact:true});
     const volumeOverlay=page.locator('.player-volume-popover');
     // Let Playwright wait for the current target after fullscreen or popover layout changes.
     const press=(target,position)=>touch?target.tap({position}):target.click({position});
     await page.emulateMedia({reducedMotion:'reduce'});
+    const expand=page.getByRole('button',{name:'Fullscreen',exact:true}),restore=page.getByRole('button',{name:'Exit fullscreen',exact:true});
+    const expandIcon=await expand.locator('svg').innerHTML();
+    await (touch?expand.tap():expand.click());
+    await restore.waitFor();
+    check(await restore.locator('svg').innerHTML()!==expandIcon,'fullscreen uses an inward icon and the Exit fullscreen label');
+    await (touch?restore.tap():restore.click());
+    await expand.waitFor();
+    check(await expand.locator('svg').innerHTML()===expandIcon&&await page.evaluate(()=>!document.fullscreenElement),'the restore button returns to windowed controls');
     await press(volumeTrigger);
     await volumePanel.waitFor();
     await page.waitForFunction(()=>{
@@ -237,7 +252,11 @@ try{
         check(await page.evaluate(()=>window.__qualityChanges)>before,'context submenu selects quality without using the toolbar menu');
         await page.keyboard.press('Escape');
         await page.locator('.player-action-menu').waitFor({state:'hidden'});
-        if(fullscreen)await page.evaluate(()=>document.fullscreenElement&&document.exitFullscreen());
+        if(fullscreen){
+          await page.evaluate(()=>document.fullscreenElement&&document.exitFullscreen());
+          await expand.waitFor();
+          check(await expand.locator('svg').innerHTML()===expandIcon,'browser fullscreen exit restores the outward icon');
+        }
       }
     }
     check(errors.length===0,(touch?'touch':'desktop')+' has no browser exceptions: '+errors.join('; '));

@@ -194,6 +194,22 @@ jobs:
       - run: node scripts/audit-browser-backup.mjs
       - run: node scripts/audit-browser-streaming.mjs
       - run: npm run build
+      - name: Verify WebRTC invitation moderation and Auto Host
+        timeout-minutes: 3
+        run: |
+          export VIRELO_HOST_TEST=http://127.0.0.1:8873
+          export VIRELO_WEBRTC_MODERATION_TOKEN="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+          echo "::add-mask::$VIRELO_WEBRTC_MODERATION_TOKEN"
+          log="$RUNNER_TEMP/virelo-local-moderation.log"
+          node ../../node_modules/wrangler/bin/wrangler.js dev --local --ip 127.0.0.1 --port 8873 \
+            --show-interactive-dev-session=false --log-level error \
+            --persist-to "$RUNNER_TEMP/virelo-local-moderation" \
+            --var "VIRELO_WEBRTC_MODERATION_TOKEN:$VIRELO_WEBRTC_MODERATION_TOKEN" >"$log" 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 24 --retry-connrefused --retry-delay 1 --max-time 3 "$VIRELO_HOST_TEST/app" >/dev/null || { cat "$log"; exit 1; }
+          node scripts/audit-hosting-moderation.mjs
+          node scripts/audit-auto-host.mjs
       - run: node scripts/audit-route-recovery.mjs
         env:
           VIRELO_AUDIT_MODE: web

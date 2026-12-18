@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.11.0
+
+- Open a saved playlist in Shorts to swipe through its videos.
+- Open the profile menu beside Settings to manage your account or sign out. Choose a face and background color or crop a custom picture. Administrators can set pictures when creating or editing accounts.
+- With activity monitoring enabled, administrators can see active sessions and their IP addresses in **Settings → Activity**. Sign out one session to stop its streams and sign out all tabs sharing that login. Other logins stay active.
+- Settings keeps the selected section in view and uses a single focus outline for controls.
+
+Stop the previous server and start 0.11.0 with the same data directory to keep your accounts and libraries.
+
+## 0.10.0
+
+- Return to the folder you were browsing in Library after opening a video or visiting another screen. Folder history stays in the current tab; a reload starts fresh.
+- Choose which libraries appear in **Settings → Shorts**. All libraries are included by default. Excluding one hides it from the feed and the Shorts shelf on Home, without changing the orientation setting or removing videos from Library.
+- Manage approved stream origins in **Settings → Live TV** as a server administrator. The player explains when a source is blocked. An optional DNS retry for approved public sources is off by default. A channel that is actually playing takes precedence over its earlier check result.
+- Right-click a Live TV channel to play or check it, or edit the name and link of a single-stream source.
+- Keep the video moving between the full-size player and the miniplayer while playback continues. Fullscreen uses the browser's native transitions; its button changes icon when you enter or exit.
+- Keep playback tools on one row while they fit. Use a neutral highlight and the **Now playing** label on the current queue row, without a play icon over its thumbnail.
+- Update browser UI and build dependencies, and the bundled minimatch version.
+
+Stop the old server and start 0.10.0 with the same data directory to keep your accounts and libraries.
+
 ## 0.9.1
 
 - The player volume panel now matches the playback settings menu, closes on outside presses, and disappears with the controls.

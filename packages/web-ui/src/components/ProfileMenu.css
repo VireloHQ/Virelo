@@ -1,0 +1,41 @@
+.topbar-actions .button.profile-trigger {
+  flex:none; width:48px; min-width:48px; min-height:48px; height:48px; padding:0;
+  border-radius:12px; color:var(--text-muted); background:transparent;
+}
+.topbar-actions .profile-trigger:hover,.topbar-actions .profile-trigger[aria-expanded=true] {color:var(--text);background:var(--control-hover);}
+.profile-trigger>svg {width:28px!important;height:28px!important;}
+.profile-trigger .profile-avatar svg {width:100%!important;height:100%!important;}
+.profile-popover { --anchored-menu-surface:#1c1b20;width:min(278px,calc(100vw - 24px));border:1px solid #37363d;background:var(--anchored-menu-surface);color:#f5f5f7;border-radius:14px;box-shadow:0 14px 40px #0006;padding:0;overflow:visible; }
+.profile-menu { display:grid;gap:2px;padding:7px; }
+.profile-menu .profile-identity { padding:9px 10px 15px;border-bottom:1px solid #38373e;margin-bottom:4px; }
+.profile-menu strong,.profile-menu small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.profile-menu strong {font-size:16px;font-weight:600;}
+.profile-menu small {font-size:13px;color:#bbb8c3;margin-top:2px;}
+.profile-menu .button { justify-content:flex-start;width:100%;height:auto;min-height:44px;gap:12px;border-radius:8px;padding:8px 12px;font-size:14px;font-weight:500;white-space:normal;text-align:start; }
+.profile-menu .profile-signout {color:#e2dfea;}
+.profile-menu .button > svg { flex:none; width:20px; height:20px; color:var(--text-muted); }
+.profile-menu .button:is(:hover,:focus-visible) > svg { color:currentColor; }
+.profile-menu [role=alert] {padding:8px;color:#ffb4ab;}
+.app-shell .topbar-actions {flex-shrink:0;gap:4px;}
+.app-shell:not([data-navigation="sidebar"]) .desktop-nav {min-width:0;overflow-x:auto;}
+.app-shell:not([data-navigation="sidebar"]) .desktop-nav :is(a,button) {flex:none;}
+@media(min-width:901px) and (max-width:1200px) {
+  .app-shell:not([data-navigation="sidebar"]) .topbar-inner {gap:20px;}
+  .app-shell:not([data-navigation="sidebar"]) .desktop-nav {gap:18px;}
+}
+@media(max-width:900px) {
+  .app-shell .topbar-actions { gap:0; }
+  .app-shell .topbar-actions:has(.header-search-shell.open) .communication-trigger {visibility:hidden;}
+  .app-shell .topbar-actions .header-search-shell.open {--search-expanded-width:min(360px,calc(100vw - 2 * var(--app-gutter) - 52px));}
+}
+@media(max-width:600px) {
+  .app-shell .topbar-inner:has(.header-search-shell.open) .brand { visibility:hidden; }
+}
+@media(max-width:360px) {
+  .app-shell .topbar-inner {gap:6px; padding-inline:12px;}
+  .app-shell .topbar-inner .brand {gap:5px;font-size:21px;}
+}
+
+.app-shell .topbar-actions .settings-button svg {width:26px!important;height:26px!important;}
+.app-shell .profile-trigger:is(:hover,[aria-expanded=true]):not(:focus-visible) .profile-avatar {box-shadow:0 0 0 2px #ffffffad;}
+.profile-menu .button:hover {background:#ffffff0f;}

@@ -6,11 +6,19 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createVireloServer } from '../dist/server.js';
-import { hashPassword, verifyPassword, sessionDigest } from '../dist/accounts.js';
+import { hashPassword, verifyPassword, sessionDigest, validAvatar } from '../dist/accounts.js';
 import { attachmentHeader } from '../dist/download.js';
 
 process.env.VIRELO_LOG_LEVEL = 'silent';
 const password = 'A private test passphrase 2026';
+
+test('profile pictures accept known faces and reject external or malformed image sources',()=>{
+  assert.equal(validAvatar('2-d64f8f'),true);
+  for(const bad of [null,{},'6-123456','3-blue','https://example.org/me.png','data:image/svg+xml,<svg/>',
+    'data:image/jpeg;base64,/9j/AA==','data:image/jpeg;base64,'+'A'.repeat(12288)]) {
+    assert.equal(validAvatar(bad),false);
+  }
+});
 const cookieOf = response => { assert.ok(response.headers['set-cookie']); return response.headers['set-cookie'].split(';')[0]; };
 
 test('attachment names keep Unicode and use safe ASCII headers',()=>{
@@ -87,8 +95,12 @@ test('accounts enforce authentication, catalog privacy and administrative bounda
     assert.equal((await call('PATCH','/api/accounts/not-an-id',{},ownerCookie)).statusCode,400);
   });
   await t.test('new accounts default to no libraries and cannot administer the server',async()=>{
-    const result=await call('POST','/api/accounts',{username:'viewer',password},ownerCookie);
+    const result=await call('POST','/api/accounts',{username:'viewer',password,avatar:'3-13a388'},ownerCookie);
     assert.equal(result.statusCode,201,result.body);viewerId=result.json().id;
+    assert.equal(result.json().avatar,'3-13a388');
+    assert.equal((await call('PATCH','/api/accounts/'+viewerId,{avatar:'https://example.org/pic'},ownerCookie)).statusCode,400);
+    assert.equal(accounts.get(viewerId).avatar,'3-13a388');
+    assert.equal(accounts.get(viewerId).revision,result.json().revision);
     assert.equal(result.json().allLibraries,false);assert.deepEqual(result.json().libraryIds,[]);
     assert.ok(!result.body.includes('password_hash'));
     viewerCookie=await login('VIEWER');

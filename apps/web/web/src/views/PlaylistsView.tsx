@@ -1,9 +1,10 @@
 import { t, useLocale } from '../i18n';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Input } from '@heroui/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { ListPlus, Play, Shuffle } from '@phosphor-icons/react';
+import { ListPlus } from '@phosphor-icons/react';
+import { PlaylistPlaybackActions } from '@virelo/web-ui/components/PlaylistPlaybackActions.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { api } from '../api';
 import { PageSkeleton } from '@virelo/web-ui/components/PageSkeleton.tsx';
@@ -60,6 +61,8 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
   const navigate = useNavigate(), client = useQueryClient();
   const [name, setName] = useState(playlist.name), [notice, setNotice] = useState('');
   const [adding,setAdding] = useState(false);
+  const [animatePicker,setAnimatePicker] = useState(false);
+  const addVideos=useRef<HTMLButtonElement>(null);
   const { queue, items, update } = usePlaybackQueue(playlist.items, playlist.items[0]?.id ?? 0);
   const dirty = name.trim() !== playlist.name || items.length !== playlist.items.length || items.some((item, index) => item.id !== playlist.items[index]?.id);
   const save = useMutation({
@@ -72,16 +75,29 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
       if(additions)requestAnimationFrame(()=>document.getElementById('playlist-add-videos')?.focus({preventScroll:true}));
     }
   });
-  const closePicker=()=>{setAdding(false);save.reset();document.getElementById('playlist-add-videos')?.focus({preventScroll:true});};
-  const play = (index = 0, shuffle = false) => {
+  const closePicker=()=>{
+    setAdding(false);
+    save.reset();
+    requestAnimationFrame(()=>{
+      // The trigger can still be inert until the dialog unmounts.
+      // Do not take focus from a control activated outside the picker.
+      if(document.activeElement===document.body||document.activeElement?.closest('#playlist-video-picker')) {
+        addVideos.current?.focus({preventScroll:true});
+      }
+    });
+  };
+  const play = (index: number, mode: 'resume' | 'restart' | 'shuffle' = 'resume') => {
     if (dirty) { setNotice('Save your changes before starting playback.'); return; }
+    const shuffle = mode === 'shuffle';
     const selected = items[shuffle ? Math.floor(Math.random() * items.length) : index];
-    if (selected) void navigate({ to: '/app/watch/$mediaId', params: { mediaId: String(selected.id) }, search: { queue: true, playlistId: playlist.id, sort: shuffle ? 'random' : undefined } });
+    if (selected) void navigate({ to: '/app/watch/$mediaId', params: { mediaId: String(selected.id) }, search: { queue: true, playlistId: playlist.id, restartPlaylist: mode === 'restart' || undefined, sort: shuffle ? 'random' : undefined } });
   };
   return <div className="content-view playlist-editor">
     <Link className="playlist-back" to="/app/playlists">{t("All playlists")}</Link>
     <header className="content-heading"><div><h1>{playlist.name}</h1><p>{t('{count} videos',{count:playlist.itemCount})}</p></div>
-      <div className="heading-controls"><Button isDisabled={!items.length || dirty} onPress={() => play()}><Play weight="fill"/> {t("Play all")}</Button><Button variant="secondary" isDisabled={items.length < 2 || dirty} onPress={() => play(0, true)}><Shuffle/> {t("Shuffle")}</Button></div>
+      <PlaylistPlaybackActions count={items.length} disabled={dirty || save.isPending}
+        onPlay={shuffle => play(0, shuffle ? 'shuffle' : 'restart')}
+        onShorts={() => void navigate({ to: '/app/shorts', search: { playlistId: playlist.id } })}/>
     </header>
     <form className="playlist-create" onSubmit={event => { event.preventDefault(); if (dirty && !save.isPending) save.mutate(); }}>
       <label className="playlist-field"><span>{t("Playlist name")}</span><Input aria-label={t("Playlist name")} maxLength={100} value={name} onChange={event => setName(event.target.value)}/></label>
@@ -91,10 +107,12 @@ function PlaylistEditor({ playlist, reload }: { playlist: PlaylistDetail; reload
     {notice && <p className="playlist-notice" role="status">{t(notice)}</p>}
     {playlist.unavailableCount > 0 && <p className="playlist-notice">{t('{count} videos are unavailable. Check library access.',{count:playlist.unavailableCount})}</p>}
     <PlaybackQueue editing items={items} activeIndex={-1} repeatMode="off" onRepeatChange={() => {}} onSelect={index => play(index)} state={queue} onEdit={update}
-      headerActions={<Button id="playlist-add-videos" variant="secondary" className="playlist-add-videos" aria-expanded={adding} aria-controls={adding?'playlist-video-picker':undefined}
-        isDisabled={save.isPending} onPress={()=>adding?closePicker():setAdding(true)}><ListPlus aria-hidden="true"/><span>{t("Add videos")}</span></Button>}
-      feedback={adding&&<PlaylistVideoPicker items={items} capacity={MAX_PLAYLIST_ITEMS-items.length-playlist.unavailableCount} dirty={dirty}
-        pending={save.isPending} error={save.error} onClose={closePicker} onAdd={ids=>save.mutate(ids)}/>}/>
+      headerActions={<Button ref={addVideos} id="playlist-add-videos" variant="secondary" className="playlist-add-videos" aria-haspopup="dialog" aria-expanded={adding} aria-controls={adding?'playlist-video-picker':undefined}
+        isDisabled={save.isPending} onPressStart={event=>setAnimatePicker(['mouse','touch','pen'].includes(event.pointerType))}
+        onPress={()=>adding?closePicker():setAdding(true)}><ListPlus aria-hidden="true"/><span>{t("Add videos")}</span></Button>}
+      />
+    {adding&&<PlaylistVideoPicker anchorRef={addVideos} animate={animatePicker} items={items} capacity={MAX_PLAYLIST_ITEMS-items.length-playlist.unavailableCount} dirty={dirty}
+      pending={save.isPending} error={save.error} onClose={closePicker} onAdd={ids=>save.mutate(ids)}/>}
     <footer className="playlist-management">
       <span role="status">{dirty ? t("Unsaved changes") : t("All changes saved")}</span>
       <div><ConfirmationDialog triggerLabel={t("Reload playlist")} title={t("Reload playlist?")} confirmLabel={t("Reload")} onConfirm={reload}><p>{t("Discard unsaved changes and reload?")}</p></ConfirmationDialog>

@@ -1,3 +1,4 @@
+import { viewing } from '../local-library';
 import { t, useLocale } from '../i18n';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -16,7 +17,8 @@ import { useLibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
 import { LibraryFolderButton } from '@virelo/web-ui/components/LibraryFolderButton.tsx';
 import { libraryFolderChildren, folderDisplayName } from '@virelo/web-ui/utils/library-folder-children.ts';
 import { LibraryExplorer } from '@virelo/web-ui/components/LibraryExplorer.tsx';
-import { explorerFolders, navigateLibraryHistory, type LibraryLocation } from '@virelo/web-ui/utils/library-explorer.ts';
+import { explorerFolders } from '@virelo/web-ui/utils/library-explorer.ts';
+import { useLibraryHistory } from '@virelo/web-ui/components/LibraryHistory.tsx';
 
 import type { Library, SortKey } from '../types';
 
@@ -36,18 +38,16 @@ export function LibraryView() {
   const searchQuery = search.trim();
   const searching = searchQuery.length > 0;
   const layout=useLibraryLayout(state=>state.layout);
-  const [history,setHistory]=useState<{items:LibraryLocation[];index:number}>({items:[{libraryId:null,folder:null}],index:0});
-  const {libraryId,folder}=history.items[history.index];
-  const goTo=(next:LibraryLocation)=>setHistory(current=>navigateLibraryHistory(current,next));
-  const setFolder=(next:string|null)=>goTo({libraryId,folder:next});
   const [sort, setSort] = useState<SortKey>('title');
   const [sortSeed]=useState(()=>Math.floor(Math.random()*4294967296));
   const navigate = useNavigate();
-  const canRename = true;
+  const canRename = !viewing;
   const addFolder = useAddVideoFolder();
 
   const librariesQ = useQuery({queryKey:['libraries'],queryFn:api.libraries});
   const foldersQ = useQuery({queryKey:['folders'],queryFn:api.folders});
+  const {location:{libraryId,folder},goTo,canBack,canForward,onBack,onForward}=useLibraryHistory(librariesQ.data);
+  const setFolder=(next:string|null)=>goTo({libraryId,folder:next});
   const libraries = librariesQ.data ?? [];
   const explorer=layout==='explorer';
   const activeLibraryId = libraryId ?? (!explorer&&libraries.length === 1 ? libraries[0].id : null);
@@ -98,7 +98,7 @@ export function LibraryView() {
       media.length ? <div className="media-grid">{media.map(item=><MediaCard key={item.id} item={item}/>)}</div> :
       (searching || emptyLibrary || emptyFolder) && <MediaEmptyState fill={!explorer || noLibraries} kind={searching?'search':'folder'} title={t(searching?"No matches":"No videos found")}>
         {searching ? <Button variant="secondary" onPress={()=>clearSearch('')}>{t("Clear search")}</Button> :
-          emptyLibrary && <>
+          emptyLibrary && !viewing && <>
             <p>{t("Videos will appear here after you add a folder.")}</p>
             <Button isPending={addFolder.isPending} onPress={()=>addFolder.mutate()}>{t("Choose folder")}</Button>
             {addFolder.error && addFolder.error.name !== 'AbortError' && <p role="alert" className="error-copy">{t(addFolder.error.message)}</p>}
@@ -119,9 +119,7 @@ export function LibraryView() {
 
     {(librariesQ.isError||foldersQ.isError)&&<div className="error-copy" role="alert"><p>{librariesQ.error?t('Could not load libraries. {value0}',{value0:t(librariesQ.error.message)}):t('Could not load folders. {value0}',{value0:t(foldersQ.error!.message)})}</p><Button variant="secondary" onPress={()=>void Promise.all([librariesQ.refetch(),foldersQ.refetch()])}>{t('Try again')}</Button></div>}
     {explorer&&!noLibraries?<LibraryExplorer roots={tree.roots} nodes={tree.nodes} location={{libraryId:activeLibraryId,folder}} canRename={canRename} searching={searching}
-      canBack={history.index>0} canForward={history.index<history.items.length-1}
-      onBack={()=>setHistory(current=>({...current,index:Math.max(0,current.index-1)}))}
-      onForward={()=>setHistory(current=>({...current,index:Math.min(current.items.length-1,current.index+1)}))}
+      canBack={canBack} canForward={canForward} onBack={onBack} onForward={onForward}
       onNavigate={goTo}>{videos}</LibraryExplorer>:<>
     {!searching&&libraries.length > 0 && <nav className="folder-nav" aria-label={t("Library selection")}>
       <FolderRow>

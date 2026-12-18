@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router';
-import { CaretRight, UserCircle } from '@phosphor-icons/react';
+import { UserCircle, UsersThree } from '@phosphor-icons/react';
+import { useNavigate } from '@tanstack/react-router';
 import { AppNavigation } from '@virelo/web-ui/components/AppNavigation.tsx';
+import { ProfileMenu } from '@virelo/web-ui/components/ProfileMenu.tsx';
 import { useAccount } from './AccountSession';
 import { NotificationBell } from './Notifications';
 import { t, useLocale } from '../i18n';
@@ -8,12 +9,11 @@ import { t, useLocale } from '../i18n';
 export function Header() {
   useLocale();
   const session=useAccount();
-  return <AppNavigation base="" notifications={<NotificationBell/>} account={session&&
-    <Link to="/settings" hash="account" aria-label={t("Account")}>
-      <span className="navigation-account-avatar"><UserCircle weight="duotone" aria-hidden="true"/></span>
-      <span className="navigation-account-copy"><strong>{session.user.displayName||session.user.username}</strong>
-        {session.user.isAdmin&&<small>{t("Administrator")}</small>}
-      </span>
-      <CaretRight className="navigation-account-arrow" aria-hidden="true"/>
-    </Link>}/>;
+  const navigate=useNavigate();
+  const settings=(hash:string)=>()=>{void navigate({to:'/settings',hash});};
+  return <AppNavigation base="" notifications={<NotificationBell/>} account={session &&
+    <ProfileMenu user={session.user} signOut={session.logout} actions={[
+      {label:t("Account"),icon:UserCircle,open:settings('account')},
+      ...(session.user.isAdmin?[{label:t("Account Manager"),icon:UsersThree,open:settings('accounts')}]:[])
+    ]}/>}/>;
 }

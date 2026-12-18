@@ -10,6 +10,7 @@ import { hashPassword } from '../dist/accounts.js';
 import { openPlaybackSetting } from './helpers/playback-settings.mjs';
 import { auditLocalization } from './helpers/localization.mjs';
 import { auditAudioMenu } from './helpers/audio-menu.mjs';
+import { checkDialogFocus } from '../../../scripts/audit-dialog-focus.mjs';
 
 process.env.VIRELO_LOG_LEVEL='silent';
 const {chromium}=createRequire(process.env.VIRELO_TEST_NODE_PACKAGE||import.meta.url)('playwright');
@@ -60,6 +61,29 @@ const auditSettingsNavigation=async(page,mode)=>{
   await page.waitForFunction(id=>document.getElementById(id)?.getAttribute('aria-current')==='page',await page.locator('.settings-nav-item').last().getAttribute('id'));
   check(await page.evaluate(count=>window.__settingsMotion.length===count,before),mode+' reduced-motion settings navigation remains immediate');
   await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize({width:1280,height:660});
+  const sidebar=page.locator('.settings-sidebar');
+  const last=sidebar.locator('.settings-nav-item').last();
+  const previous=sidebar.locator('.settings-nav-item').nth(-2);
+  const selectedFits=button=>button.evaluate(element=>{
+    const row=element.getBoundingClientRect(),bounds=element.parentElement.getBoundingClientRect();
+    return element.getAttribute('aria-current')==='page'
+      && row.top>=Math.max(0,bounds.top)-1 && row.bottom<=Math.min(innerHeight,bounds.bottom)+1;
+  });
+  await last.scrollIntoViewIfNeeded();
+  const offset=await sidebar.evaluate(el=>el.scrollTop);
+  check(offset>0 && await sidebar.evaluate(el=>getComputedStyle(el).scrollbarWidth==='none' && el.clientWidth===el.offsetWidth),
+    mode+' settings sidebar scrolls without a native scrollbar or reserved gutter');
+  for(const target of [previous,last]) {
+    await target.click();
+    await page.waitForFunction(id=>document.getElementById(id)?.matches('[aria-current="page"]'),await target.getAttribute('id'));
+    await page.locator('.settings-selection').evaluate(async el=>Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{}))));
+    check(Math.abs(await sidebar.evaluate(el=>el.scrollTop)-offset)<2 && await selectedFits(target),
+      mode+' lower settings selection stays visible without resetting the sidebar: '+await target.getAttribute('id'));
+  }
+  await page.setViewportSize({width:1024,height:480});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  check(await selectedFits(last),mode+' selected settings row stays visible when the window shrinks');
   await page.setViewportSize({width:390,height:844});
   for(const attempt of [1,2]){
     await page.getByRole('button',{name:'All settings',exact:true}).click();await first.waitFor({state:'visible'});
@@ -263,6 +287,15 @@ try{
     });
   };
   const verifyQr=async(current,expected)=>{
+    const field=current.getByLabel('Share link',{exact:true});
+    await field.focus();
+    await current.waitForFunction(()=>{
+      const input=document.querySelector('.communication-body .share-link');
+      if(!input)return false;
+      const style=getComputedStyle(input);
+      return style.boxShadow==='none' && style.outlineStyle==='solid' &&
+        parseFloat(style.outlineOffset)<=-parseFloat(style.outlineWidth);
+    });
     await current.locator('.share-qr img').evaluate(image=>image.decode());
     const result=await current.locator('.share-qr img').evaluate((image,expected)=>{
       const canvas=document.createElement('canvas'),sizes=[image.naturalWidth,256,192],decoded=[];
@@ -507,6 +540,7 @@ api.mediaSource=async id=>{if(!auditUrls.has(id))auditUrls.set(id,URL.createObje
     check(link===(mode==='web'?current.url():shareOrigin+'/watch/'+items[0].id),mode+' share link has the correct scope');
     if(mode==='web')check(await current.getByText('This video link only works in this browser profile.',{exact:false}).isVisible(),'web video link explains the browser-profile limitation');
     await verifyQr(current,link);check(true,mode+' rounded QR and embedded logo decode at three image sizes');
+    await checkDialogFocus(current,current.getByRole('dialog',{name:shareLabel,exact:true}));
     await current.getByRole('button',{name:'Copy link',exact:true}).click();check(await current.evaluate(()=>window.__copied)===link,mode+' copy action uses the displayed URL');
     await current.keyboard.press('Escape');await current.getByRole('dialog',{name:shareLabel,exact:true}).waitFor({state:'hidden'});
     if(mode==='npm')await current.unroute('**/api/share/addresses');

@@ -1,7 +1,7 @@
 import { t, useLocale } from '@edition/i18n';
 import { useId, useRef, useState } from 'react';
 import { Button, Checkbox, Switch } from '@heroui/react';
-import { CaretDown, DotsSixVertical } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, CaretDown, DotsSixVertical } from '@phosphor-icons/react';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -72,7 +72,7 @@ function HeaderSettings() {
             </ol>
           </SortableContext>
         </DndContext>
-        <div className="header-setup-footer"><Button variant="ghost" onPress={()=>updateHeader(()=>DEFAULT_HEADER)}>{t("Reset header")}</Button></div>
+        <div className="header-setup-footer"><Button variant="secondary" onPress={()=>updateHeader(()=>DEFAULT_HEADER)}><ArrowCounterClockwise aria-hidden="true"/>{t("Reset header")}</Button></div>
       </>}
     </div>
   </div>;

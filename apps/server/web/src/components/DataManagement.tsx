@@ -28,7 +28,7 @@ export function DataManagement(){
   return <section id="settings-panel-data" className="settings-card settings-section" aria-labelledby="settings-title-data">
     <div className="settings-card-head"><div><h2 id="settings-title-data" tabIndex={-1}>{t("Data management")}</h2><p>{t("Storage used by Virelo on this server, separate from your video collection.")}</p></div></div>
     <div className="data-safety"><ShieldCheck aria-hidden="true"/><p>{t("Virelo never deletes, moves, renames or changes your original video files. These controls manage Virelo data only.")}</p></div>
-    <div className="data-usage-heading"><h3>{t("Storage usage")}</h3><Button variant="ghost" isPending={usage.isFetching} onPress={()=>void usage.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh usage")}</Button></div>
+    <div className="data-usage-heading"><h3>{t("Storage usage")}</h3><Button variant="secondary" isPending={usage.isFetching} onPress={()=>void usage.refetch()}><ArrowClockwise aria-hidden="true"/> {t("Refresh usage")}</Button></div>
     {usage.isPending&&<p role="status">{t("Calculating storage usage…")}</p>}
     {usage.error&&<p className="error-copy" role="alert"><Trans message="Could not measure storage: {value0}" values={{value0:t(usage.error.message)}}/></p>}
     {usage.data&&<>

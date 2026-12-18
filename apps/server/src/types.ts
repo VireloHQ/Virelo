@@ -20,6 +20,7 @@ export interface Library {
   created_at: number;
   persistent: number;
   metadata_enabled: number;
+  hide_in_shorts: number;
 }
 
 export interface MediaRecord {
@@ -76,6 +77,7 @@ export interface AppSettings {
   tmdbApiKey: string;
   libraryWatchEnabled: boolean;
   shortsIncludeLandscapes: boolean;
+  shortsResumePosition: boolean;
   queueBehavior: QueueBehavior;
   queueResumePosition: boolean;
 }

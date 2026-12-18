@@ -4,13 +4,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import https from 'node:https';
+import dns from 'node:dns/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { createVireloServer } from '../dist/server.js';
 import { hashPassword } from '../dist/accounts.js';
 import { parseIptvChannels,IPTV_MAX_BYTES,sniffIptvManifest } from '../dist/iptv-parser.js';
-import { approvedIptvUrl,publicIptvAddress,readIptvOrigins } from '../dist/iptv-network.js';
+import { approvedIptvUrl,createIptvUpstream,IptvPolicyError,publicIptvAddress,readIptvOrigins } from '../dist/iptv-network.js';
 import { relayIptvManifest } from '../dist/iptv-manifest.js';
 
 const provider='https://channels.example';
@@ -58,11 +59,62 @@ test('connection checks identify an HLS playlist with bounded reads',async()=>{
   assert.equal(await sniffIptvManifest(async()=>Buffer.from('<html>Not a stream</html>')),false);
 });
 
+test('Live TV retries a local DNS override only when enabled, and pins only verified public records',async t=>{
+  const host=new URL(provider).hostname;
+  const ip=(address,family=4)=>({address,family});
+  let local=[ip('10.0.0.5')],v4=['8.8.8.8'],v6=null,queries=0;
+  const pinned=[];
+  const missing=()=>{throw Object.assign(new Error('no address record'),{code:'ENODATA'});};
+  t.mock.method(dns,'lookup',async (hostname,options)=>{assert.equal(hostname,host);assert.equal(options.all,true);return local;});
+  t.mock.method(dns.Resolver.prototype,'resolve4',async hostname=>{assert.equal(hostname,host);queries++;return v4??missing();});
+  t.mock.method(dns.Resolver.prototype,'resolve6',async hostname=>{assert.equal(hostname,host);return v6??missing();});
+  t.mock.method(https,'get',(url,options,callback)=>{
+    assert.equal(url.hostname,host,'TLS keeps the original provider hostname');
+    const request=new EventEmitter();
+    setImmediate(()=>options.agent.options.lookup(url.hostname,{all:true},(error,addresses)=>{
+      if(error){request.emit('error',error);return;}
+      pinned.push(addresses);
+      const response=Readable.from(master);
+      response.statusCode=200;response.headers={};
+      callback(response);
+    }));
+    return request;
+  });
+  syncBuiltinESMExports();
+  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports();});
+  const check=async enabled=>{
+    const upstream=createIptvUpstream(()=>new Set([provider]),enabled);
+    try{(await upstream.fetch(provider+'/hls',AbortSignal.timeout(3000))).response.destroy();}
+    finally{upstream.close();}
+  };
+  const blocked={statusCode:403,reason:'dns-blocked'};
+  await assert.rejects(check(false),blocked);
+  assert.equal(queries,0,'default does not retry the local DNS policy');
+  await check(true);
+  assert.deepEqual(pinned,[ [ip('8.8.8.8')] ]);
+  v6=['fd00::1'];
+  await assert.rejects(check(true),blocked);
+  v6=null;local=[ip('8.8.4.4'),ip('10.0.0.5')];
+  await assert.rejects(check(true),blocked);
+  assert.equal(queries,2,'mixed system results fail closed without rechecking');
+  local=[ip('8.8.4.4')];
+  await check(true);
+  assert.deepEqual(pinned.at(-1),[ip('8.8.4.4')]);
+  local=[ip('10.0.0.5')];v4=null;
+  await assert.rejects(check(true),blocked);
+  assert.equal(pinned.length,2,'requests are only made with verified addresses');
+});
+
 test('Live TV sources and relay sessions are private, bounded to allowed origins and stream the original segment',async t=>{
   // Act as a public upstream without using a network service or weakening the production resolver.
   const fetched=[];
   t.mock.method(https,'get',(url,options,callback)=>{
     fetched.push(url.href);
+    if(url.pathname==='/blocked-dns'){
+      const request=new EventEmitter();
+      setImmediate(()=>request.emit('error',new IptvPolicyError('dns-blocked')));
+      return request;
+    }
     const payloads={
       '/list':c,
       '/playlists/news.m3u8':master,
@@ -95,8 +147,11 @@ test('Live TV sources and relay sessions are private, bounded to allowed origins
   const viewer='virelo_session='+accounts.createSession(user);
   const prefix='/api/iptv';
   assert.equal((await call('GET',prefix+'/sources')).statusCode,401);
+  assert.equal((await call('GET',prefix+'/origins',undefined,viewer)).statusCode,403);
   assert.equal((await call('PUT',prefix+'/origins',{origins:[provider]},viewer)).statusCode,403);
+  assert.equal((await call('PUT',prefix+'/origins',{origins:[provider],dnsFallback:'true'},admin)).statusCode,400);
   assert.equal((await call('PUT',prefix+'/origins',{origins:[provider]},admin)).statusCode,200);
+  assert.deepEqual((await call('GET',prefix+'/origins',undefined,admin)).json(),{origins:[provider],dnsFallback:false});
   const directInput={name:'Direct Weather',streamUrl:provider+'/playlists/news.m3u8?key=fixture-token'};
   const beforeDirect=fetched.length;
   assert.equal((await call('POST',prefix+'/sources',{...directInput,url:provider+'/list'},viewer)).statusCode,400);
@@ -180,8 +235,24 @@ test('Live TV sources and relay sessions are private, bounded to allowed origins
   assert.equal((await call('GET',segment,undefined,viewer)).body,'generated test segment');
   const redirect=await call('POST',prefix+'/sessions',{sourceId:id,channel:1},viewer);
   assert.equal((await call('GET',redirect.json().url,undefined,viewer)).statusCode,403);
+  assert.deepEqual((await call('GET',prefix+'/sessions/'+redirect.json().id+'/status',undefined,viewer)).json(),{policyBlock:'not-allowed'});
   assert.equal((await call('POST',prefix+'/check',{sourceId:id,channel:1},viewer)).json().status,'not-allowed');
   assert.ok(fetched.every(value=>value.startsWith(provider)));
+  const blockedSource=await call('POST',prefix+'/sources',{name:'DNS status',streamUrl:provider+'/blocked-dns'},viewer);
+  const blockedProbe={sourceId:blockedSource.json().id,channel:0};
+  assert.equal((await call('POST',prefix+'/check',blockedProbe,viewer)).json().status,'dns-blocked');
+  const blockedSession=(await call('POST',prefix+'/sessions',blockedProbe,viewer)).json();
+  const statusPath=prefix+'/sessions/'+blockedSession.id+'/status';
+  assert.equal((await call('GET',blockedSession.url,undefined,viewer)).statusCode,403);
+  assert.equal((await call('GET',statusPath,undefined,admin)).statusCode,404);
+  assert.deepEqual((await call('GET',statusPath,undefined,viewer)).json(),{policyBlock:'dns-blocked'});
+  const previousFetches=fetched.length;
+  assert.equal((await call('GET',blockedSession.url,undefined,viewer)).statusCode,403);
+  assert.equal(fetched.length,previousFetches,'a terminal policy failure stops relay retries');
+  assert.equal((await call('PUT',prefix+'/origins',{origins:[provider],dnsFallback:true},admin)).statusCode,200);
+  assert.deepEqual((await call('GET',prefix+'/origins',undefined,admin)).json(),{origins:[provider],dnsFallback:true});
+  assert.deepEqual((await call('GET',prefix+'/sources/'+blockedProbe.sourceId,undefined,viewer)).json().checks,[],'DNS policy changes discard old checks');
+  assert.equal((await call('GET',statusPath,undefined,viewer)).statusCode,404);
   assert.equal((await call('PUT',prefix+'/origins',{origins:[]},admin)).statusCode,200);
   assert.deepEqual((await call('GET',prefix+'/sources/'+probe.sourceId,undefined,viewer)).json().checks,[],'allowlist changes discard results from the old policy');
   const beforeBlocked=fetched.length;

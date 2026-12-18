@@ -6,12 +6,14 @@ import { api } from '../api';
 import type { MediaItem } from '../types';
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
 import { ShareButton } from '@virelo/web-ui/components/ShareButton.tsx';
+import { useInvitation } from '../hosting/host';
 import { MediaRow } from '@virelo/web-ui/components/MediaRow.tsx';
 import '@virelo/web-ui/components/WatchInfo.css';
 import { formatDuration } from '@virelo/web-ui/i18n/format.ts';
 
 export function WatchInfo({ item, actions, children }: { item: MediaItem; actions: ReactNode; children?: ReactNode }) {
   useLocale();
+  const invitation = useInvitation(item.id);
   const overview=item.overview?.trim();
   const genres=Array.from(new Set((item.genres??'').split(',').map(value=>value.trim()).filter(Boolean)));
   const episode = [item.season != null ? t('Season {number}',{number:item.season}) : '', item.episode != null ? t('Episode {number}',{number:item.episode}) : ''].filter(Boolean);
@@ -33,7 +35,7 @@ export function WatchInfo({ item, actions, children }: { item: MediaItem; action
             {item.height != null && item.height > 0 && <li>{item.height>=2160?'4K':item.height+'p'}</li>}
           </ul>
         </div>
-        <div className="watch-info-actions"><FavoriteButton item={item}/><ShareButton webOnly currentPage/>{actions}</div>
+        <div className="watch-info-actions"><FavoriteButton item={item}/><ShareButton webOnly currentPage invitation={invitation}/>{actions}</div>
       </div>
       <div className="watch-info-body">
         {(overview || genres.length>0) && <div className="watch-editorial">

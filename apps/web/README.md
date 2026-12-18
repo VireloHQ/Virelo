@@ -18,11 +18,50 @@ Users arriving at `virelo.riyo.me/app` with saved data can export it before open
 
 This repository contains the standalone player. The official marketing website and setup pages are maintained separately and are not part of this open-source distribution. Building or self-hosting the player does not require private website source or credentials.
 
-Video files are read through browser file APIs. They are not copied to Virelo, uploaded to a server, or sent to a third party.
+Video files are read through browser file APIs. Local playback sends no media off the device.
+
+### WebRTC hosting
+
+1. Add or reconnect your video folders. Open the user icon beside Settings or turn on **Settings → Sharing → Host your library**. Set a unique password of at least 12 characters for `admin`. This does not start sharing. Local playback is still account-free.
+2. In **Settings → Libraries**, turn on **Sharing** for the folders to publish. This switch is independent of **Show on Home** and **Online metadata**. New folders are private by default.
+3. In **Settings → Admin → Account Manager**, choose **Add user**. Enter credentials under **Profile** and grant access under **Libraries**. **All libraries, including future additions** covers only libraries you explicitly share. Without it, an empty selection grants no access. Give viewers their own credentials separately from the link.
+4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL, QR code and host code. On a second device open the same site and choose **Settings → Sharing → Connect to host** or use the profile button. Paste the host code or share link, then sign in. Connections open in the current tab. If this tab is hosting, switching hosts asks you to stop the current stream first. A code opens the library and a video link opens that video. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
+5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. Closing or reloading stops hosting but keeps your Sharing selections in this browser. Select at least one connected library to enable **Auto Host** in Sharing. It is off by default. When enabled, the next administrator sign-in starts hosting only connected, selected libraries after terms acceptance. Reloading alone never starts hosting. If you replace a folder, select it again.
+6. The next start in the same browser profile reuses the URL and QR. To retire it, choose **Regenerate code** in Sharing or Activity. This stops the broadcast and revokes saved logins while keeping accounts and permissions. Start hosting again to share the new link.
+
+Before starting, review the browser and self-hosting options and accept the Web sharing terms. The browser remembers your choices. Turn the prompt back on from **Settings → Sharing → Hosting options**. Updated terms require a new acceptance even if the hosting options prompt is hidden.
+
+The host can change **Libraries → Sharing** during a session. Connected viewers see only folders both shared and allowed for their account. Grid and Explorer preserve the relative subfolders containing those videos, including custom folder labels. Turning a folder off blocks new reads and removes it from the viewer catalog. Already received data cannot be recalled. A manual scan refreshes the published catalog. No restart or new link is needed.
+
+Use **Report a shared library** on the invitation sign-in screen or in the viewer's sharing settings. Send the invitation, the time and a description of the issue. Include a public reference link if available. Keep passwords and files out of the report.
+
+As in the self-hosted edition, **Account Manager** stays available during hosting. Adding a user leaves existing viewers connected. Saving, disabling or deleting a user signs out that user's devices, including saved logins. Other users stay connected. Only the hosting browser can administer accounts. Edit them in the publishing tab. Changes made in another tab stop the current publication to prevent stale permissions. The admin login through a shared link has read-only access to the permitted media. To recover a forgotten password, stop hosting and use **Reset hosting accounts**.
+
+The profile menu opens account management, activity and sharing for a signed-in host. Signing out of the local administrator locks those controls in this tab. Use **Stop hosting** to disconnect viewers. Reloading the page requires a fresh administrator sign-in.
+
+Choose a face and background color or crop an image under **Edit profile picture** when setting up the administrator, adding a user or editing a profile in Account Manager. Virelo accepts JPEG, PNG and WebP files up to 12 MB. Drag or use arrow keys to position the image and adjust the zoom. Save the account to keep the result.
+
+Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Favorites and playlists follow the account on this host. Admin uses the hosting browser’s existing favorites and playlists. Other accounts start with separate collections. Playlist edits preserve inaccessible items. Playlists containing only inaccessible videos are hidden. Continue watching, video positions, completion, saved queues, library visibility on Home, controller style and accent color follow the same account. The host browser stores these preferences. Older data saved only on viewing devices is not imported automatically.
+
+**Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, **Resume videos in Shorts**, queue advance and autoplay resume are administrator settings shared by all accounts. Shorts start from the beginning unless **Resume videos in Shorts** is enabled. A signed-in administrator can change these options for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
+
+On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
+
+**Remember this device for 7 days** keeps the login across hosting restarts. Open **Connect to host** and choose a saved account to reconnect without entering its code. Each entry shows the account name and the last eight characters of the host code. Signing out or forgetting a login removes the entry from this device. Turn this off on shared devices. A remembered login uses a signing key held by the viewer’s browser. The host can revoke individual online and offline logins in **Settings → Activity**. When hosting is stopped, **Forget this login on this device** clears the local sign-in. Use **Settings → Account → Sign out** while connected. Reopen the saved URL or choose **Try again** after hosting resumes. Changing a password or deleting an account invalidates its saved sign-ins. Temporary signaling failures no longer tear down working video connections. The host retries with its original invitation and the viewer can restore the connection and retry outstanding reads automatically.
+
+Existing hosting credentials and the invitation secret are encrypted locally on the next successful administrator sign-in. Existing viewer sessions upgrade on reconnection. Refresh both devices to use the new login protection. Expiration, revocation and key checks run on the two devices.
+
+Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Original playback uses a service worker and the viewing browser's native codecs. See [Privacy](PRIVACY.md) before sharing.
+
+#### WebRTC playback quality
+
+Use the player's **Quality** menu to choose **Auto**, 360p, 480p, 720p or **Original Quality**. Available lower resolutions depend on the source and browser support. The viewer saves this choice separately from local playback. Auto targets up to 480p for sources above 4 Mbps and starts at original quality for smaller bitrates. If playback stalls for three seconds, Auto can try a lower resolution.
+
+The host browser converts short segments on demand using its CPU or GPU. Video travels directly between devices. Up to two viewers per host tab can use conversion at once. The host needs a compatible AVC encoder and decoder, and the viewer needs Media Source support. Auto falls back to the original file if conversion is unavailable. A manual lower-quality selection stays fixed. If it fails, choose **Original Quality**.
 
 ## Features
 
-- Share the app using the labelled button in Settings → Sharing or beside video actions. The locally generated QR has rounded modules/corners and a centered Virelo logo embedded in the downloadable PNG. This opens Virelo on another device; it does not transfer local videos, folders, playlists or permissions.
+- Outside hosting, **Settings → Sharing** shares the app and video links work in the same browser profile. QR codes are generated locally and downloadable as PNG.
 - Optional **Settings → Playback → Volume leveling**, also available in the player's Audio menu, attenuates loud audio without amplifying quiet recordings. It is off by default, saved on this device and shared by normal videos, Shorts and selected tracks. Manual volume/mute still apply and the 30ms lookahead is unchanged.
 - **Settings → Libraries → Analyze audio during scans** optionally measures each audio track's integrated LUFS and true peak. It is off by default; long scans take longer. Cached measurements allow constant, non-positive gain targeting −18 LUFS with −3dB peak headroom, preserving each video's quiet/loud contrast. Unanalyzed tracks use live stereo estimates. Source files are never changed or uploaded; browser audio processing support is required.
   Browser analysis currently supports files smaller than 2 GB, up to 64 audio tracks, 8 channels and 192 kHz. Larger or unsupported recordings keep live leveling; the self-hosted server can analyze larger files with native FFmpeg.
@@ -37,7 +76,7 @@ Video files are read through browser file APIs. They are not copied to Virelo, u
 - Local AVI playback and thumbnails, including Xvid/DivX, with on-demand AVC/AAC conversion, selectable audio, quality changes and seeking. Original video files are never rewritten.
 - Responsive Home, Library, Favorites, Details, Player, and Shorts views.
 - In **Settings → App**, install Virelo as a web app or follow your browser's install instructions. **Check for updates** leaves the current tab running; choose **Reload to update** when you're ready to stop playback and switch to the new version.
-- No accounts, analytics, advertising, or video uploads.
+- No account required for local playback. No analytics, advertising or uploads to Virelo.
 
 ### Online metadata
 
@@ -51,7 +90,7 @@ Matched titles, years, descriptions and posters are stored only in this browser 
 
 ## Appearance
 
-Open **Settings → Appearance** to choose Virelo, Streamline, Theater or Centerstage controller layouts and an accent color. Custom colors are adjusted for readable controls. Appearance settings are stored in this browser; there are no accounts or server-side preferences. Controller layouts apply to normal videos; Shorts keep their vertical controls. No video files are changed.
+Open **Settings → Appearance** to choose Virelo, Streamline, Theater or Centerstage controller layouts and an accent color. Custom colors are adjusted for readable controls. The hosting browser stores the administrator’s appearance. Each viewer account has its own controller style and accent color. Controller layouts apply to normal videos. Shorts keep their vertical controls. No video files are changed.
 
 ## Browser behavior
 
@@ -134,6 +173,10 @@ starts from zero. If no preference is saved, it is off, so automatic next starts
 from zero. Existing saved choices are preserved. Manually selecting a video or choosing
 Continue watching still restores the saved position.
 
+A saved playlist's **Play all** starts a fresh run: every video starts from
+the beginning, even when queue autoplay resume is enabled. You can still
+resume that run later through **Continue watching**.
+
 ## Development
 
 Use stable Node.js 22.23.4+, 24.22.1+ or 26.12.1+ within those release lines.
@@ -155,6 +198,12 @@ npm run check -w apps/web
 With FFmpeg and Playwright available, run `npm run build -w apps/web` followed by
 `node apps/web/scripts/audit-avi.mjs` to verify AVI playback, thumbnails, audio selection,
 seeking and source-file integrity against the built app.
+
+For WebRTC, start the built app with Wrangler locally on port 8873 and run
+`node apps/web/scripts/audit-peer-quality.mjs` with FFmpeg and an AVC-capable
+Chromium (set `VIRELO_TEST_CHROMIUM` to its executable). This checks nested folders,
+transfer size, playback, seeking, quality changes and live unsharing. Repeat with
+`VIRELO_TEST_ORIGINAL=1` for Explorer and a host without video encoding.
 
 ## Build and deploy
 
@@ -180,7 +229,21 @@ Connect the existing `virelo-web` Worker to `VireloHQ/Virelo` with Workers Build
 
 Install dependencies from the repository root and include development dependencies. Preserve the existing Worker and both custom domains. See [Workers Builds monorepos](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/#monorepos) and [build watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/).
 
-Only `/api/metadata/*` uses the Worker script. Other routes and the offline player remain static. To enable search for a deployment, configure the TMDB **API Read Access Token** as the runtime secret `TMDB_READ_TOKEN`; set test credentials on the specific Preview rather than production or the shared Preview base. Do not add this token to client code or Git. Search fails closed without its secret and rate-limit bindings. For a static-only mirror, playback still works; online lookup is unavailable. Per-client and per-location limits protect the shared token, but Cloudflare's counters are not a strict global cap.
+The Worker handles `/api/metadata/*` and WebSocket signaling at `/api/rtc/*`. Hosting requires the `ROOMS` Durable Object binding, the initial `SignalingRoom` migration and `ROOM_LIMIT` from `wrangler.jsonc`. Preview environments use separate bindings. No video storage, signaling database writes or TURN credentials are needed. A static-only mirror can still play local files.
+
+### Pausing sharing or blocking an invitation
+
+The deployed Worker accepts optional runtime secrets for its signaling endpoint.
+
+- Set `VIRELO_WEBRTC_PAUSED` to `1` to refuse new and reconnecting WebRTC signaling connections. Remove it or set it to `0` to resume.
+- For a status list shared by all of the Worker's custom domains, set `VIRELO_WEBRTC_BLOCKED_ROOMS` to invitation IDs separated by commas or whitespace. Use the 32 hexadecimal characters immediately after `#share=`, without a video ID.
+- For a single reported invitation, set `VIRELO_WEBRTC_MODERATION_TOKEN` to a randomly generated 32-byte lowercase hex secret. Set it in the Worker dashboard and in the operator's shell. Run `node apps/web/scripts/moderate-webrtc.mjs block <invitation>` from the repository root after reviewing the report. Use `unblock` to lift the stored restriction. Pass the full link when its domain differs from app.virelo.dev. The command only connects to the official domains and takes no viewer credentials.
+
+Keep the token and active invitation IDs out of public Git and logs. The operator command saves only a block flag for the reported room and tells connected browsers to stop. The current host player closes its streams upon receiving the notice and requires a recent signaling acknowledgment to keep sending media. A brief interruption can recover. Without acknowledgment, the active host player stops serving after about two minutes. Older or modified clients can continue an already established peer connection. Previously transferred data stays on the receiving device. Revoke the reported invitation as needed. A block applies to an invitation, and a different invitation has a different ID.
+
+To exercise the full flow locally, run `npm run build -w apps/web` then `npx wrangler dev --local --config apps/web/wrangler.jsonc --port 8873` at the repository root. In another terminal run `node apps/web/scripts/audit-hosting.mjs` with FFmpeg and Playwright Chromium available. The audit uses isolated profiles and generated video.
+
+To enable metadata search for a deployment, configure the TMDB **API Read Access Token** as the runtime secret `TMDB_READ_TOKEN`. Keep test credentials on the specific Preview. Do not add this token to client code or Git. Search fails closed without its secret and rate-limit bindings. Per-client and per-location limits protect the shared token, but Cloudflare's counters are not a strict global cap.
 
 TMDB attribution appears under **Settings → Privacy → Credits**. The unmodified logo in `web/public/brands/tmdb.svg` comes from [TMDB's official attribution page](https://www.themoviedb.org/about/logos-attribution) and is not covered by the app's AGPL.
 

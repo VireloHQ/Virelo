@@ -17,3 +17,39 @@
 @import "@heroui/styles/themes/default" layer(theme);
 @import "@heroui/styles/utilities";
 @import "@heroui/styles/variants";
+
+/* Native defaults must stay below component variants in the cascade. */
+@layer base {
+  button { appearance:none; -webkit-appearance:none; background-color:transparent; color:inherit; }
+}
+
+.button--danger-soft {
+  --button-bg:rgba(242,83,99,.12);
+  --button-bg-hover:rgba(242,83,99,.2);
+  --button-bg-pressed:rgba(242,83,99,.26);
+  --button-fg:#ffb4bb;
+  border:1px solid rgba(255,136,148,.3);
+  height:auto; min-height:40px; padding-block:8px; white-space:normal; text-wrap:balance;
+}
+@media (max-width:380px) {
+  .button--danger-soft { font-size:14px; }
+}
+
+/* HeroUI draws focus with an outer shadow. Use one inset outline instead,
+   including in scrollable modal bodies and popovers mounted outside the app. */
+:is(.button, .close-button):is(:focus-visible, [data-focus-visible="true"]),
+:is(.input, .textarea):is(:focus, [data-focused="true"], [data-focus-visible="true"]),
+:is(select, .picker-trigger):focus-visible {
+  box-shadow:none;
+  outline:2px solid var(--color-focus);
+  outline-offset:-2px;
+}
+
+/* A light primary button needs a dark indicator with a little space around it. */
+.button--primary:is(:focus-visible, [data-focus-visible="true"]) {
+  outline-color:currentColor;
+  outline-offset:-4px;
+}
+:is(.input, .textarea)[data-invalid="true"]:is(:focus, [data-focused="true"]) {
+  outline-color:var(--danger);
+}

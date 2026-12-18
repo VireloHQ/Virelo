@@ -64,6 +64,29 @@ test('account administration: disclosed monitoring, scope, retention and databas
     const login=await call('POST','/api/auth/login',{username:'viewer',password:'1',noticeVersion:policy.revision});viewerCookie=cookieOf(login);
     assert.ok((await events()).events.some(event=>event.action==='auth.login'&&event.actorId===viewer.id));
   });
+  await t.test('revoking one login removes its tabs but preserves a second login for the same user',async()=>{
+    const first=session(viewer),second=session(viewer);
+    const report=(cookie,tabId)=>call('POST','/api/auth/activity',{tabId,state:'idle',mediaId:null,position:0,noticeVersion:policy.revision,ipNotice:true,ip:'192.0.2.1'},cookie);
+    await report(first,'first-session-tab-1');
+    const target=(await events()).active.find(row=>row.userId===viewer.id&&row.ip).id;
+    await report(first,'first-session-tab-2');
+    const shared=(await events()).active.filter(row=>row.userId===viewer.id&&row.ip);
+    assert.deepEqual(shared.map(row=>row.id),[target]);
+    await report(second,'other-session-tab-1');
+    const live=(await events()).active;
+    const rows=live.filter(row=>row.userId===viewer.id&&row.ip);
+    assert.equal(rows.length,2);
+    assert.ok(rows.every(row=>row.ip==='127.0.0.1'));
+    assert.ok(!JSON.stringify((await events()).events).includes('127.0.0.1'));
+    const revoke=(id,cookie)=>call('DELETE','/api/accounts/activity/sessions/'+id,undefined,cookie);
+    assert.equal((await revoke(target,second)).statusCode,403);
+    assert.equal((await revoke(live.find(row=>row.current).id,owner)).statusCode,403);
+    assert.equal((await revoke(target,owner)).statusCode,200);
+    assert.equal((await revoke(target,owner)).statusCode,404);
+    assert.equal((await report(first,'first-session-tab-1')).statusCode,401);
+    assert.equal((await report(second,'other-session-tab-1')).statusCode,200);
+    assert.equal((await events()).active.filter(row=>row.userId===viewer.id&&row.ip).length,1);
+  });
   await t.test('playback events deduplicate, reject inaccessible media and mask titles outside administrator access',async()=>{
     assert.equal((await heartbeat(viewerCookie,items[1].id,'playing')).statusCode,404);
     for(const patch of [{tabId:'x'},{position:-1},{state:'bad'},{state:['idle']},{noticeVersion:1.5},{mediaId:1,state:'idle'},{mediaId:true,state:'playing'}]){

@@ -6,7 +6,9 @@ import type { DataUsage } from '../../src/types';
 import type { PlaylistDetail, PlaylistSummary, PlaylistWrite } from './types';
 import type { CustomCommand, CustomCommandDefinition } from '../../src/custom-command-types';
 import type { Announcement,AnnouncementWrite,NotificationPage } from '../../src/notification-types';
-import type { IptvCheckResult,IptvGuide,IptvImport,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
+import type { IptvCheckResult,IptvGuide,IptvImport,IptvPolicyBlock,IptvSourceInfo,IptvStream } from '@virelo/core/iptv';
+
+export type LiveTvPolicy = {origins:string[];dnsFallback:boolean};
 
 export interface QualityTranscodeState {
   status:string;
@@ -48,10 +50,13 @@ export const api = {
       body:JSON.stringify({sourceId,channel}),signal:AbortSignal.any([signal,AbortSignal.timeout(6000)])}),
     play:async(sourceId:string,channel:number)=>{
       const stream=await request<{id:string;url:string}>('/api/iptv/sessions',{method:'POST',body:JSON.stringify({sourceId,channel})});
-      return {url:stream.url,release:()=>{void request('/api/iptv/sessions/'+encodeURIComponent(stream.id),{method:'DELETE'}).catch(()=>{});}};
+      const session='/api/iptv/sessions/'+encodeURIComponent(stream.id);
+      return {url:stream.url,
+        readPolicyBlock:async()=>(await request<{policyBlock:IptvPolicyBlock|null}>(session+'/status',{signal:AbortSignal.timeout(2000)})).policyBlock,
+        release:()=>{void request(session,{method:'DELETE'}).catch(()=>{});}};
     },
-    origins:()=>request<{origins:string[]}>('/api/iptv/origins'),
-    saveOrigins:(origins:string[])=>request<{origins:string[]}>('/api/iptv/origins',{method:'PUT',body:JSON.stringify({origins})})
+    origins:()=>request<LiveTvPolicy>('/api/iptv/origins'),
+    saveOrigins:(policy:LiveTvPolicy)=>request<LiveTvPolicy>('/api/iptv/origins',{method:'PUT',body:JSON.stringify(policy)})
   },
   queueSessions: () => request<Array<{ key: string; playlistId?: number; label?: string; updatedAt: number; item: MediaItem }>>('/api/queue-sessions'),
   queueSession: (key: string) => request<QueueSession & { items: MediaItem[] }>(`/api/queue-sessions/${encodeURIComponent(key)}`),
@@ -79,14 +84,15 @@ export const api = {
   deletePlaylist: (id: number, revision: number) => request<{ok:boolean}>(`/api/playlists/${id}`, { method: 'DELETE', body: JSON.stringify({ revision }) }),
   authStatus: () => request<AuthStatus>('/api/auth/status'),
   signIn: (body: {username:string;password:string;noticeVersion?:number}) => request<AuthStatus>('/api/auth/login', {method:'POST',body:JSON.stringify(body)}),
-  setupAccount: (body: {username:string;displayName:string;password:string}) => request<AuthStatus>('/api/auth/setup', {method:'POST',body:JSON.stringify(body)}),
+  setupAccount: (body: {username:string;displayName:string;password:string;avatar?:string}) => request<AuthStatus>('/api/auth/setup', {method:'POST',body:JSON.stringify(body)}),
   signOut: () => request('/api/auth/logout', {method:'POST'}),
-  updateAccount: (body: {username:string;displayName:string;currentPassword:string;password?:string}) => request<AuthStatus>('/api/auth/me', {method:'PATCH',body:JSON.stringify(body)}),
+  updateAccount: (body: {username:string;displayName:string;currentPassword:string;password?:string;avatar?:string}) => request<AuthStatus>('/api/auth/me', {method:'PATCH',body:JSON.stringify(body)}),
   accounts: () => request<Account[]>('/api/accounts'),
   monitoring: () => request<ActivityPolicy>('/api/accounts/monitoring'),
   saveMonitoring: (policy:ActivityPolicy) => request<ActivityPolicy>('/api/accounts/monitoring',{method:'POST',body:JSON.stringify(policy)}),
   reportActivity: (body:ActivityHeartbeat) => request<{accepted:boolean}>('/api/auth/activity',{method:'POST',body:JSON.stringify(body)}),
   activity: (params:{userId?:number;before?:number}={}) => request<ActivityPage & {active:LiveActivity[];policy:ActivityPolicy}>(withQuery('/api/accounts/activity',params)),
+  revokeSession: (id:string) => request<{ok:boolean}>('/api/accounts/activity/sessions/'+encodeURIComponent(id),{method:'DELETE'}),
   clearActivity: () => request('/api/accounts/activity',{method:'DELETE'}),
   accountData: (id:number) => request<AccountDataSummary>(`/api/accounts/${id}/data`),
   clearAccountData: (id:number,category:AccountDataCategory) => request<AccountDataSummary>(`/api/accounts/${id}/data`,{method:'DELETE',body:JSON.stringify({category})}),
@@ -104,6 +110,7 @@ export const api = {
   folders: () => request<FolderEntry[]>('/api/folders'),
   libraries: () => request<Library[]>('/api/libraries'),
   setHomeLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/home/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
+  setShortsLibraryHidden: (id:number,hidden:boolean) => request<{ok:true}>('/api/shorts/libraries/'+id,{method:'PUT',body:JSON.stringify({hidden})}),
   setLibraryMetadata: (id:number,enabled:boolean) => request<{enabled:boolean}>(`/api/libraries/${id}/metadata`,{method:'PUT',body:JSON.stringify({enabled})}),
   pickFolder: () => request<{path:string|null}>('/api/libraries/pick',{method:'POST'}),
   addLibrary: (path: string, label?: string) => request<Library>('/api/libraries', { method: 'POST', body: JSON.stringify({ path, label }) }),

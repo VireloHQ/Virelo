@@ -51,6 +51,18 @@ test('queue resume is persistent, account-private, authorized and bounded', { ti
   const summary = await call('GET', endpoint, undefined, viewerCookie);
   assert.match(summary.headers['cache-control'], /no-store/);
   assert.equal(summary.json()[0].item.progress_position, 24);
+  const secondViewer='virelo_session='+server.accounts.createSession(viewer);
+  assert.equal((await call('GET',endpoint,undefined,secondViewer)).json()[0].item.progress_position,24);
+  const libraryId=items[2].library_id;
+  const library=async cookie=>(await call('GET','/api/libraries',undefined,cookie)).json().find(row=>row.id===libraryId);
+  await call('PUT','/api/home/libraries/'+libraryId,{hidden:true},viewerCookie);
+  assert.equal((await library(secondViewer)).hideOnHome,true);
+  assert.equal((await library(owner)).hideOnHome,false);
+  assert.equal((await call('PUT','/api/shorts/libraries/'+libraryId,{hidden:true},owner)).statusCode,200);
+  assert.equal((await library(secondViewer)).hideInShorts,true);
+  assert.equal((await call('PUT','/api/shorts/libraries/'+libraryId,{hidden:false},viewerCookie)).statusCode,403);
+  await call('PUT','/api/shorts/libraries/'+libraryId,{hidden:false},owner);
+  await call('PUT','/api/home/libraries/'+libraryId,{hidden:false},secondViewer);
   await server.app.close();
   server = await createVireloServer({ dataDir: root, mediaPaths: [], host: '127.0.0.1', port: 0 });
   assert.deepEqual((await call('GET', endpoint + '/queue-test', undefined, viewerCookie)).json().state, session('queue-test').state);

@@ -5,9 +5,11 @@
   <p>Browse the videos you already have, in your browser or on your own server.<br />Free and open source. No uploads to Virelo.</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="npm version" height="20" /></a>
+    <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="Monthly npm downloads" height="20" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/npm/l/virelo?style=flat&amp;color=7c3aed" alt="License: AGPL-3.0-only" height="20" /></a>
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="CI status on main" height="20" /></a>
   </p>
+  <p><a href="https://www.producthunt.com/products/virelo/launches/virelo-3">Product Hunt launch: 64 points</a> · November 2026</p>
   <p>
     <a href="https://app.virelo.dev/"><img src="docs/images/readme/open-browser.svg" alt="Try Virelo in your browser" width="194" height="46" /></a>
     &nbsp;
@@ -26,8 +28,8 @@
 | | Browser app | Self-hosted server |
 | --- | --- | --- |
 | Video files | Folders on this device | Folders on your server |
-| Where you watch | This device | Devices on your trusted network |
-| Accounts | None | Administrator and user accounts |
+| Where you watch | This device, or invited viewers over WebRTC | Devices on your trusted network |
+| Accounts | Optional for hosting, unnecessary for local viewing | Administrator and user accounts |
 | Movie / TV artwork | Locally generated thumbnails | Optional online title and artwork matching |
 
 ### In your browser
@@ -38,7 +40,7 @@ No installation or account required.
 2. Choose your video folder and grant read access.
 3. Browse, play, and build your first playlist.
 
-Your files stay on your device. Folder access and supported formats depend on your browser; this mode does not share your folder with other devices. The public browser app uses local thumbnails; online title and artwork matching requires a configured Web deployment.
+Your folders are private by default. For temporary read-only access from another device, see [WebRTC hosting](apps/web/README.md#webrtc-hosting). Folder access and supported formats depend on your browser. The public browser app uses local thumbnails. Online title and artwork matching requires a configured Web deployment.
 
 ### On your own server
 

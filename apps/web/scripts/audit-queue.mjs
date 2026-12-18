@@ -152,13 +152,12 @@ try {
     const reset = async () => { await queue.getByRole('button', { name: 'Queue options', exact: true }).click(); await page.getByRole('menuitem', { name: 'Reset queue', exact: true }).click(); await settle(page); };
     const checkCurrentStyle = async layout => check(await queue.evaluate(node=>{
       const item=node.querySelector('.playback-queue-item[aria-current="true"]');
-      const badge=item?.querySelector('.playback-queue-current');
-      if(!badge||node.querySelectorAll('.playback-queue-current').length!==1)return false;
-      const tile=item.closest('.playback-queue-tile'), art=badge.parentElement;
-      return getComputedStyle(badge).backgroundColor===getComputedStyle(item).color
+      const tile=item?.closest('.playback-queue-tile'), art=item?.querySelector('.playback-queue-art');
+      if(!tile||!art?.querySelector('img')||art.querySelector('svg'))return false;
+      return item.querySelector('.playback-queue-copy small')?.textContent==='Now playing'
         &&getComputedStyle(tile).backgroundColor!=='rgba(0, 0, 0, 0)'
         &&getComputedStyle(art,'::after').content==='none';
-    }),label+' '+layout+' current queue item uses one light play badge and a neutral row');
+    }),label+' '+layout+' keeps the current row highlight and label without a play overlay');
     if (scenario.name==='desktop') {
       await page.evaluate(prefix=>window.__router.navigate({to:prefix+'/watch/1',search:{queue:false}}),prefix);
       await page.waitForFunction(()=>{const video=document.querySelector('.watch-view:not(.has-queue) .player video');return video&&!video.paused&&video.currentTime>.1;});

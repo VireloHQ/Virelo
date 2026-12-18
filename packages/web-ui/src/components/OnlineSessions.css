@@ -1,0 +1,19 @@
+.session-table h4 { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:600; margin:20px 0 12px; }
+.session-table h4 span { color:var(--text-muted); font-variant-numeric:tabular-nums; }
+.session-table .admin-table :is(th,td) { overflow-wrap:anywhere; }
+.session-table { container-type:inline-size; }
+.session-table .session-action { text-align:right; color:var(--text-muted); }
+.session-table .session-action .button { white-space:normal; min-height:40px; }
+.session-table bdi { font-variant-numeric:tabular-nums; }
+@container (min-width:651px) and (max-width:920px) {
+  .session-table .admin-table :is(th,td) { padding:12px 8px; }
+  .session-table .admin-table thead th { white-space:normal; overflow-wrap:normal; }
+}
+@container (max-width:650px) {
+  .session-table .admin-table :is(th,td) { padding:10px; }
+  .session-table .admin-table thead th { white-space:nowrap; }
+  .session-table .admin-table tbody th { min-width:6rem; }
+  .session-table .admin-table td { min-width:7rem; }
+  .session-table .admin-table .session-action { min-width:8rem; }
+  .session-table .admin-table-scroll { overscroll-behavior-inline:contain; }
+}

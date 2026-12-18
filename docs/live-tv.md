@@ -18,13 +18,15 @@ Virelo starts checking channel links in the background after you add a playlist.
 
 Results are saved per playlist in your browser or self-hosted account. Opening a saved playlist does not check it again. **Last checked** shows the most recent completed check, which might cover only one channel. Filter by **Channel group** (tag icon) or **Stream status** (broadcast icon). Both menus use the guide width and show icons beside their options. Active filters are highlighted.
 
-The displayed milliseconds measure the response to an HLS playlist request, not when playback starts. An accessible playlist does not guarantee its segments will play. If the browser cannot read a response, it shows **Could not confirm**.
+The displayed milliseconds measure the response to an HLS playlist request, not when playback starts. An accessible playlist does not guarantee its segments will play. If the browser cannot read a response, it shows **Could not confirm**. A channel that is actually playing shows **Playing** instead of the last check result.
 
 - **Web:** Your playlists are saved in this browser. Connections go directly to the provider. Native HLS playback can work even if the background check reports **Could not confirm**. Importing a remote channel list, checking a channel, and playing through the JavaScript HLS player require the provider to allow browser access (CORS). Imported credentials in signed playlist links are kept out of library backups.
-- **Self-hosted:** An administrator first opens **Allowed Live TV sources** and adds each trusted HTTPS origin, including separate origins serving variants or segments. Enter origins only, such as `https://streams.example.com`, without paths. The server relays only the approved public sources. Other users' playlists are not shared with you.
+- **Self-hosted:** An administrator adds each trusted HTTPS origin in **Settings → Live TV → Allowed Live TV sources**, including separate origins serving variants or segments. Enter origins only, such as `https://streams.example.com`, without paths. The server relays only the approved public sources. Other users' playlists are not shared with you.
+
+**DNS blocked** means the server resolved an approved source to a non-public address. In **Settings → Live TV**, an administrator can enable **Retry with DNS records for approved sources** if a local DNS override or proxy returns only non-public addresses for an otherwise public source. This is off by default. It queries the server's configured DNS servers and still rejects non-public addresses; it does not allow access to private streams.
 
 Live TV supports standard unencrypted HLS with MPEG-TS or fMP4 segments. It does not convert standalone transport streams, offer a channel catalog or programme guide, record broadcasts, or relay private-network endpoints. Use playlists you have permission to play.
 
-If a connection drops, the player shows **Reconnecting to the stream…** and retries up to three times. It stops retrying when you change channels or close the player. If the stream still cannot be reached, use **Try again**.
+If a connection drops, the player shows **Reconnecting to the stream…** and retries up to three times. It stops retrying when you change channels or close the player. A source blocked by the allowlist or DNS policy shows the specific reason without retrying. Use **Try again** after resolving the problem.
 
 The shared M3U parser is adapted from [Riyoway/iptv-player](https://github.com/Riyoway/iptv-player/tree/6aec6d858283e0574327f4fb4f444c1988606a35) under the MIT license. Virelo includes the original notice in both distributions.

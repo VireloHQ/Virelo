@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { SplashScreen } from '@virelo/web-ui/components/SplashScreen.tsx';
+import { LibraryHistoryProvider } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { initialLocale, router } from './router';
 import { initializeLocale, setLocale } from './i18n';
 import { LocaleRoot } from '@virelo/web-ui/i18n/LocaleRoot.tsx';
@@ -14,6 +15,12 @@ import { APP_ORIGIN, LEGACY_HOST } from './utils/app-location';
 import { captureInstallPrompt } from './utils/install-app';
 const LegacyMigration = React.lazy(() => import('./components/LegacyMigration').then(module => ({ default: module.LegacyMigration })));
 const legacyVisit = window.location.hostname === LEGACY_HOST && new URLSearchParams(window.location.search).get('legacy') !== '1';
+const SharedLibrary = React.lazy(() => import('./hosting/SharedLibrary'));
+const initialHash = window.location.hash;
+const invited = initialHash.startsWith('#share=');
+window.addEventListener('hashchange', () => {
+  if (location.hash !== initialHash && (invited || location.hash.startsWith('#share='))) location.reload();
+});
 
 if (!legacyVisit) captureInstallPrompt();
 
@@ -40,9 +47,12 @@ function App() {
   const [showSplash, setShowSplash] = useState(() => window.location.origin === APP_ORIGIN || window.location.pathname === '/app' || window.location.pathname.startsWith('/app/'));
   const finishSplash = useCallback(() => setShowSplash(false), []);
 
+  const application = <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>;
   return (
     <>
-      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense> : <RouterProvider router={router} />}
+      {legacyVisit ? <React.Suspense fallback={null}><LegacyMigration/></React.Suspense>
+        : invited ? <React.Suspense fallback={null}><SharedLibrary>{application}</SharedLibrary></React.Suspense>
+        : application}
       {showSplash && <SplashScreen onDone={finishSplash} />}
     </>
   );

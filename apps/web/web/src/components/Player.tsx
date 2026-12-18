@@ -4,15 +4,17 @@ import { Button } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useVolumeLeveling } from '@virelo/web-ui/hooks/useVolumeLeveling.ts';
 import { audioMeasurement } from '@virelo/web-ui/utils/volume-leveling.ts';
-import { ArrowsOut, FastForward, Pause, PictureInPicture, Play, Repeat, Rewind, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { FastForward, Pause, PictureInPicture, Play, Repeat, Rewind, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { LoadingSpinner } from '@virelo/web-ui/components/LoadingSpinner.tsx';
 import { api } from '../api';
 import { prepareBrowserAudio, prepareBrowserQuality, prepareBrowserSubtitle, probeBrowserPlayback } from '../browser-transcode';
 import { useLocalMediaUrl } from '../hooks/useLocalMediaUrl';
 import { playVideo } from '../utils/media-playback';
-import { readQualityPreference, resolvePreferredQuality, saveQualityPreference, type QualityPreference } from '../utils/playback-quality';
+import { fragmentStart, mediaSourceType, streamFragments, type BrowserStreamOptions } from '../browser-stream';
+import { canReduce } from '../hosting/quality';
+import { playbackQualities, readPeerQuality, savePeerQuality, preferredPeerHeight, readQualityPreference, resolvePreferredQuality, saveQualityPreference, type QualityPreference } from '../utils/playback-quality';
 import { resolvePlaybackTrackSelection, savePlaybackTrackSelection } from '@virelo/web-ui/utils/playback-tracks.ts';
-import { toggleFullscreen } from '@virelo/web-ui/utils/fullscreen.ts';
+import { useFullscreenAction } from '@virelo/web-ui/hooks/useFullscreenAction.tsx';
 import { DraggableCaption, HiddenSubtitleTrack } from '@virelo/web-ui/components/DraggableCaption.tsx';
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
 import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
@@ -57,13 +59,13 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const historyPosition = initialPlaybackPosition(item.progress_position, resumeFromHistory);
   const aviSource = /\.avi$/i.test(item.filename);
-  const codecProbeRequired = aviSource || /\.mkv$/i.test(item.filename);
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceTransition = useRef(false);
   const wantsPlayback = useRef(Boolean(autoPlay));
   const [playRequested, setPlayRequested] = useState(Boolean(autoPlay));
   const audioRef = useRef<HTMLAudioElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const fullscreenAction = useFullscreenAction(containerRef,videoRef);
   const stageRef = useRef<HTMLDivElement>(null);
   const presentation = useVideoPresentation(item.id, stageRef);
   const lastProgress = useRef(0);
@@ -77,12 +79,14 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const audioPreparationAbort = useRef<AbortController | null>(null);
   const qualityPreparationAbort = useRef<AbortController | null>(null);
   const qualityBlocked = useRef(true);
+  const peerConversionFailed = useRef(false);
   const audioRetryTimer = useRef<number|null>(null);
   const audioRetryCount = useRef(0);
   const pendingAudio = useRef<{token:number;position:number;shouldPlay:boolean}|null>(null);
   const pendingQuality = useRef<{token:number;position:number;shouldPlay:boolean;restoreExternalAudio:boolean;url:string|null}|null>(null);
   const initialPositionApplied = useRef(false);
   const source = useLocalMediaUrl(item.id);
+  const codecProbeRequired = !source.remote && (aviSource || /\.mkv$/i.test(item.filename));
   const client=useQueryClient();
   const reconnect=useMutation({
     mutationFn:({libraryId,path}:{libraryId:number;path:string})=>api.reconnectLibrary(libraryId,path),
@@ -150,6 +154,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     subtitlePreparationToken.current++;
     qualityPreparationToken.current++;
     qualityBlocked.current=true;
+    peerConversionFailed.current=false;
     pendingAudio.current=null;
     pendingQuality.current=null;
     initialPositionApplied.current=false;
@@ -178,6 +183,28 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
 
   useEffect(()=>{
     let current=true;
+    if (source.remote) {
+      if (!source.url) return;
+      const original=Math.min(item.width||0,item.height||0);
+      const convertible=!!source.openQuality && !!mediaSourceType()?.isTypeSupported('video/mp4; codecs="avc1.42E01E"');
+      const qualityOptions=playbackQualities(original,convertible)
+        .filter(option=>option.height===original || canReduce(item,option.height));
+      const info:PlaybackInfo={
+        width:item.width,height:item.height,videoCodec:item.video_codec,qualityOptions,
+        audioTracks:[],subtitleTracks:[],defaultAudioStream:null,
+        requiresVideoTranscode:false,requiresAudioTranscode:false,requiresTranscode:false
+      };
+      setPlaybackInfo(info);
+      const preference=qualityOptions.length>1 ? readPeerQuality() : 'source';
+      const height=preferredPeerHeight(item,qualityOptions.map(option=>option.height),preference);
+      setQualityPreference(preference);
+      const resume=historyPosition>5 && (!item.duration || historyPosition<item.duration*.92) ? historyPosition : 0;
+      preparePeerQuality(info,height,preference,resume);
+      return ()=>{
+        qualityPreparationToken.current++;
+        qualityPreparationAbort.current?.abort();
+      };
+    }
     api.mediaFile(item.id).then(async(file)=>{
       if(!current)return;
       setMediaFile(file);
@@ -221,7 +248,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       if(wantsPlayback.current)requestVideoPlayback();
     });
     return()=>{current=false;audioPreparationToken.current++;subtitlePreparationToken.current++;qualityPreparationToken.current++;audioPreparationAbort.current?.abort();qualityPreparationAbort.current?.abort();};
-  },[autoPlay,item.id,source.revision]);
+  },[autoPlay,item.id,source.revision,source.remote ? source.url : null]);
 
   useEffect(()=>{setActiveCaption('');},[item.id,selectedSubtitle]);
 
@@ -388,7 +415,6 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   }
   function toggleMute(){setMuted(value=>!value);}
   function setVol(value:number){setMuted(false);setVolume(value);}
-  async function fullscreen(){const container=containerRef.current;const video=videoRef.current;if(!container||!video)return;await toggleFullscreen(container,video);}
   async function togglePip(){const v=videoRef.current;if(!v||!pipSupported)return;if(document.pictureInPictureElement)await document.exitPictureInPicture();else await v.requestPictureInPicture().catch(()=>{});}
   async function prepareAudio(stream:number,file=mediaFile,info=playbackInfo,initial=false,resumeAt?:number){
     if(!file||!info)return;
@@ -478,8 +504,96 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       }
     }finally{if(token===qualityPreparationToken.current&&!pendingQuality.current)setPreparing(null);}
   }
+  function preparePeerQuality(info:PlaybackInfo,height:number|undefined,preference:QualityPreference,position:number) {
+    const token=++qualityPreparationToken.current;
+    qualityPreparationAbort.current?.abort();
+    const controller=new AbortController();
+    qualityPreparationAbort.current=controller;
+    const video=videoRef.current;
+    const original=info.qualityOptions[0]?.height;
+    const lower=height!==undefined && height!==original && !!source.openQuality && !!item.duration;
+    sourceTransition.current=true;
+    qualityBlocked.current=true;
+    video?.pause();
+    setPlaybackReady(false);
+    setPlaybackError('');
+    setSelectedQuality(height??null);
+    setPreparing(lower?'quality':null);
+    setPreparationProgress(0);
+    const next={
+      token,position,shouldPlay:wantsPlayback.current,restoreExternalAudio:false,
+      url:new URL(source.url,location.href).href
+    };
+    pendingQuality.current=next;
+    if (lower && source.openQuality && item.duration) {
+      const resume=()=>pendingQuality.current===next ? position : (video?.currentTime??position);
+      const restart=(target:number)=>{
+        if (token===qualityPreparationToken.current) preparePeerQuality(info,height,preference,target);
+      };
+      const options:BrowserStreamOptions={
+        position,duration:item.duration,signal:controller.signal,getElement:()=>videoRef.current,onSeek:restart,
+        onError:()=>{
+          if (token!==qualityPreparationToken.current) return;
+          if (preference==='auto') {
+            peerConversionFailed.current=true;
+            preparePeerQuality(info,original,preference,resume());
+            return;
+          }
+          pendingQuality.current=null;
+          setPreparing(null);
+          setPlaybackReady(false);
+          setPlaybackError('The selected quality could not be prepared.');
+        }
+      };
+      const reader=source.openQuality(item.id,height,fragmentStart(options),()=>restart(resume()));
+      next.url=streamFragments(options,reader);
+    }
+    setQualityUrl(next.url);
+    if (video?.currentSrc===next.url && video.readyState>=HTMLMediaElement.HAVE_METADATA) handleLoadedMetadata(video);
+  }
+
+  // Drop one level after sustained buffering. Explicit choices stay fixed.
+  useEffect(()=>{
+    const video=videoRef.current;
+    if (!source.remote || !video || !playbackInfo || !selectedQuality || qualityPreference!=='auto') return;
+    const lower=playbackInfo.qualityOptions.find(option=>option.height<selectedQuality && option.height<=480);
+    if (!lower) return;
+    let timer:number|undefined;
+    const clear=()=>{window.clearTimeout(timer);timer=undefined;};
+    const waiting=()=>{
+      if (timer!==undefined || video.seeking || video.paused || sourceTransition.current) return;
+      timer=window.setTimeout(()=>{
+        timer=undefined;
+        if (peerConversionFailed.current || video.paused || video.seeking || video.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA ||
+          !wantsPlayback.current || sourceTransition.current) return;
+        preparePeerQuality(playbackInfo,lower.height,'auto',video.currentTime);
+      },3000);
+    };
+    video.addEventListener('waiting',waiting);
+    video.addEventListener('playing',clear);
+    video.addEventListener('pause',clear);
+    video.addEventListener('seeking',clear);
+    return ()=>{
+      clear();
+      video.removeEventListener('waiting',waiting);
+      video.removeEventListener('playing',clear);
+      video.removeEventListener('pause',clear);
+      video.removeEventListener('seeking',clear);
+    };
+  },[source.remote,source.url,item.id,playbackInfo,selectedQuality,qualityPreference]);
+
   function selectQuality(preference:QualityPreference) {
     if(!playbackInfo)return;
+    if (source.remote) {
+      peerConversionFailed.current=false;
+      savePeerQuality(preference);
+      setQualityPreference(preference);
+      const height=preferredPeerHeight(item,playbackInfo.qualityOptions.map(option=>option.height),preference);
+      if (height!==selectedQuality || playbackError || (preference!==qualityPreference && height!==playbackInfo.qualityOptions[0]?.height)) {
+        preparePeerQuality(playbackInfo,height,preference,videoRef.current?.currentTime??0);
+      }
+      return;
+    }
     saveQualityPreference(preference);
     setQualityPreference(preference);
     const height=resolvePreferredQuality(playbackInfo.qualityOptions,preference);
@@ -563,6 +677,8 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     qualityOptions={playbackInfo?.qualityOptions??[]}
     selectedQuality={selectedQuality}
     qualityPreference={qualityPreference}
+    allowAutoQuality={source.remote && (playbackInfo?.qualityOptions.length??0)>1}
+    activeQuality={source.remote ? selectedQuality : null}
     busy={preparing!==null}
     unified={!shorts}
     pictureControls={!shorts&&<VideoSettingsPanel settings={presentation.settings} onChange={presentation.update} onReset={presentation.reset}/>}
@@ -575,7 +691,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   />;
   return <div className={`player${shorts?' short-player':''}${queue?.length?' has-queue':''}${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player", { value0: item.title })}
     onContextMenu={event=>{event.preventDefault();event.stopPropagation();if(!minimized){revealControls();setContextPosition({x:event.clientX,y:event.clientY});}}}
-    onDoubleClick={()=>minimized ? dock.restore() : void fullscreen()} onPointerMove={(event)=>{clearLongPress();if(event.pointerType==='mouse'){revealControls();scheduleControlsHide();}}} onPointerDown={minimized?undefined:startLongPress} onPointerUp={()=>{clearLongPress();scheduleControlsHide();}} onPointerCancel={()=>{touchRevealOnly.current=false;clearLongPress();scheduleControlsHide();}} onPointerLeave={()=>scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={()=>scheduleControlsHide(300)}
+    onDoubleClick={()=>minimized ? dock.restore() : fullscreenAction.action()} onPointerMove={(event)=>{clearLongPress();if(event.pointerType==='mouse'){revealControls();scheduleControlsHide();}}} onPointerDown={minimized?undefined:startLongPress} onPointerUp={()=>{clearLongPress();scheduleControlsHide();}} onPointerCancel={()=>{touchRevealOnly.current=false;clearLongPress();scheduleControlsHide();}} onPointerLeave={()=>scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={()=>scheduleControlsHide(300)}
     onKeyDown={event=>{revealControls();scheduleControlsHide();if((shorts||minimized)&&(event.target===event.currentTarget||event.target===videoRef.current)&&[' ','k','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();toggle();return;}if(!minimized&&event.target===event.currentTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const bounds=event.currentTarget.getBoundingClientRect();setContextPosition({x:bounds.left+24,y:bounds.top+24,keyboard:true});}}}>
     <div className="video-stage" ref={stageRef}><video
       className={shorts?'video-presentation short-video':'video-presentation'}
@@ -583,10 +699,10 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       aria-label={shorts?t('{value0}. Press Space to play or pause.',{value0:item.title}):undefined}
       style={presentation.style}
       ref={videoRef}
-      src={qualityUrl||((!codecProbeRequired||playbackInfo?.requiresVideoTranscode===false)?source.url:undefined)||undefined}
+      src={qualityUrl||(!source.remote&&(!codecProbeRequired||playbackInfo?.requiresVideoTranscode===false)?source.url:undefined)||undefined}
       playsInline
       loop={!shorts&&(repeat==='one'||(repeat==='queue'&&queue?.length===1))}
-      preload={typeof readQualityPreference(false)==='number'?'none':autoPlay?'auto':'metadata'}
+      preload={!source.remote&&typeof readQualityPreference(false)==='number'?'none':autoPlay?'auto':'metadata'}
       autoPlay={false}
       onClick={minimized?undefined:handleVideoClick}
       onVolumeChange={event=>onVolumeChange(event.currentTarget)}
@@ -595,7 +711,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       onWaiting={()=>{if(!background.audioIsClock())audioRef.current?.pause();}}
       onSeeking={()=>audioRef.current?.pause()}
       onSeeked={()=>syncExternalAudio(!videoRef.current?.paused)}
-      onPause={(e)=>{if(background.handlePause(e.currentTarget)){requestExternalAudioPlayback();return;}if(!sourceTransition.current&&!(shorts&&e.currentTarget.ended)){wantsPlayback.current=false;setPlayRequested(false);}audioRef.current?.pause();if(audioRetryTimer.current!==null)window.clearTimeout(audioRetryTimer.current);audioRetryTimer.current=null;audioRetryCount.current=0;setPlaying(false);revealControls();const v=e.currentTarget;void api.progress(playbackItemId.current,v.currentTime,v.duration||duration);}}
+      onPause={(e)=>{if(background.handlePause(e.currentTarget)){requestExternalAudioPlayback();return;}if(source.remote && sourceTransition.current)return;if(!sourceTransition.current&&!(shorts&&e.currentTarget.ended)){wantsPlayback.current=false;setPlayRequested(false);}audioRef.current?.pause();if(audioRetryTimer.current!==null)window.clearTimeout(audioRetryTimer.current);audioRetryTimer.current=null;audioRetryCount.current=0;setPlaying(false);revealControls();const v=e.currentTarget;void api.progress(playbackItemId.current,v.currentTime,v.duration||duration);}}
       onLoadedMetadata={(e)=>handleLoadedMetadata(e.currentTarget)}
       onCanPlay={(e)=>{if(wantsPlayback.current&&playbackReady&&e.currentTarget.paused&&!pendingQuality.current&&!pendingAudio.current)requestVideoPlayback();}}
       onTimeUpdate={(e)=>{
@@ -636,7 +752,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       queuePosition={queue&&queueIndex!==undefined?`${queueIndex+1} / ${queue.length}`:undefined}
       shuffled={shuffled} onShuffle={onShuffle} repeat={repeat} onRepeat={changeRepeat}
       onToggle={toggle} onSeek={seek} onSeekBy={seekBy} onPrev={handlePrevious} onNext={onNext}
-      onVolume={setVol} onMute={toggleMute} onFullscreen={fullscreen} onPip={()=>void togglePip()}
+      onVolume={setVol} onMute={toggleMute} fullscreenAction={fullscreenAction} onPip={()=>void togglePip()}
       favorite={<FavoriteButton item={item} iconOnly/>} settings={playbackSettings()}/>}
     {!minimized&&contextPosition&&shorts&&<ShortsContextMenu item={item} position={contextPosition} returnFocus={videoRef.current}
       onPlay={()=>{wantsPlayback.current=true;setPlayRequested(true);requestVideoPlayback();}}
@@ -650,7 +766,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
         {label:t("Repeat video"),icon:<Repeat/>,checked:repeat==='one',action:()=>changeRepeat(repeat==='one'?'off':'one')},
         {label:t("Settings"),content:playbackSettings(true)},
         ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:()=>void togglePip()}]:[]),
-        {label:t("Fullscreen"),icon:<ArrowsOut/>,action:()=>void fullscreen()}
+        fullscreenAction
       ]}/>}
   </div>;
 }

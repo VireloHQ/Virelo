@@ -1,20 +1,20 @@
 {
   "name": "virelo",
-  "version": "0.9.1",
+  "version": "0.11.0",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "virelo",
-      "version": "0.9.1",
+      "version": "0.11.0",
       "bundleDependencies": [
         "@fastify/static"
       ],
       "license": "AGPL-3.0-only",
       "dependencies": {
         "@fastify/static": "^11.0.0",
-        "chokidar": "^6.0.0",
-        "fastify": "^5.10.0",
+        "chokidar": "^6.0.1",
+        "fastify": "^5.12.9",
         "open": "^11.0.0",
         "string-width": "^9.0.0"
       },
@@ -362,15 +362,15 @@
       }
     },
     "node_modules/chokidar": {
-      "version": "6.0.0",
-      "resolved": "https://registry.npmjs.org/chokidar/-/chokidar-6.0.0.tgz",
-      "integrity": "sha512-Ec2Z7wpcKBiMpR7DxteoqS/sq5G5d2A4fpxzPv6+fD7xNNdrTghn7L11YwV5EN1B3i72Erc3XVT5FkWIDx90+A==",
+      "version": "6.0.1",
+      "resolved": "https://registry.npmjs.org/chokidar/-/chokidar-6.0.1.tgz",
+      "integrity": "sha512-DdCUGv60+pqzfkIoaZhg1n+tbyRB7BpSoBgcTX0d+rIVjrOqOC0VjBjkqMN207DzuCyzSpKOS4rqNCTS7VMCpA==",
       "license": "MIT",
       "dependencies": {
         "readdirp": "^5.1.1"
       },
       "engines": {
-        "node": ">= 22.22"
+        "node": ">= 20.19.0"
       },
       "funding": {
         "url": "https://paulmillr.com/funding/"
@@ -532,9 +532,9 @@
       "license": "BSD-3-Clause"
     },
     "node_modules/fastify": {
-      "version": "5.12.8",
-      "resolved": "https://registry.npmjs.org/fastify/-/fastify-5.12.8.tgz",
-      "integrity": "sha512-moP8exb2sCHLUbJkwp+I6C0padhy4D8lp0SdmzY7HhSdZuqm7O/u3o2aq7u8okaQ//33QDzj3G/u+FsSdB8Qzw==",
+      "version": "5.12.9",
+      "resolved": "https://registry.npmjs.org/fastify/-/fastify-5.12.9.tgz",
+      "integrity": "sha512-xyRcl5HTE58OhsiIVJv6spliW8tS8dRkBTrty6C39fFzFE2yx3hh1GFlEajmBTMzI9GPaPRw5M2p6iKy4c9PZg==",
       "funding": [
         {
           "type": "github",

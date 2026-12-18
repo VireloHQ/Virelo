@@ -1,5 +1,6 @@
 import { appearanceStorageApi } from './utils/appearance-storage';
 import {
+  viewer,
   addLocalLibrary,
   renameLocalLibrary,
   browserCapabilities,
@@ -10,6 +11,7 @@ import {
   hydrateMedia,
   ensureLocalThumbnail,
   hiddenHomeLibraries,
+  hiddenShortsLibraries,
   listCatalogMedia,
   listLocalLibraries,
   listStoredMedia,
@@ -19,6 +21,7 @@ import {
   reconnectLocalLibrary,
   removeLocalLibrary,
   setHomeLibraryHidden,
+  setShortsLibraryHidden,
   updateStoredMedia,
   startLocalScan,
   writeSettings
@@ -95,7 +98,7 @@ export const api = {
     return hydrateMedia(item);
   },
   shorts: async ({ limit = 40, offset = 0, seed = 0, startId, home }: { limit?: number; offset?: number; seed?: number; startId?: number; home?: 1 } = {}): Promise<ShortsFeed> => {
-    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listCatalogMedia(),home?hiddenHomeLibraries():[]]);
+    const [settings,items,hiddenLibraryIds] = await Promise.all([readSettings(),listCatalogMedia(),hiddenShortsLibraries(home===1)]);
     const hidden = new Set(hiddenLibraryIds);
     const all = items.filter(item => !hidden.has(item.library_id) && (settings.shortsIncludeLandscapes || Boolean(item.width && item.height && item.height > item.width)));
     all.sort((a, b) => Number(b.id === startId) - Number(a.id === startId) || shortsRank(a.id, seed) - shortsRank(b.id, seed) || a.id - b.id);
@@ -103,7 +106,9 @@ export const api = {
     return { items: page.map((item) => ({ ...item, liked: item.liked ? 1 : 0 })), total: all.length };
   },
   setLike: async (id: number, liked: boolean) => {
+    if (viewer?.collection) await viewer.collection({op:'like',id,liked});
     await updateStoredMedia(id, (item) => { item.liked = liked ? 1 : 0; item.updated_at = Date.now(); });
+    if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,liked}}));
     return { ok: true, liked };
   },
   folders: async (): Promise<FolderEntry[]> => {
@@ -119,6 +124,7 @@ export const api = {
   addLibrary: addLocalLibrary,
   renameLibrary: renameLocalLibrary,
   setHomeLibraryHidden,
+  setShortsLibraryHidden,
   reconnectLibrary: reconnectLocalLibrary,
   removeLibrary: async (id: number) => { await removeLocalLibrary(id); return { ok: true }; },
   settings: readSettings,
@@ -130,13 +136,22 @@ export const api = {
   mediaSource: localMediaUrl,
   mediaFile: localMediaFile,
   progress: async (id: number, position: number, duration: number) => {
-    await updateStoredMedia(id, (item) => {
-      item.progress_position = Number.isFinite(position) ? Math.max(0, position) : 0;
-      item.progress_updated_at = Date.now();
-      item.progress_duration = Number.isFinite(duration) ? Math.max(0, duration) : 0;
-      item.progress_completed = item.progress_duration > 0 && item.progress_position / item.progress_duration >= 0.92 ? 1 : 0;
-      item.updated_at = Date.now();
-    });
+    position=Number.isFinite(position) ? Math.max(0,position) : 0;
+    duration=Number.isFinite(duration) ? Math.max(0,duration) : 0;
+    const progress={position,duration,updatedAt:Date.now(),completed:duration>0 && position/duration>=0.92};
+    if (viewer?.collection) {
+      // A final pause can arrive after the host has revoked access or stopped.
+      try { await viewer.collection({op:'progress',id,position,duration}); }
+      catch { return; }
+    }
+    const saved=await updateStoredMedia(id,item=>{
+      item.progress_position=position;
+      item.progress_duration=duration;
+      item.progress_updated_at=progress.updatedAt;
+      item.progress_completed=Number(progress.completed);
+      item.updated_at=progress.updatedAt;
+    },{skipMissing:true});
+    if (saved && !viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,progress}}));
   }
 };
 

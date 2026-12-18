@@ -1,8 +1,8 @@
 import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Input, Modal, TextArea } from '@heroui/react';
-import { Broadcast, CheckCircle, ClipboardText, Clock, FileText, LinkSimple, LockSimple, MagnifyingGlass, MinusCircle, PencilSimple, Play, Playlist, Plus, Pulse, Question, Stop, TagSimple, Television, Trash, UploadSimple, XCircle } from '@phosphor-icons/react';
+import { Broadcast, CheckCircle, ClipboardText, Clock, FileText, GlobeSimpleX, LinkSimple, LockSimple, MagnifyingGlass, MinusCircle, PencilSimple, Play, Playlist, Plus, Pulse, Question, Stop, TagSimple, Television, Trash, UploadSimple, XCircle } from '@phosphor-icons/react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { IPTV_MAX_BYTES, type IptvChannelInfo, type IptvCheckResult, type IptvGuide, type IptvImport, type IptvSourceInfo, type IptvStream } from '@virelo/core/iptv';
+import { IPTV_MAX_BYTES, type IptvChannelInfo, type IptvCheckResult, type IptvGuide, type IptvImport, type IptvPolicyBlock, type IptvSourceInfo, type IptvStream } from '@virelo/core/iptv';
 import { t, useLocale } from '@edition/i18n';
 import { ConfirmationDialog } from './ConfirmationDialog';
 import { Select } from './Select';
@@ -23,7 +23,7 @@ export type LiveTvService = {
   updateStream: (id:string,input:IptvStream) => Promise<IptvSourceInfo>;
   remove: (id:string) => Promise<unknown>;
   check: (id:string,index:number,signal:AbortSignal) => Promise<IptvCheckResult>;
-  play: (id:string,index:number) => Promise<{url:string;release?:()=>void}>;
+  play: (id:string,index:number) => Promise<{url:string;release?:()=>void;readPolicyBlock?:()=>Promise<IptvPolicyBlock|null>}>;
 };
 const importModes = [
   {value:'url',label:'Playlist link',Icon:LinkSimple},
@@ -41,20 +41,21 @@ const channelName = (entry:IptvChannelInfo,index:number) => entry.name || t("Cha
 
 function statusLabels() {
   return {
-    all:t("All statuses"),responding:t("Responding"),unavailable:t("Unavailable"),
-    unconfirmed:t("Could not confirm"),'not-allowed':t("Not allowed"),unchecked:t("Not checked")
+    all:t("All statuses"),playing:t("Playing"),responding:t("Responding"),unavailable:t("Unavailable"),
+    unconfirmed:t("Could not confirm"),'not-allowed':t("Not allowed"),'dns-blocked':t("DNS blocked"),unchecked:t("Not checked")
   };
 }
 type StatusFilter=keyof ReturnType<typeof statusLabels>;
-const statusIcons = {all:Broadcast,responding:CheckCircle,unavailable:XCircle,unconfirmed:Question,'not-allowed':LockSimple,unchecked:MinusCircle};
+const statusIcons = {all:Broadcast,playing:Play,responding:CheckCircle,unavailable:XCircle,unconfirmed:Question,'not-allowed':LockSimple,'dns-blocked':GlobeSimpleX,unchecked:MinusCircle};
 const groupIcon = <TagSimple/>;
 
-export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode}) {
+export function LiveTv({service,settingsLink}:{service:LiveTvService;settingsLink?:ReactNode}) {
   const locale = useLocale(), id = useId();
   const playback=usePlaybackDock(), minimized=playback?.minimized;
   const client = useQueryClient();
   const screen = useRef<HTMLElement>(null), guide = useRef<HTMLUListElement>(null);
   const [selected,setSelected] = useState<string|null>(null), [tuned,setTuned] = useState<number|null>(null);
+  const [playing,setPlaying] = useState(false);
   const [search,setSearch] = useState(''), [group,setGroup] = useState(''), [limit,setLimit] = useState(pageSize);
   const [statusFilter,setStatusFilter] = useState<StatusFilter>('all');
   const query = useDeferredValue(search.trim().toLocaleLowerCase());
@@ -106,6 +107,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     return service.updateStream(editing!.id,{name,streamUrl:streamUrl??''});
   },onSuccess:async result=>{
     playback?.onStopped();
+    setPlaying(false);
     setTuned(null);
     await Promise.all([
       client.invalidateQueries({queryKey:['iptv-channels',result.id]}),
@@ -135,8 +137,9 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     const label = channelName(item,index);
     return (!group || item.groups.includes(group)) && (!query || label.toLocaleLowerCase().includes(query)) ? [{index,label}] : [];
   }),[list,group,query,locale]);
-  const visible = useMemo(() => statusFilter==='all'?matches:matches.filter(({index})=>(results.get(index)?.status??'unchecked')===statusFilter),
-    [matches,statusFilter,results]);
+  const visible = useMemo(() => statusFilter==='all'?matches:matches.filter(({index})=>
+    (playing&&index===tuned?'playing':results.get(index)?.status??'unchecked')===statusFilter),
+    [matches,statusFilter,results,playing,tuned]);
   const unchecked = useMemo(() => visible.filter(({index})=>!results.has(index)),[visible,results]);
 
   useEffect(() => { if (guide.current) guide.current.scrollTop = 0; },[sourceId,group,query,statusFilter]);
@@ -151,6 +154,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     setMenu(null);
     setEditing(null);
     playback?.onStopped();
+    setPlaying(false);
     setFirstCheck(checkNew?next:null);
     setSelected(next); setTuned(null); setSearch(''); setGroup(''); setStatusFilter('all'); setLimit(pageSize);
   }
@@ -159,7 +163,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     void checks.run((unchecked.length?unchecked:visible).map(({index})=>index));
   }
   function tune(index:number, pointer:boolean) {
-    if(index!==tuned)playback?.onStopped();
+    if(index!==tuned){playback?.onStopped();setPlaying(false);}
     setTuned(index);
     if (pointer && (screen.current?.parentElement?.clientWidth ?? Infinity) <= 720)
       window.requestAnimationFrame(() => screen.current?.scrollIntoView({block:'nearest',behavior:'instant'}));
@@ -201,7 +205,8 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
   const checkLabel = checks.running?t("Cancel checks"):!visible.length||unchecked.length?t("Check channels"):t("Recheck channels");
   return <div className="content-view live-tv" data-import-open={!minimized && ((compact && adding) || Boolean(editing && !menuEditing && stream.data)) || undefined}>
     {!minimized && <header className="content-heading">
-      <div><h1>{t("Live TV")}</h1><p>{t("Watch channels from your own M3U or M3U8 playlists.")}</p></div>
+      <div><h1>{t("Live TV")}</h1><p>{t("Watch channels from your own M3U or M3U8 playlists.")}</p>
+        {settingsLink&&<div className="live-tv-settings-link">{settingsLink}</div>}</div>
       {canAdd && <Button ref={importTrigger} variant="secondary" aria-expanded={adding}
         aria-haspopup={compact?'dialog':undefined} aria-controls={adding?importId:undefined} onPress={() => changeAdding(!adding)}>
         <Plus size={18} aria-hidden="true"/>{t("Add playlist")}
@@ -213,7 +218,6 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
     {!minimized && !menuEditing && editForm}
     <div className="live-tv-content">
     {!minimized && <>
-    {admin}
     {sources.isPending && <p role="status" className="live-tv-message">{t("Loading…")}</p>}
     {sources.isError && <div className="live-tv-notice" role="alert"><p>{t(sources.error.message)}</p><Button variant="secondary" onPress={() => void sources.refetch()}>{t("Try again")}</Button></div>}
     {canAdd && !source && <MediaEmptyState fill kind="live-tv" title={t("No playlists yet")}/>}
@@ -283,8 +287,8 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
         <ul className="live-channels" ref={guide} tabIndex={visible.length?0:undefined} aria-label={t("Channels")}>
           {visible.slice(0,limit).map(({index,label}) => {
             const result=results.get(index), pending=checks.checking.has(index);
-            const status=pending?'checking':result?.status??'unchecked';
-            const text=pending?t("Checking…"):result?.status==='responding'?t("{value0} ms",{value0:result.milliseconds}):statuses[result?.status??'unchecked'];
+            const status=playing&&index===tuned?'playing':pending?'checking':result?.status??'unchecked';
+            const text=status==='checking'?t("Checking…"):status==='responding'&&result?.status==='responding'?t("{value0} ms",{value0:result.milliseconds}):statuses[status];
             const collection=group?undefined:list[index].groups[0];
             return <li className="live-channel-row" data-tuned={tuned===index} key={index} onContextMenu={event=>{
               event.preventDefault();
@@ -321,7 +325,7 @@ export function LiveTv({service,admin}:{service:LiveTvService;admin?:ReactNode})
       </section>}
       <section className="live-tv-screen" aria-label={t("Live TV")} data-tuned={Boolean(active)} ref={screen}>
         {tuned !== null && active ? <>
-          <LiveTvPlayback key={source.id+':'+tuned} title={channelName(active,tuned)} service={service} source={source.id} channel={tuned}/>
+          <LiveTvPlayback key={source.id+':'+tuned} title={channelName(active,tuned)} service={service} source={source.id} channel={tuned} onPlaybackChange={setPlaying}/>
           <div className="live-tv-channel-info"><h2>{channelName(active,tuned)}</h2>
             {active.groups.length > 0 && <p>{active.groups.join(', ')}</p>}
           </div>

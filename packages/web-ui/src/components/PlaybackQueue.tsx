@@ -219,7 +219,6 @@ function QueueArtwork({ item, current }: { item: MediaItem; current?: boolean })
     {!current && <span className="playback-queue-fallback"><Play weight="fill"/></span>}
     <img key={`${item.id}:${item.metadata_revision ?? 0}`} src={artwork(item, item.backdrop_path ? 'backdrop' : item.poster_path ? 'poster' : 'thumbnail')} alt="" loading="lazy" decoding="async" draggable={false}
       onError={event => { event.currentTarget.style.display = 'none'; }}/>
-    {current && <span className="playback-queue-current" aria-hidden="true"><Play size={14} weight="fill"/></span>}
   </span>;
 }
 function queueMeta(item: MediaItem) {

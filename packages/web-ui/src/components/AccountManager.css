@@ -1,0 +1,74 @@
+.account-profile { max-width:560px; }
+.account-profile-header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:28px; }
+.account-profile-header p { color:var(--text-muted); margin-top:6px; }
+.account-manager-head { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin-bottom:24px; }
+.account-manager-head h2 { font-size:22px; font-weight:650; }
+.account-manager-head p { margin-top:8px; color:var(--text-muted); line-height:1.6; max-width:62ch; }
+.account-editor { min-width:0; padding-top:20px; }
+.account-editor h3 { font-size:18px; font-weight:650; margin-bottom:12px; }
+.account-editor-actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-top:24px; }
+.account-permissions { min-width:0; border:0; border-top:1px solid var(--line); padding:12px 0 0; margin:28px 0 0; }
+.account-permissions legend { font-size:16px; font-weight:650; padding:0 12px 0 0; }
+.account-identity { border:0; padding:0; margin-top:24px; }
+.account-toggle { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:16px 0; border-bottom:1px solid var(--line); }
+.account-toggle:last-child { border-bottom:0; }
+.account-toggle > div { min-width:0; }
+.account-toggle strong { overflow-wrap:anywhere; font-size:14px; line-height:1.5; }
+.account-toggle p { overflow-wrap:anywhere; color:var(--text-muted); font-size:13px; line-height:1.5; margin-top:4px; }
+.account-toggle .switch { flex:none; }
+.account-toggle .switch__content { min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; }
+.account-notice { padding:12px 0; color:var(--text-muted); line-height:1.6; font-size:13px; }
+.settings-nav-group { display:flex; align-items:center; gap:12px; margin:20px 16px 6px; padding-top:10px; color:var(--text-muted); font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
+.settings-nav-group::after {content:"";height:1px;flex:1;background:var(--line);}
+.settings-nav-group:first-of-type { margin-top:0; padding-top:0; border:0; }
+.account-list-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin:20px 0 16px; }
+.account-list-tools>span { font-size:13px; color:var(--text-muted); }
+.account-search { min-width:0; display:flex; align-items:center; gap:8px; max-width:300px; }
+.account-search>svg { flex:none; color:var(--text-muted); }
+.admin-table-scroll { overflow:auto; border:1px solid var(--line-strong); border-radius:10px; max-width:100%; }
+.admin-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; }
+.admin-table th,.admin-table td { padding:14px 16px; border-bottom:1px solid var(--line); vertical-align:middle; }
+.admin-table thead th { color:var(--text-muted); font-weight:500; background:rgba(255,255,255,.025); white-space:nowrap; }
+.admin-table tbody th { font-weight:500; }
+.admin-table tbody tr:last-child>* { border-bottom:0; }
+.admin-table small { display:block; color:var(--text-muted); font-size:12px; font-weight:400; margin-top:4px; overflow-wrap:anywhere; }
+.admin-table tbody tr:hover { background:rgba(255,255,255,.025); }
+.account-users { min-width:620px; }
+.account-users .button { min-height:40px; }
+.account-users th strong { overflow-wrap:anywhere; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.admin-table .account-mobile-summary { display:none; }
+.account-role-badge { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.account-role-badge svg { font-size:17px; color:var(--text-muted); }
+.account-you { padding:2px 6px; font-size:10px; font-weight:500; color:var(--text-muted); border:1px solid var(--line-strong); border-radius:4px; }
+.account-enabled-status { color:var(--text-muted); white-space:nowrap; }
+.account-enabled-status.enabled { color:var(--text); }
+.account-enabled-status:before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:7px; background:#686870; }
+.account-enabled-status.enabled:before { background:#b3a2e9; }
+.account-manager .account-editor { padding:20px 0 0; border:0; background:none; }
+.account-editor-tabs { display:flex; gap:6px; overflow:auto; border-bottom:1px solid var(--line-strong); margin:20px 0 24px; }
+.account-editor-tabs button { display:flex; align-items:center; gap:8px; white-space:nowrap; padding:12px 14px; min-height:44px; font-size:13px; color:var(--text-muted); border-bottom:2px solid transparent; transition:color var(--dur-micro) var(--ease-out),background-color var(--dur-micro) var(--ease-out); }
+.account-editor-tabs button[aria-selected=true] { color:var(--text); border-bottom-color:#b5a0f5; background:rgba(255,255,255,.035); }
+.account-editor-tabs button:hover { color:var(--text); background:rgba(255,255,255,.04); }
+.account-editor-tabs button:focus-visible { outline:2px solid #b5a0f5; outline-offset:-3px; }
+.account-editor-tabs svg { font-size:18px; flex:none; }
+.account-editor .account-permissions { margin-top:0; padding-top:16px; }
+.account-editor .account-identity { margin-bottom:28px; }
+.account-editor .account-form { max-width:680px; }
+.account-editor .account-toggle { padding:14px 0; }
+.admin-destructive { border-top:1px solid var(--line-strong); padding-top:24px; margin-top:28px; }
+@media(max-width:600px) {
+  .account-manager-head { flex-direction:column; }
+}
+@media(max-width:700px) {
+  .account-users { min-width:0; }
+  .account-users tr>:not(:first-child,:last-child) { display:none; }
+  .account-users .account-you { white-space:nowrap; }
+  .account-users tr>:last-child { width:76px; padding-left:4px; }
+  .account-users th { overflow-wrap:anywhere; }
+  .admin-table .account-mobile-summary { display:block; line-height:1.6; }
+  .account-editor-tabs { gap:0; }
+  .account-editor-tabs button { padding:12px 10px; }
+  .account-search { max-width:none; width:100%; }
+}
+@media(prefers-reduced-motion:reduce) { .account-editor-tabs button { transition:none; } }
+.account-manager .input, .account-form .input, .account-permissions .input { min-width:0; width:100%; }

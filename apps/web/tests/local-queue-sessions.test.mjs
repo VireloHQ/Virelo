@@ -9,7 +9,7 @@ async function environment(t) {
   const state = globalThis[key] = { stored: [], items: [1, 2, 3].map(id => ({ id, title: 'Clip ' + id })), playlists: new Map(), fail: false };
   t.after(() => delete globalThis[key]);
   const { localQueueSession, localQueueSessions, saveLocalQueueSession, deleteLocalQueueSession } = await load('local-queue-sessions.ts', {
-    './local-library': `const state=globalThis[${JSON.stringify(key)}];
+    './local-library': `export const viewer=undefined;const state=globalThis[${JSON.stringify(key)}];
       export const hydrateMediaIds=async ids=>ids.flatMap(id=>state.items.filter(item=>item.id===id));
       export const openDatabase=async()=>({close(){},transaction(){const tx={objectStore:()=>({
         get(){const request={};queueMicrotask(()=>{if(state.fail){tx.error=new Error('Storage blocked');tx.onabort();return;}

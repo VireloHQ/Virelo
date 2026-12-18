@@ -73,7 +73,7 @@ test('menu navigation preserves range controls and picture changes have no separ
   assert.doesNotMatch(panel, /createPortal|useEffect|setOpen/);
   assert.match(panel, /Reset adjustments/);
   const css = await source('player-transport.css');
-  assert.match(css, /grid-template-columns:minmax\(0,1fr\) auto/);
+  assert.match(css, /\.player-toolbar\[data-stacked\]\s*\{[^}]*grid-template-columns:minmax\(0,1fr\) max-content/);
   assert.match(css, /player-transport \{ flex-wrap:nowrap/);
   assert.match(css, /translateY\(12px\)/);
   const menuCss = await source('player-ui.css');

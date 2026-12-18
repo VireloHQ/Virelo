@@ -105,6 +105,7 @@ export async function auditPlayerTransport(page,label,check,artifacts) {
   const more=player.getByRole('button',{name:'Playback settings',exact:true});
   await more.click();
   const menu=page.getByRole('menu',{name:'Settings',exact:true});
+  check(await menu.getByRole('heading',{name:'Settings',exact:true}).count()===0,label+' toolbar settings keeps its accessible name without a visible title');
   check(await menu.getByRole('menuitem',{name:/Picture in Picture/}).count()===0,label+' PiP is outside Settings');
   if(await video.evaluate(element=>document.pictureInPictureEnabled))check(await player.getByRole('button',{name:'Picture in Picture',exact:true}).count()===1,label+' dedicated PiP button is visible');
   await page.keyboard.press('Escape');

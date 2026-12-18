@@ -81,3 +81,18 @@ test('malformed stored values are not treated as an Auto or manual selection',as
     assert.equal(q.readQualityPreference(false),'source');assert.equal(q.readQualityPreference(true),'source');
   }
 });
+
+test('WebRTC Auto reduces high bitrates without upscaling or changing local playback',async()=>{
+  storage({'virelo-playback-quality:v1':'720'});
+  const q=await fresh(), high={size:10000000,duration:10}, heights=[1080,720,480,360];
+  assert.equal(q.readPeerQuality(),'auto');
+  assert.equal(q.preferredPeerHeight(high,heights,'auto'),480);
+  assert.equal(q.preferredPeerHeight({size:5000000,duration:10},heights,'auto'),1080);
+  assert.equal(q.preferredPeerHeight(high,[450,360],'auto'),450);
+  assert.equal(q.preferredPeerHeight(high,[1080],'auto'),1080);
+  assert.equal(q.preferredPeerHeight(high,heights,'source'),1080);
+  assert.equal(q.preferredPeerHeight(high,heights,360),360);
+  q.savePeerQuality(480);
+  assert.equal((await fresh()).readPeerQuality(),480);
+  assert.equal(q.readQualityPreference(true),720);
+});

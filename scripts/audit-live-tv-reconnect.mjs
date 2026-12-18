@@ -54,11 +54,13 @@ try {
     };
   });
   let aDown = false;
+  let bBlocked = false;
   const requests = [0,0];
   const serve = async (route,channel,key) => {
     assert.ok(channel===0 || channel===1);
     if (key==='playlist' || key==='index.m3u8') {
       requests[channel]++;
+      if(channel===1&&bBlocked)return route.fulfill({status:403,headers});
       if (channel===1 || aDown) return route.fulfill({status:404,headers});
       return route.fulfill({body:manifest,contentType:'application/vnd.apple.mpegurl',headers});
     }
@@ -73,7 +75,15 @@ try {
   } else {
     const h = {'X-Virelo-Request':'1'};
     assert.ok((await page.request.post(base+'/api/auth/setup',{headers:h,data:{username:'audit',password:'test-password'}})).ok());
-    assert.ok((await page.request.put(base+api+'/origins',{headers:h,data:{origins:[provider]}})).ok());
+    await page.goto(base+'/live-tv');
+    assert.equal(await page.getByRole('textbox',{name:'Allowed Live TV sources',exact:true}).count(),0,'the watch page cannot edit server policy');
+    await page.getByRole('link',{name:'Live TV settings',exact:true}).click();
+    await page.waitForURL(base+'/settings#live-tv');
+    await page.getByRole('textbox',{name:'Allowed Live TV sources',exact:true}).fill(provider);
+    await page.getByRole('switch',{name:'Retry with DNS records for approved sources',exact:true}).press('Space');
+    await page.getByRole('button',{name:'Save settings',exact:true}).click();
+    await page.getByText('Saved',{exact:true}).waitFor();
+    assert.deepEqual(await (await page.request.get(base+api+'/origins')).json(),{origins:[provider],dnsFallback:true});
     // Stub the provider, but leave account, playlist and relay session creation/deletion real.
     await page.route(base+api+'/check',route=>route.fulfill({json:{status:'responding',checkedAt:Date.now(),milliseconds:1}}));
     await page.route(base+api+'/sessions',async route=>{
@@ -91,6 +101,10 @@ try {
       const [id,key] = new URL(route.request().url()).pathname.split('/').slice(-2);
       return serve(route,sessions.get(id),key);
     });
+    await page.route(base+api+'/sessions/*/status',route=>{
+      const id=new URL(route.request().url()).pathname.split('/').at(-2);
+      return bBlocked&&sessions.get(id)===1?route.fulfill({json:{policyBlock:'dns-blocked'}}):route.continue();
+    });
   }
   await page.goto(base+(web?'/app':'')+'/live-tv');
   const screen = web ? page.frameLocator('.live-tv-frame') : page;
@@ -102,6 +116,21 @@ try {
   await form.getByRole('button',{name:'Add playlist',exact:true}).click();
   await screen.locator('.live-tv-checked time').waitFor();
   const a = screen.getByRole('button',{name:'Studio A',exact:true}), b = screen.getByRole('button',{name:'Studio B',exact:true});
+  const row=a.locator('..');
+  const readHover=()=>row.evaluate(async element=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {
+      row:getComputedStyle(element).backgroundColor,
+      buttons:[...element.querySelectorAll('button')].map(button=>getComputedStyle(button).backgroundColor)
+    };
+  });
+  await a.hover();
+  const playHover=await readHover();
+  await row.locator('.live-channel-check').hover();
+  const checkHover=await readHover();
+  assert.notEqual(playHover.row,'rgba(0, 0, 0, 0)','hover highlights the channel row');
+  assert.deepEqual(playHover,checkHover,'hover stays continuous across play and check');
+  assert.ok(playHover.buttons.every(color=>color==='rgba(0, 0, 0, 0)'),'nested buttons do not cut off the hover');
   const video = screen.locator('.live-tv-player video');
   const frame = web ? page.frames().find(frame=>frame.url()===base+'/media/iptv/') : page.mainFrame();
   const waitForPlayback = () => frame.waitForFunction(()=> {
@@ -111,6 +140,7 @@ try {
   const retrying = screen.getByText('Reconnecting to the stream…',{exact:true});
   await a.click();
   await waitForPlayback();
+  await screen.getByRole('button',{name:'Check Studio A: Playing',exact:true}).waitFor();
   const originalVideo = await video.elementHandle();
   assert.ok(originalVideo);
   const firstSession = sessions.keys().next().value;
@@ -147,6 +177,15 @@ try {
   await retrying.waitFor();
   assert.equal(requests[1]-beforeOutage,5,'manual retry resets the automatic retry budget');
   if (!web) {
+    bBlocked=true;
+    await a.click();
+    await waitForPlayback();
+    const beforePolicy=sessions.size;
+    await b.click();
+    await screen.getByRole('alert').getByText('The server DNS returned a non-public address for this Live TV source.',{exact:true}).waitFor();
+    assert.ok(!await retrying.isVisible(),'a policy rejection is not treated as a temporary outage');
+    assert.equal(sessions.size,beforePolicy+1,'a DNS block uses only one new session');
+    console.log('PASS npm: policy moves to admin Settings and DNS errors stop without reconnecting.');
     await screen.locator('.content-heading').getByRole('button',{name:'Add playlist',exact:true}).click();
     await form.getByRole('button',{name:'Stream link',exact:true}).click();
     await form.getByLabel('Channel name').fill('Direct relay');

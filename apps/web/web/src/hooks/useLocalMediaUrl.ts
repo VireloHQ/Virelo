@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { FolderReconnectError } from '../local-library';
+import { FolderReconnectError, viewer, viewing } from '../local-library';
 
 export function useLocalMediaUrl(mediaId: number) {
   const [resolvedMediaId, setResolvedMediaId] = useState(mediaId);
@@ -23,6 +23,6 @@ export function useLocalMediaUrl(mediaId: number) {
   }, [mediaId,revision]);
 
   const resolved=resolvedMediaId===mediaId;
-  return {url:resolved?url:'',error:resolved?error?.message??'':'',loading:!resolved||loading,
+  return {remote:viewing,openQuality:viewer?.openQuality,url:resolved?url:'',error:resolved?error?.message??'':'',loading:!resolved||loading,
     canReconnect:resolved&&error instanceof FolderReconnectError,revision,retry:()=>setRevision(value=>value+1)};
 }

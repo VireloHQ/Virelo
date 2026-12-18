@@ -1,11 +1,11 @@
 import { t } from '@edition/i18n';
-import { ArrowUpRight, FileText, GithubLogo } from '@phosphor-icons/react';
+import { ArrowUpRight, FileText, GithubLogo, Heart } from '@phosphor-icons/react';
 import './AboutSettings.css';
 
 export function AboutSettings() {
   return <section id="settings-panel-about" className="settings-card settings-section" aria-labelledby="settings-title-about">
     <div className="settings-about-intro">
-      <img src="/virelo-icon-180.png?v=ribbon-1" alt="" width="72" height="72" decoding="async"/>
+      <img src="/virelo-icon-180.png?v=ribbon-3" alt="" width="72" height="72" decoding="async"/>
       <div>
         <h2 id="settings-title-about" tabIndex={-1}>{t("About")}</h2>
         <p className="settings-about-name">Virelo</p>
@@ -19,6 +19,15 @@ export function AboutSettings() {
         <FileText aria-hidden="true"/><span>{t("AGPL-3.0-only")}</span><ArrowUpRight aria-hidden="true"/>
       </a>
     </nav>
+    <a className="settings-about-support" href="https://buymeacoffee.com/riyoway" target="_blank" rel="noreferrer"
+      aria-labelledby="settings-about-support-title" aria-describedby="settings-about-support-description">
+      <Heart aria-hidden="true"/>
+      <span>
+        <strong id="settings-about-support-title">{t("Support Virelo")}</strong>
+        <small id="settings-about-support-description">{t("Your support helps cover hosting and ongoing maintenance.")}</small>
+      </span>
+      <ArrowUpRight aria-hidden="true"/>
+    </a>
     <p className="settings-about-notice">{t("Copyright (c) 2026 Virelo contributors. No warranty.")}</p>
   </section>;
 }
