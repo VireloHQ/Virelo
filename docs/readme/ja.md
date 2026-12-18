@@ -8,6 +8,7 @@
     <a href="../../LICENSE"><img src="https://img.shields.io/npm/l/virelo?style=flat&amp;color=7c3aed" alt="ライセンス：AGPL-3.0-only" height="20" /></a>
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="mainのCI結果" height="20" /></a>
   </p>
+  <p><a href="https://www.producthunt.com/products/virelo/launches/virelo-3">Product Huntのローンチで64ポイント</a>（2026年11月）</p>
   <p><strong><a href="https://app.virelo.dev/">Web版を開く</a> · <a href="https://virelo.dev/ja/setup">自分のサーバーで使う</a></strong></p>
   <p><a href="https://virelo.dev/ja">公式サイト</a> · <a href="https://virelo.dev/ja/blog">更新情報</a> · <a href="https://github.com/VireloHQ/Virelo/issues">フィードバック</a></p>
   <p><a href="../../README.md">English</a> · <strong>日本語</strong> · <a href="zh-CN.md">简体中文</a> · <a href="ko.md">한국어</a> · <a href="ru.md">Русский</a></p>
