@@ -5,7 +5,7 @@ import './AboutSettings.css';
 export function AboutSettings() {
   return <section id="settings-panel-about" className="settings-card settings-section" aria-labelledby="settings-title-about">
     <div className="settings-about-intro">
-      <img src="/virelo-icon-180.png?v=ribbon-1" alt="" width="72" height="72" decoding="async"/>
+      <img src="/virelo-icon-180.png?v=ribbon-3" alt="" width="72" height="72" decoding="async"/>
       <div>
         <h2 id="settings-title-about" tabIndex={-1}>{t("About")}</h2>
         <p className="settings-about-name">Virelo</p>
