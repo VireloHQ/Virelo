@@ -104,7 +104,7 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
     <header className={'topbar'+(isHome?' home-header':'')}>
       <div className="topbar-inner">
         <Link to={home} className="brand" aria-label={base?t("Virelo app home"):t("Virelo home")} onClick={()=>setHomeFilter('all')}>
-          <span className="brand-mark"><img src="/virelo-icon-180.png?v=ribbon-1" alt="" width="42" height="42" decoding="async" /></span>
+          <span className="brand-mark"><img src="/virelo-icon-180.png?v=ribbon-3" alt="" width="42" height="42" decoding="async" /></span>
           <span className="brand-name">{t("Virelo")}</span>
         </Link>
         <nav className="desktop-nav" data-icons={header.icons} aria-label={t("Main navigation")}>

@@ -55,6 +55,7 @@ interface StoredThumbnail { id: number; blob: Blob | null; version?: number; siz
 const DEFAULT_SETTINGS: Settings = {
   audioAnalysisEnabled: false,
   shortsIncludeLandscapes: false,
+  shortsResumePosition: false,
   queueBehavior: 'auto',
   queueResumePosition: false
 };
@@ -393,6 +394,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
       const duplicate=await matchingLibrary(libraries,handle.name,handle,id);
       if(duplicate)throw new Error(`This folder is already registered as "${duplicate.label}". Reconnect that library instead.`);
       // A new handle may point to a different physical folder, even if its name is the same.
+      window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
       await revokeLibraryMetadata(current);
       library=await storeHandle({...current,metadataGrant:undefined,label:current.label===current.path?handle.name:current.label,path:handle.name},handle);
       knownLibraries.set(id, library);
@@ -409,6 +411,7 @@ export async function reconnectLocalLibrary(id: number, requiredPath?: string): 
     const libraries=await readAll<StoredLibrary>('libraries'),current=libraries.find(item=>item.id===id);
     if(!current)throw new Error('Library not found.');
     await matchingLibrary(libraries,label,undefined,id);
+    window.dispatchEvent(new CustomEvent('virelo-library-replaced',{detail:current}));
     await revokeLibraryMetadata(current);
     library = { ...current, metadataGrant:undefined, label:current.label===current.path?label:current.label, path: label, persistent: false };
     await writeStore('libraries', library);
@@ -1156,16 +1159,18 @@ export async function readSettings() {
   return {
     audioAnalysisEnabled: stored?.audioAnalysisEnabled === true,
     shortsIncludeLandscapes: stored?.shortsIncludeLandscapes ?? DEFAULT_SETTINGS.shortsIncludeLandscapes,
+    shortsResumePosition: stored?.shortsResumePosition === true,
     queueBehavior: stored?.queueBehavior ?? DEFAULT_SETTINGS.queueBehavior,
     queueResumePosition: typeof stored?.queueResumePosition === 'boolean' ? stored.queueResumePosition : DEFAULT_SETTINGS.queueResumePosition
   };
 }
 
-export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'queueBehavior'|'queueResumePosition'>;
+export type PlaybackPolicy=Pick<Settings,'shortsIncludeLandscapes'|'shortsResumePosition'|'queueBehavior'|'queueResumePosition'>;
 
 export function playbackPolicy(settings:PlaybackPolicy):PlaybackPolicy {
   return {
     shortsIncludeLandscapes:settings.shortsIncludeLandscapes,
+    shortsResumePosition:settings.shortsResumePosition === true,
     queueBehavior:settings.queueBehavior,
     queueResumePosition:settings.queueResumePosition
   };
@@ -1184,7 +1189,9 @@ export async function writeSettings(settings: Partial<Settings>) {
 }
 
 export async function cacheSettings(settings: Partial<Settings>) {
-  if (Object.hasOwn(settings, 'queueResumePosition') && typeof settings.queueResumePosition !== 'boolean') throw new Error('Invalid settings.');
+  for (const key of ['queueResumePosition','shortsResumePosition'] as const) {
+    if (Object.hasOwn(settings,key) && typeof settings[key] !== 'boolean') throw new Error('Invalid settings.');
+  }
   const next = { ...await readSettings(), ...settings };
   next.audioAnalysisEnabled = next.audioAnalysisEnabled === true;
   await writeStore('settings', next, 'current');

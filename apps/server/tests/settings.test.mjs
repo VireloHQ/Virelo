@@ -28,9 +28,12 @@ test('settings reject invalid values atomically and recover malformed stored val
   const root=await mkdtemp(join(tmpdir(),'virelo-settings-')),db=new VireloDB(root);
   t.after(async()=>{db.close();await rm(root,{recursive:true,force:true});});
   assert.equal(db.getSettings().audioAnalysisEnabled,false);
+  assert.equal(db.getSettings().shortsResumePosition,false);
+  db.updateSettings({shortsResumePosition:true});
+  assert.equal(db.getSettings().shortsResumePosition,true);
   db.updateSettings({externalMetadataEnabled:false,metadataLanguage:'zh-CN',queueBehavior:'loop'});
   const previous=db.getSettings();
-  for(const patch of [{audioAnalysisEnabled:'true'},{externalMetadataEnabled:'false'},{externalImagesEnabled:null},{libraryWatchEnabled:1},{shortsIncludeLandscapes:[]},{metadataProvider:'unknown'},{metadataLanguage:{}},{metadataLanguage:'x'.repeat(65)},{queueBehavior:'unknown'},{tmdbApiKey:'x'.repeat(4097)}]) {
+  for(const patch of [{audioAnalysisEnabled:'true'},{externalMetadataEnabled:'false'},{externalImagesEnabled:null},{libraryWatchEnabled:1},{shortsIncludeLandscapes:[]},{shortsResumePosition:'true'},{metadataProvider:'unknown'},{metadataLanguage:{}},{metadataLanguage:'x'.repeat(65)},{queueBehavior:'unknown'},{tmdbApiKey:'x'.repeat(4097)}]) {
     assert.throws(()=>db.updateSettings({queueBehavior:'manual',...patch}),/Invalid settings/);
     assert.deepEqual(db.getSettings(),previous);
   }

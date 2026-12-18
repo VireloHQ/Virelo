@@ -5,9 +5,11 @@
   <p>在浏览器或自己的服务器上整理和观看已有的视频。<br />免费开源，无需向 Virelo 上传文件。</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="npm 版本" height="20" /></a>
+    <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="npm 每月下载量" height="20" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/npm/l/virelo?style=flat&amp;color=7c3aed" alt="许可证：AGPL-3.0-only" height="20" /></a>
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="main 分支的 CI 状态" height="20" /></a>
   </p>
+  <p><a href="https://www.producthunt.com/products/virelo/launches/virelo-3">Product Hunt 发布获 64 分</a> · 2026 年 11 月</p>
   <p><strong><a href="https://app.virelo.dev/">打开网页版</a> · <a href="https://virelo.dev/zh-CN/setup">自托管指南</a></strong></p>
   <p><a href="https://virelo.dev/zh-CN">官网</a> · <a href="https://virelo.dev/zh-CN/blog">更新动态</a> · <a href="https://github.com/VireloHQ/Virelo/issues">反馈</a></p>
   <p><a href="../../README.md">English</a> · <a href="ja.md">日本語</a> · <strong>简体中文</strong> · <a href="ko.md">한국어</a> · <a href="ru.md">Русский</a></p>

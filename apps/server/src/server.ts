@@ -378,7 +378,7 @@ export async function createVireloServer(config: RuntimeConfig, pickFolder: (sig
       || body.clearTmdbApiKey !== undefined && typeof body.clearTmdbApiKey !== 'boolean'
       || body.tmdbApiKey !== undefined && typeof body.tmdbApiKey !== 'string') throw new AccountError('Invalid settings.');
     const patch: Partial<AppSettings> = {};
-    for (const key of ['audioAnalysisEnabled','externalMetadataEnabled','externalImagesEnabled','metadataProvider','metadataLanguage','libraryWatchEnabled','shortsIncludeLandscapes','queueBehavior','queueResumePosition'] as const) {
+    for (const key of ['audioAnalysisEnabled','externalMetadataEnabled','externalImagesEnabled','metadataProvider','metadataLanguage','libraryWatchEnabled','shortsIncludeLandscapes','shortsResumePosition','queueBehavior','queueResumePosition'] as const) {
       if (body[key] !== undefined) (patch as any)[key] = body[key];
     }
     if (body.clearTmdbApiKey === true) patch.tmdbApiKey = '';

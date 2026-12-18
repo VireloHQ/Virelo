@@ -26,7 +26,8 @@ Video files are read through browser file APIs. Local playback sends no media of
 2. In **Settings → Libraries**, turn on **Sharing** for the folders to publish. This switch is independent of **Show on Home** and **Online metadata**. New folders are private by default.
 3. In **Settings → Admin → Account Manager**, choose **Add user**. Enter credentials under **Profile** and grant access under **Libraries**. **All libraries, including future additions** covers only libraries you explicitly share. Without it, an empty selection grants no access. Give viewers their own credentials separately from the link.
 4. Return to **Sharing** and choose **Start hosting**. **Share Virelo** shows a reusable URL, QR code and host code. On a second device open the same site and choose **Settings → Sharing → Connect to host** or use the profile button. Paste the host code or share link, then sign in. Connections open in the current tab. If this tab is hosting, switching hosts asks you to stop the current stream first. A code opens the library and a video link opens that video. Sharing an included video opens it after sign-in if the account has access. Other video buttons share the library link.
-5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. The selection stays in this tab across navigation and stops. Closing or reloading ends the session and clears the selection. The next start in the same browser profile reuses the URL and QR. To retire it, choose **Regenerate code** in Sharing or Activity. This stops the broadcast and revokes saved logins while keeping accounts and permissions. Start hosting again to share the new link.
+5. Keep the tab open and device awake. Choose **Stop hosting** to disconnect everyone. Closing or reloading stops hosting but keeps your Sharing selections in this browser. Select at least one connected library to enable **Auto Host** in Sharing. It is off by default. When enabled, the next administrator sign-in starts hosting only connected, selected libraries after terms acceptance. Reloading alone never starts hosting. If you replace a folder, select it again.
+6. The next start in the same browser profile reuses the URL and QR. To retire it, choose **Regenerate code** in Sharing or Activity. This stops the broadcast and revokes saved logins while keeping accounts and permissions. Start hosting again to share the new link.
 
 Before starting, review the browser and self-hosting options and accept the Web sharing terms. The browser remembers your choices. Turn the prompt back on from **Settings → Sharing → Hosting options**. Updated terms require a new acceptance even if the hosting options prompt is hidden.
 
@@ -42,7 +43,7 @@ Choose a face and background color or crop an image under **Edit profile picture
 
 Invitations open the standard Virelo interface after sign-in. Viewers can use their profile menu to open account settings or sign out. The viewer uses the same Home, Library, search, detail pages, player, playlists, favorites and Shorts as the local Web app. Favorites and playlists follow the account on this host. Admin uses the hosting browser’s existing favorites and playlists. Other accounts start with separate collections. Playlist edits preserve inaccessible items. Playlists containing only inaccessible videos are hidden. Continue watching, video positions, completion, saved queues, library visibility on Home, controller style and accent color follow the same account. The host browser stores these preferences. Older data saved only on viewing devices is not imported automatically.
 
-**Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, queue advance and autoplay resume are administrator settings shared by all accounts. A signed-in administrator can change them for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
+**Settings → Shorts → Libraries in Shorts**, **Include landscape videos**, **Resume videos in Shorts**, queue advance and autoplay resume are administrator settings shared by all accounts. Shorts start from the beginning unless **Resume videos in Shorts** is enabled. A signed-in administrator can change these options for the host. Library access still limits which videos each viewer receives. Show on Home affects only the current account. The host controls file access and metadata matching. Matched titles and descriptions refresh for authorized viewers during hosting.
 
 On the hosting tab, open **Settings → Activity** or choose **Online now** under **Sharing**. Each active login appears once with its username, IP address and connection start time. Multiple tabs and overlapping reconnects sharing that login count once. Saved logins and visitors at the sign-in screen do not count. **Sign out session** revokes that login, including all tabs sharing it. Other logins for the same account remain connected. The viewer can sign in again with valid credentials.
 
@@ -171,6 +172,10 @@ whether automatic queue advancement restores each video's saved position or
 starts from zero. If no preference is saved, it is off, so automatic next starts
 from zero. Existing saved choices are preserved. Manually selecting a video or choosing
 Continue watching still restores the saved position.
+
+A saved playlist's **Play all** starts a fresh run: every video starts from
+the beginning, even when queue autoplay resume is enabled. You can still
+resume that run later through **Continue watching**.
 
 ## Development
 

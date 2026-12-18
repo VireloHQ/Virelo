@@ -7,7 +7,7 @@ const api = await loadAppearanceTestModule('browser-backup.ts', {
 });
 const INVALID = 'This backup contains invalid or unsafe data.';
 const NOT_EMPTY = 'Library backups can only be imported into an empty browser library.';
-const settings = { audioAnalysisEnabled: true, shortsIncludeLandscapes: true, queueBehavior: 'manual', queueResumePosition: true };
+const settings = { audioAnalysisEnabled: true, shortsIncludeLandscapes: true, shortsResumePosition: true, queueBehavior: 'manual', queueResumePosition: true };
 const track = JSON.stringify(['ja', 'original', 'aac', 2, 'stereo', false]);
 const preferences = {
   'virelo.appearance.v1': JSON.stringify({ controllerStyle: 'theater', accentColor: '#ABCDEF' }),
@@ -161,7 +161,7 @@ test('settings-only export has no catalog data and restores legacy preferences t
   env.records.set('virelo-public-locale:v1', 'ru'); env.records.set('virelo-playback-quality', 'source');
   const before = env.snapshot();
   const result = await api.readBrowserBackup(await api.exportBrowserData('settings'));
-  assert.deepEqual(result.settings, { audioAnalysisEnabled: false, shortsIncludeLandscapes: false, queueBehavior: 'auto', queueResumePosition: false });
+  assert.deepEqual(result.settings, { audioAnalysisEnabled: false, shortsIncludeLandscapes: false, shortsResumePosition: false, queueBehavior: 'auto', queueResumePosition: false });
   assert.deepEqual(result.preferences, { 'virelo.language.v1': 'ru', 'virelo-playback-quality:v1': 'source' });
   assert.deepEqual(api.backupSummary(result), { kind: 'settings', libraries: 0, videos: 0, playlists: 0 });
   assert.deepEqual(env.snapshot(), before);
@@ -257,6 +257,15 @@ test('queue resume false survives settings export, validation and import', async
   assert.equal(value.settings.queueResumePosition, false);
   await api.importBrowserBackup(value);
   assert.equal(env.stores.get('settings').get('current').queueResumePosition, false);
+});
+
+test('Shorts resume defaults to off in older backups and rejects non-booleans', async t => {
+  environment(t);
+  const value = fixture('settings');
+  delete value.settings.shortsResumePosition;
+  assert.equal((await read(value)).settings.shortsResumePosition, false);
+  value.settings.shortsResumePosition = 'true';
+  await assert.rejects(() => read(value));
 });
 
 test('both raw preview mute/enabled booleans survive settings export and import', async t => {

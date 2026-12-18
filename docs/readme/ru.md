@@ -5,9 +5,11 @@
   <p>Соберите свои видео в медиатеку и смотрите их в браузере или на собственном сервере.<br />Бесплатно, с открытым кодом. Загружать файлы в Virelo не нужно.</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="Версия в npm" height="20" /></a>
+    <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="Скачивания в npm за месяц" height="20" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/npm/l/virelo?style=flat&amp;color=7c3aed" alt="Лицензия AGPL-3.0-only" height="20" /></a>
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="Статус проверок ветки main" height="20" /></a>
   </p>
+  <p><a href="https://www.producthunt.com/products/virelo/launches/virelo-3">Запуск на Product Hunt: 64 балла</a> · ноябрь 2026 года</p>
   <p><strong><a href="https://app.virelo.dev/">Открыть в браузере</a> · <a href="https://virelo.dev/ru/setup">Настроить свой сервер</a></strong></p>
   <p><a href="https://virelo.dev/ru">Сайт</a> · <a href="https://virelo.dev/ru/blog">Обновления</a> · <a href="https://github.com/VireloHQ/Virelo/issues">Обратная связь</a></p>
   <p><a href="../../README.md">English</a> · <a href="ja.md">日本語</a> · <a href="zh-CN.md">简体中文</a> · <a href="ko.md">한국어</a> · <strong>Русский</strong></p>

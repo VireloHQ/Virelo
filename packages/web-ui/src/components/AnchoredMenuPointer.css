@@ -1,0 +1,4 @@
+.anchored-menu-pointer { background:var(--anchored-menu-surface); pointer-events:none; }
+.anchored-menu-pointer>span { display:block; width:22px; height:10px; }
+.anchored-menu-pointer[data-placement="bottom"] { clip-path:polygon(50% 0,100% 100%,0 100%); translate:0 1px; }
+.anchored-menu-pointer[data-placement="top"] { clip-path:polygon(0 0,100% 0,50% 100%); translate:0 -1px; }

@@ -10,6 +10,7 @@ export interface WatchRouteSearch {
   queue?: boolean;
   favorites?: boolean;
   playlistId?: number;
+  restartPlaylist?: boolean;
   seriesTitle?: string;
   folder?: string;
   exactFolder?: boolean;

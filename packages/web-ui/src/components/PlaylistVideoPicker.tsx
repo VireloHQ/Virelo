@@ -1,13 +1,19 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useDeferredValue, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Button, Input } from '@heroui/react';
+import { Button, Input, Modal, Popover } from '@heroui/react';
 import { Check, MagnifyingGlass } from '@phosphor-icons/react';
 import { api } from '@edition/api';
 import { t } from '@edition/i18n';
+import { useCompactDialog } from '../hooks/useCompactDialog';
+import { AnchoredMenuPointer } from './AnchoredMenuPointer';
 
 const PAGE_SIZE=50;
+const focusSearch=(element:HTMLInputElement|null)=>element?.focus({preventScroll:true});
 
-export function PlaylistVideoPicker({items,capacity,dirty,pending,error,onAdd,onClose}:{
+export function PlaylistVideoPicker({anchorRef,animate,items,capacity,dirty,pending,error,onAdd,onClose}:{
+  anchorRef: RefObject<HTMLButtonElement|null>;
+  animate: boolean;
   items: readonly {id:number}[];
   capacity: number;
   dirty: boolean;
@@ -19,21 +25,23 @@ export function PlaylistVideoPicker({items,capacity,dirty,pending,error,onAdd,on
   const [search,setSearch]=useState('');
   const [selected,setSelected]=useState<Set<number>>(()=>new Set());
   const term=useDeferredValue(search.trim());
-  const panel=useRef<HTMLElement>(null), searchInput=useRef<HTMLInputElement>(null), scroll=useRef<HTMLDivElement>(null);
+  const compact=useCompactDialog();
+  const [layer,setLayer]=useState<HTMLDivElement|null>(null);
+  const scroll=useRef<HTMLDivElement>(null);
   const query=useInfiniteQuery({
     queryKey:['media','playlist-picker',term],initialPageParam:0,
     queryFn:({pageParam})=>api.media({search:term,sort:'title',limit:PAGE_SIZE,offset:pageParam}),
     getNextPageParam:(last,pages)=>last.length===PAGE_SIZE?pages.length*PAGE_SIZE:undefined,
   });
-  useEffect(()=>{searchInput.current?.focus({preventScroll:true});},[]);
-  useLayoutEffect(()=>{panel.current?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});},[query.isPending]);
   const existing=new Set(items.map(item=>item.id));
   const additions=[...selected].filter(id=>!existing.has(id));
   const full=additions.length>=capacity;
   const results=query.data?.pages.flat()??[];
-  return <section ref={panel} id="playlist-video-picker" className="playlist-picker playlist-video-picker" aria-label={t("Add videos")} aria-busy={pending}
-    onKeyDown={event=>{if(event.key==='Escape'&&!pending){event.stopPropagation();onClose();}}}>
-    <label className="playlist-picker-search"><MagnifyingGlass aria-hidden="true"/><Input ref={searchInput} aria-label={t("Search library")}
+  const onOpenChange=(open:boolean)=>{if(!open&&!pending)onClose();};
+  const title=t("Add videos");
+  const portal=document.fullscreenElement??document.body;
+  const body=<div className="playlist-video-picker" aria-busy={pending}>
+    <label className="playlist-picker-search"><MagnifyingGlass aria-hidden="true"/><Input ref={focusSearch} aria-label={t("Search library")}
       placeholder={t("Search library")} inputMode="search" maxLength={200} value={search} disabled={pending}
       onChange={event=>{setSearch(event.target.value);if(scroll.current)scroll.current.scrollTop=0;}}/></label>
     <div className="playlist-picker-scroll" ref={scroll}>
@@ -62,5 +70,21 @@ export function PlaylistVideoPicker({items,capacity,dirty,pending,error,onAdd,on
         {t(dirty?"Save changes and add videos":"Add to playlist")}
       </Button>
     </footer>
-  </section>;
+  </div>;
+  return compact
+    ? <Modal.Backdrop isOpen onOpenChange={onOpenChange} isDismissable={!pending} isKeyboardDismissDisabled={pending}
+        className="virelo-confirm-backdrop" data-animate={animate} UNSTABLE_portalContainer={portal}>
+        <Modal.Container className="virelo-confirm-container playlist-video-container" data-animate={animate} placement="center" scroll="inside">
+          <Modal.Dialog id="playlist-video-picker" className="playlist-picker" aria-label={title}>{body}</Modal.Dialog>
+        </Modal.Container>
+      </Modal.Backdrop>
+    : createPortal(<div ref={setLayer} className="playlist-picker-viewport">
+        {layer&&<Popover.Content isOpen onOpenChange={onOpenChange} isNonModal isKeyboardDismissDisabled={pending}
+          triggerRef={anchorRef} placement="bottom end" offset={4} containerPadding={12} arrowBoundaryOffset={12} maxHeight={414} boundaryElement={layer}
+          shouldCloseOnInteractOutside={element=>!pending&&!anchorRef.current?.contains(element)}
+          className="playlist-picker-popover playlist-video-popover" data-animate={animate} UNSTABLE_portalContainer={layer}>
+          <AnchoredMenuPointer/>
+          <Popover.Dialog id="playlist-video-picker" className="playlist-picker" aria-label={title}>{body}</Popover.Dialog>
+        </Popover.Content>}
+      </div>,portal);
 }

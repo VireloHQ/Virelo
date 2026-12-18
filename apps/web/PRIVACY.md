@@ -15,6 +15,8 @@ Normally they open the app or a page in the same browser profile. During hosting
 
 ### Optional WebRTC hosting
 
+Sharing choices (library IDs and creation times) and **Auto Host** are saved in this browser, not in library backups. Auto Host is off by default. If enabled, signing in as the local administrator can start the same WebRTC connection as **Start hosting** for selected, connected libraries. Reloading alone or signing in as a viewer does not start hosting. Clearing the last selection turns Auto Host off.
+
 The hosting tab shows the current connection count and, in the administrator's Activity view, the username, IP address and start time of each active login. Cloudflare forwards the address observed at WebSocket setup to the host during negotiation. It can be a VPN, proxy or shared address. While hosting, disconnected remembered sessions can also show the last IP address observed during this broadcast. The list lives in memory and is cleared when hosting stops. IPs are excluded from saved login records and no viewing activity log is created.
 
 The user icon or **Settings → Sharing → Host your library** opens administrator setup. At setup or the next successful administrator sign-in, this browser encrypts the hosting credential records, grant signing key and reusable host secret with AES-GCM under a key derived from the administrator password. The administrator’s display name and avatar, collection identifiers and saved sign-in metadata remain readable locally. Hosting credentials are excluded from library backups. Signing out of the host locks the controls. An active publication keeps the data needed to serve viewers in memory until it stops. **Reset hosting accounts** removes them. These accounts do not lock local access to your device.

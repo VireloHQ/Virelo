@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { auditQueueResume } from '../../../scripts/audit-queue-resume.mjs';
+import { auditPlaylistPlayAll, auditQueueResume } from '../../../scripts/audit-queue-resume.mjs';
 import { auditPlaylistShorts } from '../../../scripts/audit-playlist-shorts.mjs';
 import { auditPlaylistField } from './helpers/playlist-field-audit.mjs';
 import { auditPlaylistListLayout } from './helpers/compact-library-audit.mjs';
@@ -396,10 +396,38 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     let stored=await call(page,mode,'playlist',id);
     check(stored.itemCount===1,label+' adds a video through the real save dialog');
     await page.goto(base+prefix+'/playlists/'+id);await page.reload();
-    const picker=page.getByRole('region',{name:'Add videos',exact:true});
+    const picker=page.getByRole('dialog',{name:'Add videos',exact:true});
     const search=picker.getByRole('textbox',{name:'Search library',exact:true});
     const openPicker=page.getByRole('button',{name:'Add videos',exact:true});
+    const row=page.locator('.playback-queue-tile').first();
+    await openPicker.scrollIntoViewIfNeeded();
+    await row.waitFor();
+    const top=await row.evaluate(element=>element.getBoundingClientRect().top+scrollY);
+    if(name==='desktop')await page.emulateMedia({reducedMotion:'no-preference'});
     await openPicker.click();
+    await picker.waitFor();
+    const bubble=page.locator('.playlist-video-popover');
+    if(name==='desktop'){
+      check(await bubble.evaluate(el=>el.dataset.animate==='true'&&getComputedStyle(el).transitionProperty.includes('opacity')),
+        label+' Add videos has a pointer-open transition');
+      await bubble.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+      const arrow=await bubble.locator('.anchored-menu-pointer').boundingBox(), anchor=await openPicker.boundingBox();
+      check(arrow&&anchor&&arrow.width>0&&arrow.x+arrow.width/2>=anchor.x&&arrow.x+arrow.width/2<=anchor.x+anchor.width,
+        label+' Add videos points to its button');
+    }
+    check(await row.evaluate((element,top)=>Math.abs(element.getBoundingClientRect().top+scrollY-top)<2,top),
+      label+' opening Add videos does not push the playlist down');
+    await page.keyboard.press('Escape');
+    await picker.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.getElementById('playlist-add-videos')===document.activeElement,undefined,{timeout:5000});
+    check(true,label+' closing Add videos restores focus');
+    if(name==='desktop'){
+      await openPicker.press('Enter');
+      await picker.waitFor();
+      check(await bubble.evaluate(el=>el.dataset.animate==='false'&&getComputedStyle(el).transitionDuration==='0s'),
+        label+' Add videos opens immediately from the keyboard');
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }else await openPicker.click();
     check(await picker.getByRole('checkbox',{name:'Clip 1',exact:true}).isDisabled(),label+' picker disables videos already in this playlist');
     if(name!=='desktop')check(await picker.evaluate(element=>element.getBoundingClientRect().bottom<=document.querySelector('.mobile-nav').getBoundingClientRect().top),
       label+' the open picker keeps its actions above the navigation dock');
@@ -469,7 +497,7 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),label+' editor fits the viewport');
     await page.evaluate(()=>window.scrollTo(0,0));await settle(page);
     await page.screenshot({path:join(root,mode+'-'+name+'-editor.png')});
-    await auditPlaylistShorts(page,id,title,label,check);
+    await auditPlaylistShorts(page,mode,id,title,label,check);
     await page.goto(base+prefix+'/playlists/'+id);
     await page.getByRole('heading',{name:title,exact:true}).waitFor();
     await page.evaluate(()=>{Math.random=()=>.7;});
@@ -478,9 +506,12 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
     check(new URL(page.url()).searchParams.get('sort')==='random',label+' shuffle starts from a random selected video, not always the first');
     check(JSON.stringify((await call(page,mode,'playlist',id)).items.map(item=>item.id))==='[2,1,3]',label+' shuffle does not overwrite the saved custom order');
     await page.goto(base+prefix+'/playlists/'+id);
-    await page.getByRole('button',{name:'Play all',exact:true}).click();
-    await page.waitForFunction(()=>{const video=document.querySelector('.player video');return video&&!video.paused&&video.currentTime>.2;});
-    check(new URL(page.url()).searchParams.get('playlistId')===String(id),label+' Play all opens this playlist rather than the full library');
+    if(name==='desktop')await auditPlaylistPlayAll(page,mode,base,prefix,id,label,check);
+    else {
+      await page.getByRole('button',{name:'Play all',exact:true}).click();
+      await page.waitForFunction(()=>{const video=document.querySelector('.player video');return video&&!video.paused&&video.currentTime>.2;});
+      check(new URL(page.url()).searchParams.get('playlistId')===String(id),label+' Play all opens this playlist rather than the full library');
+    }
     await auditQueueResume(page,mode,base,prefix,id,label,check);
     await auditWatchActions(page,label+' horizontal');
     await page.getByRole('button',{name:'Queue options',exact:true}).click();

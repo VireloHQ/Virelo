@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tmdbApiKey: '',
   libraryWatchEnabled: true,
   shortsIncludeLandscapes: false,
+  shortsResumePosition: false,
   queueBehavior: 'auto',
   queueResumePosition: false
 };

@@ -19,6 +19,7 @@ export interface Library {
 export interface Settings {
   audioAnalysisEnabled: boolean;
   shortsIncludeLandscapes: boolean;
+  shortsResumePosition: boolean;
   queueBehavior: QueueBehavior;
   queueResumePosition: boolean;
 }

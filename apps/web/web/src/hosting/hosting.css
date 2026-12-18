@@ -2,17 +2,32 @@
 .host-sign-in { display:flex;flex-direction:column;min-height:0;width:min(100%,420px);color:var(--text); }
 .host-sign-in .account-form { min-height:0;overflow-y:auto;margin-inline:0;padding:0 0 4px;color:var(--text); }
 .host-sign-in .account-form>* { flex:none; }
+.host-sign-in .account-form .avatar-edit { inline-size:100%; justify-content:flex-start; }
 .peer-host .setting-copy, .library-host-unlock { min-width:0; overflow-wrap:anywhere; }
 .library-host-unlock { margin:12px 0; }
 .peer-host .account-editor-actions { margin-top:12px; }
+.peer-host .account-editor-actions:has(.host-auto-toggle) { gap:4px 20px; }
+.peer-host .account-editor-actions .host-auto-toggle {
+  display:inline-flex;
+  flex-flow:row nowrap;
+  align-items:center;
+  gap:10px;
+  width:auto;
+  min-height:44px;
+  font-size:.875rem;
+  font-weight:500;
+  white-space:nowrap;
+}
 .host-sign-in input[readonly] { color:var(--text-muted); }
 
 .host-sign-in .account-form>p:first-child {color:var(--text-muted);margin-bottom:6px;}
 .host-sign-in .input { min-height:44px;border-radius:8px;font-size:16px;}
 .host-sign-in-actions { display:flex; flex:none; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:16px; }
 .host-sign-in-actions .button { min-height:44px; height:auto; max-width:100%; padding-block:8px; border-radius:9px; white-space:normal; }
-.host-sign-in-actions .host-connect { flex-basis:100%; margin-top:6px; }
-.host-sign-in-actions .button--danger-soft { flex-basis:100%; }
+.host-sign-in-actions:has(>.host-connect) { display:grid; grid-template-columns:minmax(72px,1fr) minmax(0,max-content); }
+.host-sign-in-actions:has(>.host-connect)>.button { inline-size:100%; min-inline-size:0; overflow-wrap:anywhere; }
+.host-sign-in-actions .host-connect { grid-column:1/-1; margin-top:6px; }
+.host-sign-in-actions .button--danger-soft { flex-basis:100%; grid-column:1/-1; }
 .sharing-actions { display:flex; align-items:stretch; gap:10px; }
 .sharing-actions .button { min-width:0; min-height:44px; height:auto; white-space:normal; overflow-wrap:anywhere; }
 .sharing-actions .button svg { flex:none; }

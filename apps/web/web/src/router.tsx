@@ -48,6 +48,7 @@ function validateWatchSearch(input: Record<string, unknown>): WatchRouteSearch {
     resumeSession: typeof input.resumeSession === 'string' && /^(queue|playlist)-[a-zA-Z0-9-]{1,80}$/.test(input.resumeSession) ? input.resumeSession : undefined,
     queue: input.queue === true || input.queue === '1' || input.queue === 'true',
     favorites: input.favorites === true || input.favorites === '1' || input.favorites === 'true',
+    restartPlaylist: input.restartPlaylist === true || input.restartPlaylist === '1' || input.restartPlaylist === 'true' || undefined,
     playlistId: (typeof input.playlistId === 'number' || typeof input.playlistId === 'string' && /^\d+$/.test(input.playlistId)) && Number.isSafeInteger(Number(input.playlistId)) && Number(input.playlistId) > 0 ? Number(input.playlistId) : undefined,
     seriesTitle: typeof input.seriesTitle === 'string' ? input.seriesTitle.trim() || undefined : undefined,
     folder: typeof input.folder === 'string' ? input.folder.slice(0, 4096) : undefined,

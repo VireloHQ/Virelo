@@ -1,13 +1,15 @@
 # Player assets
 
-The public player bundles the maintainer-supplied ribbon logo (`web/public/virelo-icon*.png`
-and `favicon-*.png`), required font/icon notices, and the locally executed FFmpeg
+The Web and npm players bundle the same ribbon logo, rasterized from the
+[maintainer-supplied SVG](../../packages/web-ui/assets/virelo-icon.svg) into
+both `web/public` directories. The player also bundles required font/icon
+notices and the locally executed FFmpeg
 runtime described in `LICENSES/FFmpeg-NOTICE.txt`. It does not include a film catalogue
 or marketing screenshots and demo recordings.
 
-The `.webp` ribbon variants are lossless encodes of the supplied 512px and 1024px
-PNGs. The splash selects a resolution appropriate to the display and retains PNG
-fallbacks; its design and motion timing are unchanged.
+The `.webp` ribbon variants are lossless encodes of the 512px and 1024px PNGs.
+The splash selects a resolution appropriate to the display and retains PNG
+fallbacks. Update the asset version in both editions when replacing the icon.
 
 The official website's source, images, product facts, SEO files and capture tools
 are maintained separately. Their last combined public snapshot is commit

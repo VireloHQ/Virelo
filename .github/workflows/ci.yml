@@ -27,22 +27,25 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check -w apps/server
-  media-regressions:
+  media-package-accounts:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 20
-    defaults:
+    defaults: &server-audit-defaults
       run:
         working-directory: apps/server
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - &audit-checkout
+        uses: actions/checkout@v7
+      - &audit-node
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           check-latest: true
           cache: npm
-      - name: Install FFmpeg
+      - &audit-ffmpeg
+        name: Install FFmpeg
         timeout-minutes: 8
         run: |
           # Prefer the runner's existing official archive over cloud-local mirrors.
@@ -52,15 +55,11 @@ jobs:
           sudo apt-get install --yes --no-install-recommends -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 ffmpeg
           ffmpeg -version
           ffprobe -version
-      - run: npm ci
+      - &audit-install
+        run: npm ci
         working-directory: .
-      - run: npx playwright install --with-deps chromium
-      - run: node scripts/audit-player-control-polish.mjs
-      - run: node scripts/audit-volume-leveling.mjs
-      - run: node scripts/audit-volume-modulation.mjs
-      - run: node scripts/audit-measured-volume.mjs
-      - run: node scripts/audit-volume-integration.mjs
-      - run: node scripts/audit-volume-controls.mjs
+      - &audit-browser
+        run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run audit:package
         env:
@@ -71,25 +70,66 @@ jobs:
           path: .release/virelo-*.tgz
           include-hidden-files: true
           if-no-files-found: error
-      - run: node --disable-warning=ExperimentalWarning --test scripts/audit-audio-loudness.mjs
       - run: node scripts/audit-multiuser.mjs
       - run: node scripts/audit-communication.mjs
-      - run: node scripts/audit-scan-repair.mjs
       - run: node scripts/audit-accounts.mjs
-      - run: node ../../scripts/audit-live-tv-reconnect.mjs npm
       - run: node scripts/audit-download.mjs
       - run: node scripts/audit-account-administration.mjs
       - run: node scripts/audit-server-recovery.mjs
       - run: node scripts/audit-custom-commands.mjs
-      - run: node scripts/audit-startup-scan.mjs
+  media-playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *server-audit-defaults
+    steps:
+      - *audit-checkout
+      - *audit-node
+      - *audit-ffmpeg
+      - *audit-install
+      - *audit-browser
+      - run: node scripts/audit-player-control-polish.mjs
+      - run: node scripts/audit-volume-leveling.mjs
+      - run: node scripts/audit-volume-modulation.mjs
+      - run: node scripts/audit-measured-volume.mjs
+      - run: node scripts/audit-volume-integration.mjs
+      - run: node scripts/audit-volume-controls.mjs
+      - &audit-server-build
+        run: npm run build
+      - run: node --disable-warning=ExperimentalWarning --test scripts/audit-audio-loudness.mjs
+      - run: node ../../scripts/audit-live-tv-reconnect.mjs npm
       - run: node scripts/audit-shorts-playback.mjs
       - run: node scripts/audit-motion.mjs
-      - run: node scripts/audit-queue.mjs
-      - run: node scripts/audit-playlists.mjs
-      - run: node scripts/audit-library-explorer.mjs
       - run: node ../web/scripts/audit-route-recovery.mjs
         env:
           VIRELO_AUDIT_MODE: npm
+  media-library:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *server-audit-defaults
+    steps:
+      - *audit-checkout
+      - *audit-node
+      - *audit-ffmpeg
+      - *audit-install
+      - *audit-browser
+      - *audit-server-build
+      - run: node scripts/audit-scan-repair.mjs
+      - run: node scripts/audit-startup-scan.mjs
+      - run: node scripts/audit-queue.mjs
+      - run: node scripts/audit-playlists.mjs
+      - run: node scripts/audit-library-explorer.mjs
+  media-regressions:
+    # Keep the required check from being skipped when a shard fails.
+    if: ${{ always() }}
+    needs: [media-package-accounts, media-playback, media-library]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - &require-regression-shards
+        name: Require all three regression shards
+        env:
+          SHARD_RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$SHARD_RESULTS" = 'success success success'
   web-build:
     strategy:
       fail-fast: false
@@ -105,33 +145,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check -w apps/web
-  web-regressions:
+  web-playback:
     runs-on: ubuntu-24.04
-    # Allow the bounded 8-minute tool setup plus the complete browser audit suite.
     timeout-minutes: 20
-    defaults:
+    defaults: &web-audit-defaults
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          check-latest: true
-          cache: npm
-      - name: Install FFmpeg
-        timeout-minutes: 8
-        run: |
-          # Prefer the runner's existing official archive over cloud-local mirrors.
-          # Keep every fallback and Ubuntu's original signing-key policy.
-          sudo sed -i 's#^https://archive\.ubuntu\.com/ubuntu/.*#https://archive.ubuntu.com/ubuntu/\tpriority:0#' /etc/apt/apt-mirrors.txt
-          sudo apt-get update -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15
-          sudo apt-get install --yes --no-install-recommends -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 ffmpeg
-          ffmpeg -version
-          ffprobe -version
-      - run: npm ci
-        working-directory: .
-      - run: npx playwright install --with-deps chromium
+      - *audit-checkout
+      - *audit-node
+      - *audit-ffmpeg
+      - *audit-install
+      - *audit-browser
       - run: node scripts/audit-player-control-polish.mjs
       - run: node scripts/audit-volume-leveling.mjs
       - run: node scripts/audit-volume-modulation.mjs
@@ -139,17 +164,37 @@ jobs:
       - run: node scripts/audit-audio-analysis.mjs
       - run: node scripts/audit-volume-integration.mjs
       - run: node scripts/audit-volume-controls.mjs
-      - run: node scripts/audit-library-duplicates.mjs
-      - run: node scripts/audit-browser-backup.mjs
-      - run: node scripts/audit-title-metadata.mjs
       - run: node scripts/audit-hover-previews.mjs
       - run: node scripts/audit-initial-position.mjs
       - run: node scripts/audit-queue.mjs
+  web-library:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *web-audit-defaults
+    steps:
+      - *audit-checkout
+      - *audit-node
+      - *audit-ffmpeg
+      - *audit-install
+      - *audit-browser
+      - run: node scripts/audit-title-metadata.mjs
       - run: node scripts/audit-playlists.mjs
       - run: node scripts/audit-library-explorer.mjs
+  web-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *web-audit-defaults
+    steps:
+      - *audit-checkout
+      - *audit-node
+      - *audit-ffmpeg
+      - *audit-install
+      - *audit-browser
+      - run: node scripts/audit-library-duplicates.mjs
+      - run: node scripts/audit-browser-backup.mjs
       - run: node scripts/audit-browser-streaming.mjs
       - run: npm run build
-      - name: Verify live WebRTC invitation moderation
+      - name: Verify WebRTC invitation moderation and Auto Host
         timeout-minutes: 3
         run: |
           export VIRELO_HOST_TEST=http://127.0.0.1:8873
@@ -164,6 +209,7 @@ jobs:
           trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 24 --retry-connrefused --retry-delay 1 --max-time 3 "$VIRELO_HOST_TEST/app" >/dev/null || { cat "$log"; exit 1; }
           node scripts/audit-hosting-moderation.mjs
+          node scripts/audit-auto-host.mjs
       - run: node scripts/audit-route-recovery.mjs
         env:
           VIRELO_AUDIT_MODE: web
@@ -171,3 +217,10 @@ jobs:
       - run: node scripts/audit-live-tv.mjs
       - run: node ../../scripts/audit-live-tv-reconnect.mjs web
       - run: node scripts/audit-codec-compatibility.mjs
+  web-regressions:
+    if: ${{ always() }}
+    needs: [web-playback, web-library, web-compatibility]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - *require-regression-shards
