@@ -205,6 +205,8 @@ Chromium (set `VIRELO_TEST_CHROMIUM` to its executable). This checks nested fold
 transfer size, playback, seeking, quality changes and live unsharing. Repeat with
 `VIRELO_TEST_ORIGINAL=1` for Explorer and a host without video encoding.
 
+For physical PC and Android playback, see the [WebRTC performance benchmark](docs/webrtc-performance.md) (Japanese instructions). It records transfer size, first-frame latency, stalls and host browser CPU.
+
 ## Build and deploy
 
 ```bash
