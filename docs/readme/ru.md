@@ -5,6 +5,7 @@
   <p>Соберите свои видео в медиатеку и смотрите их в браузере или на собственном сервере.<br />Бесплатно, с открытым кодом. Загружать файлы в Virelo не нужно.</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="Версия в npm" height="20" /></a>
+    <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="Скачивания в npm за месяц" height="20" /></a>
     <a href="../../LICENSE"><img src="https://img.shields.io/npm/l/virelo?style=flat&amp;color=7c3aed" alt="Лицензия AGPL-3.0-only" height="20" /></a>
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="Статус проверок ветки main" height="20" /></a>
   </p>
