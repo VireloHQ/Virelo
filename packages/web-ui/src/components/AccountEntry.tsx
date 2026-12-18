@@ -9,7 +9,7 @@ export function AccountEntry({home,connecting,children}:{home:string;connecting:
   useLocale();
   return <div className={'account-entry app-shell'+(connecting?' account-connection':'')}>
     <header className="account-entry-header">
-      <a className="account-brand" href={home} aria-label={t("Virelo")}><img src="/virelo-icon-180.png?v=ribbon-1" alt=""/>{t("Virelo")}</a>
+      <a className="account-brand" href={home} aria-label={t("Virelo")}><img src="/virelo-icon-180.png?v=ribbon-3" alt=""/>{t("Virelo")}</a>
       <LanguageSelect/>
     </header>
     {children}
