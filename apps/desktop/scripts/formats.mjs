@@ -15,7 +15,7 @@ const matrix = [
   ['mpeg2.ts', 'mpeg2video'],
   ['wmv2.wmv', 'wmv2'],
   ['sorenson.flv', 'flv'],
-  ['4K-60.mp4', 'libx264', '-preset', 'ultrafast', '-crf', '24']
+  ['4K-60-av.mp4', 'libx264', '-preset', 'ultrafast', '-crf', '24']
 ];
 
 export async function formats(page, desktop, exe, env) {
@@ -36,7 +36,9 @@ export async function formats(page, desktop, exe, env) {
           'lavfi',
           '-i',
           large ? 'testsrc2=s=3840x2160:r=60' : 'testsrc2=s=320x180:r=24',
-          '-an',
+          // Include a real audio clock for the high-rate clip. The debug
+          // player sends it to a null sink, including on GPU-less runners.
+          ...(large ? ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-c:a', 'aac'] : ['-an']),
           '-t',
           large ? '6' : '5',
           '-c:v',
@@ -46,7 +48,7 @@ export async function formats(page, desktop, exe, env) {
           '4',
           path
         ],
-        { windowsHide: true, timeout: 90000 }
+        { windowsHide: true, timeout: 180000 }
       );
     }
     inputs.push(path);
@@ -71,7 +73,9 @@ export async function formats(page, desktop, exe, env) {
       title,
       { timeout: 18000 }
     );
-    await page.keyboard.press('i');
+    // Leave the info panel open between clips so an output resize does not
+    // interrupt frame timing on a slow software renderer.
+    if (!index) await page.keyboard.press('i');
     const info = page.locator('.player-panel dl dd');
     await page.waitForFunction(() => !!document.querySelectorAll('.player-panel dl dd')[2]?.textContent);
     const elapsedMs = Math.round(performance.now() - start);
@@ -81,9 +85,15 @@ export async function formats(page, desktop, exe, env) {
     if (title.startsWith('4K')) {
       // Track output reconfiguration separately from uninterrupted playback.
       // These are observations for the current GPU, not a portable threshold.
-      await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) >= 1);
+      assert.match(await info.nth(3).textContent(), /3840 × 2160/);
+      assert.match(await info.nth(4).textContent(), /60\.00 fps/);
+      const waitForPosition = seconds => page.waitForFunction(
+        target => Number(document.querySelector('.player-seek')?.value) >= target, seconds,
+        {timeout: hwdec === 'no' ? 120000 : 18000}
+      );
+      await waitForPosition(1);
       const atOneSecond = Number(await info.nth(7).textContent());
-      await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) >= 5);
+      await waitForPosition(5);
       const atFiveSeconds = Number(await info.nth(7).textContent());
       console.log('4K60 frames dropped', { atOneSecond, nextFourSeconds: atFiveSeconds - atOneSecond });
     }
@@ -92,8 +102,8 @@ export async function formats(page, desktop, exe, env) {
     assert(codec && format, 'native codec and format reported');
     console.log('Decoded', JSON.stringify({ title, format, codec, hwdec, dropped, nativeMs, elapsedMs }));
     result.push(nativeMs);
-    await page.keyboard.press('Escape');
   }
+  await page.keyboard.press('Escape');
   assert.equal((await ended)[0], 0, 'file associations route to the running instance');
   result.sort((a, b) => a - b);
   console.log(
