@@ -122,7 +122,18 @@ try {
   await page.goto(base);
   await page.getByRole('heading',{name:'Create administrator'}).waitFor();
   assert.equal(beforeSetup.some(url=>/\/api\/(?:home|media|libraries)/.test(url)),false,'catalog must not load before sign-in');
-  await page.getByRole('button',{name:'Edit profile picture'}).click();
+  const avatarButton=page.getByRole('button',{name:'Edit profile picture'});
+  for(const width of [320,374,1440]) {
+    await page.setViewportSize({width,height:1000});
+    await avatarButton.hover();
+    const row=await avatarButton.boundingBox(), form=await page.locator('.account-entry-form').boundingBox();
+    assert.ok(Math.abs(row.x-form.x)<1 && Math.abs(row.width-form.width)<1,'profile picture spans the setup form');
+    const avatar=await avatarButton.locator('.profile-avatar').boundingBox();
+    assert.ok(Math.abs(avatar.x-row.x-6)<1,'avatar stays at the leading edge');
+    assert.equal(await avatarButton.evaluate(el=>getComputedStyle(el).borderRadius),'12px');
+  }
+  const row=await avatarButton.boundingBox();
+  await avatarButton.click({position:{x:row.width-12,y:row.height/2}});
   const avatarDialog=page.locator('.avatar-dialog');
   await avatarDialog.locator('.avatar-upload').waitFor();
   await checkDialogFocus(page,avatarDialog);
