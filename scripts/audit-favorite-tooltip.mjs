@@ -1,26 +1,24 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { createServer } from 'vite';
 import { sharedModuleBase } from './vite-audit-url.mjs';
 
 const edition = process.argv[2] ?? 'web';
 assert.ok(['web', 'server'].includes(edition), 'Choose web or server');
-const cwd = fileURLToPath(new URL('../apps/' + edition + '/', import.meta.url));
-const vite = fileURLToPath(new URL('bin/vite.js', import.meta.resolve('vite/package.json')));
-const server = spawn(process.execPath, [vite, '--host', '127.0.0.1', '--port', '0'],
-  { cwd, windowsHide:true, stdio:['ignore', 'pipe', 'pipe'] });
+const app = new URL('../apps/' + edition + '/', import.meta.url);
+const server = await createServer({
+  configFile:fileURLToPath(new URL('vite.config.ts', app)),
+  root:fileURLToPath(new URL('web/', app)),
+  server:{host:'127.0.0.1',port:0},
+  logLevel:'error',
+});
 let browser;
 try {
-  const base = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('Vite did not start')), 20000);
-    server.once('error', reject);
-    server.stderr.resume();
-    server.stdout.on('data', data => {
-      const url = String(data).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
-      if (url) { clearTimeout(timer); resolve(url); }
-    });
-  });
+  await server.listen();
+  const localUrl = server.resolvedUrls?.local[0];
+  assert.ok(localUrl, 'Vite exposes the local test URL');
+  const base = new URL(localUrl).origin;
   browser = await chromium.launch({headless:true, executablePath:process.env.VIRELO_TEST_CHROMIUM});
   const context = await browser.newContext({viewport:{width:440,height:230}, hasTouch:true, reducedMotion:'reduce'});
   const page = await context.newPage();
@@ -90,6 +88,6 @@ try {
   assert.deepEqual(errors, []);
   console.log('PASS '+edition+': hover, keyboard, Escape, touch, toggle, reduced motion and localized tooltip');
 } finally {
-  await browser?.close();
-  server.kill();
+  try { await browser?.close(); }
+  finally { await server.close(); }
 }
