@@ -12,13 +12,15 @@ mod stream;
 mod surface;
 #[cfg(test)]
 mod tests;
+mod viewer;
 
 use commands::*;
 use std::{path::PathBuf, sync::Mutex};
-use tauri::{DragDropEvent, Manager, RunEvent, WebviewEvent};
+use tauri::{DragDropEvent, Emitter, Manager, RunEvent, WebviewEvent};
 
 type Result<T> = std::result::Result<T, String>;
 struct App {
+    viewer: viewer::Viewer,
     connections: remote::Connections,
     host: Mutex<host::Host>,
     library: library::Library,
@@ -61,8 +63,15 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(full) = app.get_webview_window("full") {
                 if args.len() <= 1 {
-                    let _ = full.unminimize();
-                    let _ = full.set_focus();
+                    let visible = if full.is_visible().unwrap_or(false) {
+                        full
+                    } else if let Some(main) = app.get_webview_window("main") {
+                        main
+                    } else {
+                        return;
+                    };
+                    let _ = visible.unminimize();
+                    let _ = visible.set_focus();
                     return;
                 }
                 let _ = full.close();
@@ -75,6 +84,7 @@ fn main() {
             take_paths(app, arguments(args.into_iter().skip(1), cwd.into()));
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(viewer::plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
@@ -125,6 +135,7 @@ fn main() {
                     .any(|p| library::allowed(p, library::EXTENSIONS)),
             )?;
             app.manage(App {
+                viewer: viewer::Viewer::default(),
                 connections: remote::Connections::default(),
                 host: Mutex::default(),
                 library,
@@ -139,6 +150,10 @@ fn main() {
         })
         .invoke_handler(main_only(tauri::generate_handler![
             full::full_ui,
+            viewer::play_full,
+            viewer::check_full,
+            viewer::notify_full,
+            viewer::return_full,
             incoming,
             pick_files,
             pick_library,
@@ -189,9 +204,18 @@ fn main() {
             } if label == "main" => take_paths(app, paths),
             RunEvent::WindowEvent {
                 label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "main" && app.state::<App>().viewer.playing() => {
+                api.prevent_close();
+                let _ = app.emit_to("main", "close-video", ());
+            }
+            RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "full" => {
+                app.state::<App>().viewer.destroy(app);
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.show();
                     let _ = main.set_focus();

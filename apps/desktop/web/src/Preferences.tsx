@@ -12,6 +12,7 @@ const platform = navigator.userAgent.includes('Windows')
     ? 'mac'
     : 'linux';
 type Props = {
+  full: () => void;
   folders: Folder[];
   add: () => void;
   remove: (folder: Folder) => void;
@@ -20,11 +21,17 @@ type Props = {
   appearance: Appearance;
   setAppearance: (value: Appearance) => void;
 };
-export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance }: Props) {
+export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance, full }: Props) {
   const locale = useLocale();
   return (
     <section className="settings-view prefs">
       <h1>{msg('Settings')}</h1>
+      <div className="row">
+        <h2>{msg('Interface')}</h2>
+        <button className="btn" onClick={full}>
+          {msg('Full Virelo')}
+        </button>
+      </div>
       <div className="form-section">
         <h2>{msg('Default video player')}</h2>
         <p>

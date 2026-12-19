@@ -34,5 +34,8 @@ fn main() {
         println!("cargo:rerun-if-changed=native");
         build.compile("virelo_surface");
     }
-    tauri_build::build()
+    let playback =
+        tauri_build::InlinedPlugin::new().commands(&["begin", "end", "block", "switch_mode"]);
+    tauri_build::try_build(tauri_build::Attributes::new().plugin("viewer", playback))
+        .expect("build desktop");
 }

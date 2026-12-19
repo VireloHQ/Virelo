@@ -38,7 +38,9 @@ import { invoke, useEvent, playControl } from './bridge';
 import { msg, useLocale } from './i18n';
 import './player.css';
 
+export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean; resumeQueue: boolean };
 type Props = {
+  viewer?: FullPlayback;
   items: Video[];
   start: number;
   onBack: () => void;
@@ -86,7 +88,18 @@ function trackName(track: Track) {
     .join(' · ');
 }
 
-export function Player({ items, start, onBack, onLike, remote, fromStart, mini, onMini, covered }: Props) {
+export function Player({
+  items,
+  start,
+  onBack,
+  onLike,
+  remote,
+  fromStart,
+  mini,
+  onMini,
+  covered,
+  viewer
+}: Props) {
   useLocale();
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
   const [queue, setQueue] = useState(() =>
@@ -104,7 +117,8 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
   const [error, setError] = useState('');
   const [loadedId, setLoadedId] = useState<number>();
   const ready = loadedId === item.id;
-  const [repeat, setRepeat] = useState<RepeatMode>('off');
+  const [repeat, setRepeat] = useState<RepeatMode>(viewer?.repeat ?? 'off');
+  const restart = useRef(false);
   const [full, setFull] = useState(false),
     [idle, setIdle] = useState(false),
     [pin, setPin] = useState(false);
@@ -146,6 +160,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     wake();
   }
   function minimize() {
+    if (viewer) return;
     if (full) {
       void invoke('fullscreen', { active: false });
       setFull(false);
@@ -171,8 +186,13 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
       seek(0);
       return;
     }
-    const target = queueDestination(index, queue.ids.length, dir, repeat, ended);
-    if (target !== null) choose(queue.ids[target]);
+    const target = queueDestination(index, queue.ids.length, dir, repeat, ended, viewer?.automatic ?? true);
+    if (target !== null) {
+      restart.current = ended && viewer?.resumeQueue === false;
+      choose(queue.ids[target]);
+    } else if (viewer && ended && repeat === 'off') {
+      void invoke('notify_full', { key: viewer.key, event: { type: 'ended', id: item.id } }).catch(() => {});
+    }
   }
   function seek(position: number) {
     const next = Math.max(0, Math.min(latest.current.duration, position));
@@ -212,7 +232,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     if (pane) setPane(null);
     else if (full) toggleFull();
     else if (mini) onMini(false);
-    else onBack();
+    else close();
   }
   function togglePlay() {
     action('pause', !latest.current.paused);
@@ -248,17 +268,30 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     }
   }
   function save(video: Video, s: Playing) {
-    if (s.duration > 0 && s.position >= 0)
-      void invoke('progress', { remote, id: video.id, position: s.position, duration: s.duration }).catch(
-        () => flash(msg('Unable to save progress'))
-      );
+    if (s.duration <= 0 || s.position < 0) return;
+    const progress = { id: video.id, position: s.position, duration: s.duration };
+    const write = viewer
+      ? invoke('notify_full', { key: viewer.key, event: { type: 'progress', ...progress, paused: s.paused } })
+      : invoke('progress', { remote, ...progress });
+    void write.catch(() => flash(msg('Unable to save progress')));
+  }
+  function close() {
+    if (viewer && loadedId === item.id) save(item, latest.current);
+    onBack();
   }
   useEvent<string>('native-input', handleInput);
+  useEvent('close-video', close);
   useEvent<number>('control-unavailable', id => {
     if (id === session.current) flash(msg('Unavailable'));
   });
   useEvent<Event<number>>('player-ready', data => {
     if (data.session !== session.current) return;
+    if (viewer && loadedId !== item.id) {
+      void invoke('notify_full', { key: viewer.key, event: { type: 'selected', id: item.id } }).catch(
+        () => {}
+      );
+      lastSaved.current = 0;
+    }
     setLoadedId(item.id);
     setStep(data.value);
     wake();
@@ -270,7 +303,12 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     if (data.session === session.current) setError(data.value);
   });
   useEvent<number>('player-ended', id => {
-    if (id === session.current) advance(1, true);
+    if (id !== session.current) return;
+    if (viewer) {
+      latest.current = { ...latest.current, position: latest.current.duration, paused: true };
+      save(item, latest.current);
+    }
+    advance(1, true);
   });
   useEvent<Event<Playing>>('player-time', data => {
     if (data.session !== session.current) return;
@@ -291,7 +329,8 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     setDetails(empty);
     setLiked(item.liked);
     setStep(0);
-    const start = fromStart ? 0 : currentPosition(item);
+    const start = fromStart || restart.current ? 0 : currentPosition(item);
+    restart.current = false;
     latest.current = {
       ...blank,
       position: start,
@@ -301,7 +340,8 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     };
     setState(latest.current);
     lastSaved.current = Date.now();
-    void invoke('play', {
+    void invoke(viewer ? 'play_full' : 'play', {
+      key: viewer?.key,
       remote,
       id: item.id,
       session: id,
@@ -317,10 +357,29 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
       });
     return () => {
       session.current = 0;
-      save(item, latest.current);
+      if (!viewer || latest.current.position !== start) save(item, latest.current);
       void invoke('stop', { session: id });
     };
-  }, [item.id, attempt, remote]);
+  }, [item.id, attempt, remote, viewer?.key]);
+  useEffect(() => {
+    if (!viewer || !ready) return;
+    const current = session.current;
+    let pending = false,
+      misses = 0;
+    const timer = setInterval(async () => {
+      if (pending || current !== session.current) return;
+      pending = true;
+      try {
+        await invoke('check_full', { key: viewer.key, session: current, id: item.id });
+        misses = 0;
+      } catch (e) {
+        if (session.current === current && (e !== 'connection' || ++misses >= 3)) close();
+      } finally {
+        pending = false;
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [viewer, ready, item.id, attempt]);
   useEffect(
     () => () => {
       clearTimeout(timer.current);
@@ -470,7 +529,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     >
       <main className="screen">
         <header>
-          <button className="icon" onClick={onBack} data-tip={msg('Back')} aria-label={msg('Back')}>
+          <button className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
             <ArrowLeft />
           </button>
           <strong data-tip={item.title}>{item.title}</strong>
@@ -592,9 +651,11 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               }
               settings={
                 <>
-                  <button data-tip={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
-                    <PictureInPicture />
-                  </button>
+                  {!viewer && (
+                    <button data-tip={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
+                      <PictureInPicture />
+                    </button>
+                  )}
                   <button
                     data-tip={msg('Playback settings')}
                     aria-label={msg('Playback settings')}

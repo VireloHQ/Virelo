@@ -9,7 +9,9 @@ The desktop player opens first. Choose **Full Virelo → Open full library** for
 - **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
 - For an authenticated desktop connection, choose **Open connected server**. The full view uses a separate web session. Sign in there and sign out there on shared devices. Its webview can retain site cookies and settings.
 - Paste an official Virelo Web invitation or room code in **Full Virelo** or **Connect to server** to join via WebRTC. This requires network access and WebRTC support in the OS webview.
-- Choose **Back to player** or close the full window to resume the desktop view. Full mode uses the website's player. Use the desktop player for native libmpv playback.
+- **Settings → Switch to desktop player** returns to the lightweight interface. In the desktop interface, folders remain selectable in the sidebar while Settings is open.
+- The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings. The lightweight player's miniplayer is available in lightweight mode.
+- Connected servers and WebRTC invitations need a version of the server UI or Virelo Web with desktop playback support. Older deployments keep their web playback. Live TV and hover previews still use their existing web players.
 
 ## Using the player
 
@@ -57,7 +59,7 @@ External service managers retain control of their own processes. The server can 
 
 Use **Connect to server**. Enter a Virelo server origin, such as `https://videos.example.org` or a private address with a port. Public connections require HTTPS. A plain HTTP LAN connection requires an explicit warning acknowledgment. It does not provide encryption. Follow the monitoring notice if the server has enabled it. The address can be remembered separately. Passwords and session cookies are not saved to disk by Desktop.
 
-The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. The native process keeps its session cookie out of the player and renderer, rejects HTTP redirects and opens server streams in bounded, authenticated byte ranges. Full mode loads the selected site in a separate window restricted to that origin, with popups and desktop commands blocked. The server enforces account permissions and library grants. No local video is shared by selecting it for local playback.
+The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. Full mode loads the selected site in a separate window restricted to that origin, with popups and main-window commands blocked. Its dedicated viewer permission allows playback requests for catalog IDs, ending playback and switching modes. For servers, the native process reads the selected origin's HTTP-only session cookie, rejects redirects and opens authenticated byte ranges. The server enforces account permissions and library grants. For WebRTC, the authenticated viewer answers one pending read at a time with up to 256 KiB of encoded media. No site can supply a local path, arbitrary playback URL or mpv command. No local video is shared by selecting it for local playback.
 
 Local catalog metadata, thumbnails and history live in `desktop.sqlite` under the platform application data directory for `dev.virelo.desktop`. Individual files opened outside a library are kept in a bounded session list. The optional server stores data separately in its selected profile. App settings and opt-in saved addresses use the local webview's storage.
 

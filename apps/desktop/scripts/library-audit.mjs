@@ -47,6 +47,11 @@ export async function auditLibrary(page, root, media) {
   await page.waitForFunction(() => document.querySelector('.resume-feature img')?.naturalWidth > 0);
   await page.screenshot({ path: join(root, 'resume.png') });
   await page.locator('.side-bottom button').last().click();
+  const folder = page.locator('.sidebar-middle').getByRole('button', { name: 'Test clips' });
+  await folder.waitFor();
+  await folder.click();
+  await page.locator('.directories>div button').first().waitFor();
+  await page.locator('.side-bottom button').last().click();
   assert.equal(await page.locator('select').count(), 0);
   await page.locator('.prefs .choice').first().focus();
   await page.keyboard.press('ArrowDown');
@@ -158,6 +163,10 @@ export async function auditServer(page, root, media) {
     assert.equal(await page.locator('.open-video').count(), 1);
     assert.doesNotMatch(await page.locator('body').innerText(), /Restricted|Local sample/);
     assert(!(await page.evaluate(pass => JSON.stringify({ ...localStorage }).includes(pass), secret)));
+    await page.locator('.side-bottom').getByRole('button', { name: 'Settings' }).click();
+    await page.locator('.prefs').waitFor();
+    await page.locator('.sidebar-middle').getByRole('button', { name: 'Available' }).waitFor();
+    assert.doesNotMatch(await page.locator('.sidebar-middle').innerText(), /Test clips|Restricted/);
     await page.locator('.sidebar-middle nav button').first().click();
     await page.locator('.directories>div button').first().click();
     await page.locator('.directories nav').waitFor();
@@ -233,6 +242,44 @@ export async function auditController(page, root) {
     await full.getByRole('button', { name: 'Sign in', exact: true }).click();
     await full.locator('.account-entry-form').waitFor({ state: 'detached' });
     await full.locator('.topbar-inner').waitFor();
+    // Grant only the temporary fixture to this isolated server. Desktop
+    // playback must use its own login, without a native library ID lookup.
+    const video = await full.evaluate(async path => {
+      async function api(route, body) {
+        const result = await fetch('/api/' + route, body ? {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Virelo-Request': '1' },
+          body: JSON.stringify(body)
+        } : {});
+        if (!result.ok) throw new Error(route + ' ' + result.status);
+        return result.json();
+      }
+      await api('settings', {externalMetadataEnabled:false,externalImagesEnabled:false,libraryWatchEnabled:false});
+      await api('libraries', {path, label:'Full mode'});
+      await api('scan', {});
+      for (let i = 0; i < 150; i++) {
+        const [item] = await api('media');
+        if (item) return item.id;
+        await new Promise(done => setTimeout(done, 200));
+      }
+      throw new Error('No test video');
+    }, join(root, 'library'));
+    await full.goto(state.current.url + '/title/' + video);
+    await full.locator('.detail-actions button').first().click();
+    await page.locator('.theater[data-player-ready=true]').waitFor({timeout:30000});
+    assert.equal(await full.locator('.player video').count(), 0);
+    await page.keyboard.press('5');
+    await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
+    await page.keyboard.press('i');
+    await page.locator('.player-panel').getByText('1280 × 720', {exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('.theater').waitFor({state:'detached'});
+    await full.locator('.detail-actions button').first().waitFor();
+    await full.waitForFunction(async id => {
+      const response = await fetch('/api/media/' + id);
+      return (await response.json()).progress_position > 14;
+    },video);
+    console.log('PASS native libmpv from the full library, seek, progress and back');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });
     for (const name of ['Sidebar', 'Header']) {
@@ -242,8 +289,9 @@ export async function auditController(page, root) {
     await full.getByText('Header items', { exact: true }).waitFor();
     await full.getByText('Metadata', { exact: true }).first().click();
     await full.getByText('Fetch online metadata across libraries').waitFor();
+    assert.equal(await full.getByText('← Back to player').count(), 0);
     const closed = full.waitForEvent('close');
-    await full.getByRole('button', { name: 'Back to player' }).click();
+    await full.getByRole('button', { name: 'Switch to desktop player' }).click();
     await closed;
     await button('Home').click();
     await page.locator('.resume-feature').waitFor();

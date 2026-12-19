@@ -31,6 +31,7 @@ import { msg, useLocale } from './i18n';
 import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
 import { Art, Grid, Start, Resume, CollectionHeader, Empty, Shelf } from './Library';
 import { type Connection } from './Servers';
+import type { FullPlayback } from './Player';
 import { libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
 import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
@@ -43,7 +44,8 @@ const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage }))
 const Full = lazy(() => import('./Servers').then(m => ({ default: m.Full })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
-type Route = 'home' | 'library' | 'favorites' | 'history' | 'playlists' | 'settings' | 'connect' | 'server' | 'full';
+type Route =
+  'home' | 'library' | 'favorites' | 'history' | 'playlists' | 'settings' | 'connect' | 'server' | 'full';
 const entries = [
   ['home', 'Home', House],
   ['library', 'Library', SquaresFour],
@@ -56,7 +58,15 @@ type DialogState = {
   video?: Video;
   folder?: Folder;
 };
-type Showing = { key: number; items: Video[]; start: number; remote?: number; fromStart: boolean };
+type Showing = {
+  key: number;
+  items: Video[];
+  start: number;
+  remote?: number;
+  fromStart: boolean;
+  viewer?: FullPlayback;
+  appearance?: Appearance;
+};
 let mediaKey = 0;
 
 function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
@@ -111,6 +121,7 @@ export function App() {
   const remote = online ? connection?.id : undefined;
   const [sourcesList, setSources] = useState<Folder[]>([]),
     [lists, setLists] = useState<Playlist[]>([]);
+  const [localFolders, setLocalFolders] = useState<Folder[]>([]);
   const [directory, setDirectory] = useState<string>();
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
@@ -124,6 +135,7 @@ export function App() {
     [search, setSearch] = useState(''),
     [query, setQuery] = useState('');
   const [showing, setShowing] = useState<Showing>();
+  const activeLook = showing?.appearance ?? look;
   const [mini, setMini] = useState(false);
   const obscured = !!showing && !mini;
   const [dialog, setDialog] = useState<DialogState>();
@@ -170,9 +182,9 @@ export function App() {
     void invoke('locale', { code: locale });
   }, [locale]);
   useEffect(() => {
-    for (const [name, value] of Object.entries(appearanceVariables(look.accentColor)))
+    for (const [name, value] of Object.entries(appearanceVariables(activeLook.accentColor)))
       document.documentElement.style.setProperty(name, value);
-  }, [look]);
+  }, [activeLook]);
   function go(route: Route, id?: number) {
     setDirectory(undefined);
     setTree([]);
@@ -215,7 +227,7 @@ export function App() {
     switchSource(false);
   }
   useEffect(() => {
-    if (!connection) return;
+    if (!connection || showing?.viewer) return;
     let alive = true,
       pending = false,
       misses = 0;
@@ -238,7 +250,7 @@ export function App() {
       clearInterval(id);
       window.removeEventListener('focus', verify);
     };
-  }, [connection, showing?.remote, fail]);
+  }, [connection, showing?.remote, showing?.viewer, fail]);
   const kind = page === 'favorites' ? 'favorites' : page === 'history' ? 'history' : undefined;
   const browse = page === 'home' || page === 'library' || !!kind || !!playlist;
   const filter: Filter = useMemo(
@@ -282,15 +294,16 @@ export function App() {
     const seq = ++generation.current;
     setError('');
     setLoading(true);
-    const source = page === 'settings' ? undefined : remote;
     void Promise.all([
-      sources(source),
-      browse ? catalog(filter, source) : null,
-      page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }, source) : null
+      sources(remote),
+      browse ? catalog(filter, remote) : null,
+      page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }, remote) : null,
+      remote && page === 'settings' ? sources() : null
     ])
-      .then(([[folders, playlists], data, recent]) => {
+      .then(([[folders, playlists], data, recent, local]) => {
         if (seq !== generation.current) return;
         setSources(folders);
+        if (local) setLocalFolders(local[0]);
         setLists(playlists);
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
@@ -330,6 +343,22 @@ export function App() {
     void invoke<Video[]>('incoming').then(localOpen).catch(fail);
   }
   useEvent('open-request', incoming);
+  useEvent<FullPlayback & { items: Video[]; start: number; appearance: Appearance }>('full-play', data => {
+    const { items, start, appearance, ...viewer } = data;
+    setDialog(undefined);
+    setMini(false);
+    setShowing({
+      items,
+      start,
+      appearance: normalizeAppearance(appearance),
+      viewer,
+      key: ++mediaKey,
+      fromStart: false
+    });
+  });
+  useEvent<number>('full-ended', key => {
+    setShowing(old => (old?.viewer?.key === key ? undefined : old));
+  });
   useEvent('tauri://drag-enter', () => setDrag(true));
   useEvent('tauri://drag-leave', () => setDrag(false));
   useEvent('tauri://drag-drop', () => setDrag(false));
@@ -419,7 +448,7 @@ export function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog || !(e.ctrlKey || e.metaKey)) return;
+      if (dialog || showing?.viewer || !(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'o') {
         e.preventDefault();
         if (e.shiftKey && !obscured) add();
@@ -460,7 +489,7 @@ export function App() {
     );
 
   return (
-    <AppearanceContext.Provider value={{ value: look }}>
+    <AppearanceContext.Provider value={{ value: activeLook }}>
       <div className="shell" hidden={obscured} data-mini={!!showing && mini}>
         <aside className="sidebar" aria-label={msg('Navigation')}>
           <button className="brand" onClick={() => go('home')}>
@@ -480,42 +509,38 @@ export function App() {
             ))}
           </nav>
           <div className="sidebar-middle">
-            {page !== 'settings' && (
-              <>
-                <div className="group-title">
-                  {msg('Folders')}
-                  {!remote && (
-                    <button
-                      className="icon"
-                      onClick={add}
-                      data-tip={msg('Add folder')}
-                      aria-label={msg('Add folder')}
-                    >
-                      <Plus />
-                    </button>
-                  )}
-                </div>
-                <nav>
-                  {sourcesList.map(f => (
-                    <button
-                      aria-current={folder === f.id ? 'page' : undefined}
-                      key={f.id}
-                      aria-label={f.name}
-                      onClick={() => go('library', f.id)}
-                    >
-                      <FolderOpen />
-                      <span>{f.name}</span>
-                      {f.count >= 0 && <small>{f.count}</small>}
-                    </button>
-                  ))}
-                </nav>
-                {!remote && !sourcesList.length && (
-                  <button className="muted-action" onClick={add}>
-                    <FolderPlus />
-                    {msg('Add folder')}
-                  </button>
-                )}
-              </>
+            <div className="group-title">
+              {msg('Folders')}
+              {!remote && (
+                <button
+                  className="icon"
+                  onClick={add}
+                  data-tip={msg('Add folder')}
+                  aria-label={msg('Add folder')}
+                >
+                  <Plus />
+                </button>
+              )}
+            </div>
+            <nav>
+              {sourcesList.map(f => (
+                <button
+                  aria-current={folder === f.id ? 'page' : undefined}
+                  key={f.id}
+                  aria-label={f.name}
+                  onClick={() => go('library', f.id)}
+                >
+                  <FolderOpen />
+                  <span>{f.name}</span>
+                  {f.count >= 0 && <small>{f.count}</small>}
+                </button>
+              ))}
+            </nav>
+            {!remote && !sourcesList.length && (
+              <button className="muted-action" onClick={add}>
+                <FolderPlus />
+                {msg('Add folder')}
+              </button>
             )}
           </div>
           <nav className="side-bottom">
@@ -626,7 +651,8 @@ export function App() {
                 <Manage connect={connect} />
               ) : page === 'settings' ? (
                 <Preferences
-                  folders={sourcesList}
+                  folders={remote ? localFolders : sourcesList}
+                  full={() => go('full')}
                   add={add}
                   remove={folder => setDialog({ kind: 'forget', folder })}
                   clear={() => setDialog({ kind: 'history' })}
@@ -813,13 +839,25 @@ export function App() {
             key={showing.key}
             items={showing.items}
             start={showing.start}
+            viewer={showing.viewer}
             remote={showing.remote}
             fromStart={showing.fromStart}
             mini={mini}
             onMini={setMini}
             covered={!!dialog || drag}
-            onLike={(video, value) => onLike(video, value, showing.remote)}
+            onLike={(video, value) => {
+              if (showing.viewer) {
+                void invoke('notify_full', {
+                  key: showing.viewer.key,
+                  event: { type: 'like', id: video.id, liked: value }
+                }).catch(fail);
+              } else onLike(video, value, showing.remote);
+            }}
             onBack={() => {
+              if (showing.viewer) {
+                void invoke('return_full', { key: showing.viewer.key }).catch(fail);
+                return;
+              }
               setShowing(undefined);
               refreshAll();
             }}

@@ -1,4 +1,4 @@
-//! Full Virelo runs in a separate, origin-locked view with no desktop commands.
+//! Full Virelo runs in a separate, origin-locked view with only the viewer plugin.
 use crate::{App, Result};
 use tauri::{webview::NewWindowResponse, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use url::Url;
@@ -42,6 +42,7 @@ pub async fn full_ui(
 ) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = win.state::<App>();
+        let peer = share.is_some();
         let url = match (remote, share, identity) {
             (None, Some(link), None) => invitation(&link)?,
             (Some(id), None, None) => {
@@ -62,7 +63,10 @@ pub async fn full_ui(
             return Err("server-url".into());
         }
         let handle = win.app_handle().clone();
-        let back = handle.clone();
+        if handle.get_webview_window("full").is_some() {
+            return Err("busy".into());
+        }
+        app.viewer.bind(&handle, &url, peer)?;
         let builder = WebviewWindowBuilder::new(&handle, "full", WebviewUrl::External(url));
         #[cfg(all(windows, debug_assertions))]
         let builder = if std::env::var_os("VIRELO_TEST_PROFILE").is_some() {
@@ -77,21 +81,12 @@ pub async fn full_ui(
             .visible(false)
             .on_new_window(|_, _| NewWindowResponse::Deny)
             .on_navigation(move |next| {
-                if next.origin() == origin && next.path() == "/__virelo_return_player__" {
-                    let app = back.clone();
-                    tauri::async_runtime::spawn_blocking(move || {
-                        if let Some(view) = app.get_webview_window("full") {
-                            let _ = view.close();
-                        }
-                    });
-                    return false;
-                }
                 next.origin() == origin
                     && matches!(next.scheme(), "http" | "https")
                     && next.username().is_empty()
                     && next.password().is_none()
             })
-            .initialization_script(include_str!("return-player.js"))
+            .initialization_script(include_str!("full-view.js"))
             .build()
             .map_err(|_| "connection")?;
         if let (Ok(pos), Ok(size)) = (win.outer_position(), win.inner_size()) {

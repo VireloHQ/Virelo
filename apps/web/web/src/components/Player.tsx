@@ -36,7 +36,10 @@ import type { MediaItem, PlaybackInfo } from '../types';
 import '@virelo/web-ui/player-ui.css';
 import '@virelo/web-ui/video-settings.css';
 
-interface PlayerProps {
+import { desktopPlayback, DesktopPlayback, type DesktopOptions } from '@virelo/web-ui/components/DesktopPlayback.tsx';
+import { viewer } from '../local-library';
+
+interface PlayerProps extends DesktopOptions {
   item: MediaItem;
   queue?: MediaItem[];
   queueIndex?: number;
@@ -54,7 +57,12 @@ interface PlayerProps {
   onRepeatChange?: (mode:RepeatMode) => void;
 }
 
-export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
+const native = typeof window !== 'undefined' && desktopPlayback();
+export const Player = native ? function NativePlayer(props:PlayerProps) {
+  return viewer?.readBlock ? <DesktopPlayback {...props} open={native} read={viewer.readBlock}/> : <BrowserPlayer {...props}/>;
+} : BrowserPlayer;
+
+function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
   useLocale();
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const historyPosition = initialPlaybackPosition(item.progress_position, resumeFromHistory);

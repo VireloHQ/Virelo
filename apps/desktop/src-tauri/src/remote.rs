@@ -127,7 +127,7 @@ fn string(value: &Value, key: &str) -> String {
 fn number(value: &Value, key: &str) -> i64 {
     value[key].as_i64().unwrap_or_default()
 }
-fn item(v: &Value) -> Result<Video> {
+pub(crate) fn item(v: &Value) -> Result<Video> {
     let id = number(v, "id");
     if !(1..=9_007_199_254_740_991).contains(&id) {
         return Err("not-virelo".into());
@@ -247,6 +247,31 @@ impl Connections {
     }
 }
 impl Server {
+    // This session belongs to the full UI. Never replace or sign out the
+    // separate account selected in the lightweight library.
+    pub fn for_view(origin: String, token: &str) -> Result<Arc<Self>> {
+        if token.len() != 43
+            || !token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("signed-out".into());
+        }
+        let server = Arc::new(Self {
+            id: 0,
+            origin,
+            client: client()?,
+            cookie: format!("virelo_session={token}"),
+            play: true,
+            local_manager: false,
+            closed: AtomicBool::new(false),
+        });
+        server.status()?;
+        Ok(server)
+    }
+    pub fn revoke(&self) {
+        self.closed.store(true, Ordering::Release);
+    }
     pub fn address(&self) -> &str {
         &self.origin
     }
@@ -286,6 +311,11 @@ impl Server {
             self.closed.store(true, Ordering::Release);
             return Err("signed-out".into());
         }
+        Ok(())
+    }
+    // Even a fully buffered clip must stop after an account or a library grant is revoked.
+    pub fn check_media(&self, id: i64) -> Result<()> {
+        check(self.request("HEAD", &format!("media/{id}/stream"))?.send())?;
         Ok(())
     }
     pub fn cover(&self, id: i64) -> Result<Vec<u8>> {

@@ -116,7 +116,7 @@ export function Full({ connection, playing }: { connection?: Connection; playing
       <h1>{msg('Full Virelo')}</h1>
       <p>
         {msg(
-          'Customize navigation, match movie and series artwork, and manage your server library. Close the full view to return to the player.'
+          'Browse your server library with native playback. Switch back to the desktop player in Settings.'
         )}
       </p>
       {playing && <p role="alert">{msg('Close the player before switching modes.')}</p>}
