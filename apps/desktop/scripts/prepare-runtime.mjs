@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import {
   access,
   readFile,
+  readdir,
   mkdir,
   writeFile,
   copyFile,
