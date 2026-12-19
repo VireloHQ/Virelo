@@ -23,11 +23,17 @@ sleep 1
 # Verify a video (saturated pixels) and a populated header (bright text)
 # independently. A successful decoder can still be hidden behind the WebView.
 ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/frame.rgb"
-# Open the custom menu with a native right click, over the moving picture.
-xdotool key Escape mousemove --window "$window" 400 240 click 3
+# Open the custom video menu from the keyboard at the center of the picture.
+xdotool key Escape key shift+F10
 sleep 1
 ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/menu.rgb"
 width=$(xdotool getwindowgeometry --shell "$window" | sed -n 's/^WIDTH=//p')
+height=$(xdotool getwindowgeometry --shell "$window" | sed -n 's/^HEIGHT=//p')
+mkdir -p .audit/linux-rendering
+for shot in frame menu; do
+  ffmpeg -v error -nostdin -y -f rawvideo -pixel_format rgb24 -video_size "${width}x${height}" \
+    -i "$dir/$shot.rgb" -frames:v 1 ".audit/linux-rendering/$shot.png"
+done
 node --input-type=module - "$dir/frame.rgb" "$dir/menu.rgb" "$width" <<'JS'
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -42,13 +48,13 @@ assert(bright>30,'header controls visible');
 assert(colored>5000,'native picture visible');
 console.log('PASS native video and controls are visible');
 let popover=0,surrounding=0;
-for(let y=150;y<470;y++)for(let x=80;x<540;x++){
+for(let y=150;y<550;y++)for(let x=60;x<1100;x++){
   const i=(y*width+x)*3;
   const [r,g,b]=menu.subarray(i,i+3);
-  if(x>=430&&y>=250&&y<340&&r===24&&g===24&&b===28)popover++;
+  if(x>=300&&Math.abs(r-24)<=1&&Math.abs(g-24)<=1&&Math.abs(b-28)<=1)popover++;
   if(x<300&&Math.max(r,g,b)-Math.min(r,g,b)>140)surrounding++;
 }
-assert(popover>1000,'the context menu is visible inside the native video bounds');
+assert(popover>5000,'the context menu is visible inside the native video bounds');
 assert(surrounding>1000,'video next to the context menu still renders');
 console.log('PASS the context menu and native video render together');
 JS

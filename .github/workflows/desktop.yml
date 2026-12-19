@@ -73,6 +73,12 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash scripts/linux-smoke.sh
+      - name: Capture Linux rendering failure
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-rendering
+          path: apps/desktop/.audit/linux-rendering/*.png
       - name: Exercise the macOS player
         if: runner.os == 'macOS'
         working-directory: apps/desktop
