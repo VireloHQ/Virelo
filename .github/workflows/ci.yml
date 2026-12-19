@@ -88,6 +88,7 @@ jobs:
       - *audit-install
       - *audit-browser
       - run: node scripts/audit-player-control-polish.mjs
+      - run: node ../../scripts/audit-favorite-tooltip.mjs server
       - run: node scripts/audit-volume-leveling.mjs
       - run: node scripts/audit-volume-modulation.mjs
       - run: node scripts/audit-measured-volume.mjs
@@ -158,6 +159,7 @@ jobs:
       - *audit-install
       - *audit-browser
       - run: node scripts/audit-player-control-polish.mjs
+      - run: node ../../scripts/audit-favorite-tooltip.mjs web
       - run: node scripts/audit-volume-leveling.mjs
       - run: node scripts/audit-volume-modulation.mjs
       - run: node scripts/audit-measured-volume.mjs
