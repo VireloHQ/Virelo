@@ -5,7 +5,7 @@
 .topbar-actions .profile-trigger:hover,.topbar-actions .profile-trigger[aria-expanded=true] {color:var(--text);background:var(--control-hover);}
 .profile-trigger>svg {width:28px!important;height:28px!important;}
 .profile-trigger .profile-avatar svg {width:100%!important;height:100%!important;}
-.profile-popover { --anchored-menu-surface:#1c1b20;width:min(278px,calc(100vw - 24px));border:1px solid #37363d;background:var(--anchored-menu-surface);color:#f5f5f7;border-radius:14px;box-shadow:0 14px 40px #0006;padding:0;overflow:visible; }
+.profile-popover { --anchored-menu-surface:#1c1b20;width:min(278px,calc(100vw - 24px));border:1px solid var(--anchored-menu-border);background:var(--anchored-menu-surface);color:#f5f5f7;border-radius:14px;box-shadow:0 14px 40px #0006;padding:0;overflow:visible; }
 .profile-menu { display:grid;gap:2px;padding:7px; }
 .profile-menu .profile-identity { padding:9px 10px 15px;border-bottom:1px solid #38373e;margin-bottom:4px; }
 .profile-menu strong,.profile-menu small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

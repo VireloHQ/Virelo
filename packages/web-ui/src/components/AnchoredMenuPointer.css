@@ -1,4 +1,13 @@
-.anchored-menu-pointer { background:var(--anchored-menu-surface); pointer-events:none; }
-.anchored-menu-pointer>span { display:block; width:22px; height:10px; }
-.anchored-menu-pointer[data-placement="bottom"] { clip-path:polygon(50% 0,100% 100%,0 100%); translate:0 1px; }
-.anchored-menu-pointer[data-placement="top"] { clip-path:polygon(0 0,100% 0,50% 100%); translate:0 -1px; }
+.profile-popover,.playlist-video-popover { --anchored-menu-border:#404046; }
+.anchored-menu-pointer {
+  pointer-events:none;
+  /* The position is measured from the panel's outer edge, inside a 1px border. */
+  margin-left:-1px;
+}
+.anchored-menu-pointer > svg { display:block; }
+.anchored-menu-pointer[data-placement="bottom"] > svg { rotate:180deg; }
+.anchored-menu-pointer[data-placement="top"] > svg { rotate:0deg; }
+.anchored-menu-pointer path {
+  fill:var(--anchored-menu-surface);
+  stroke:var(--anchored-menu-border);
+}
