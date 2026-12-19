@@ -707,13 +707,16 @@ export function App() {
                 </button>
               </>
             )}
-            <button
-              aria-current={page === 'connect' ? 'page' : undefined}
-              onClick={() => (connection ? logout() : connect(''))}
-            >
-              {connection ? <SignOut /> : <Plug />}
-              {msg(connection ? 'Disconnect' : 'Connect to server')}
+            <button aria-current={page === 'connect' ? 'page' : undefined} onClick={() => connect('')}>
+              <Plug />
+              {msg('Connect to server')}
             </button>
+            {connection && (
+              <button onClick={logout}>
+                <SignOut />
+                {msg('Disconnect')}
+              </button>
+            )}
             <button aria-current={page === 'server' ? 'page' : undefined} onClick={() => go('server')}>
               <HardDrives />
               {msg('Local server')}
@@ -814,7 +817,7 @@ export function App() {
                   src={tvUrl(locale, look)}
                 />
               ) : page === 'tv' ? null : page === 'full' ? (
-                <Full connection={connection} playing={!!showing} />
+                <Full connection={connection} playing={!!showing} connect={() => connect('')} />
               ) : page === 'connect' ? (
                 <Connect address={address} onDone={enter} />
               ) : page === 'server' ? (

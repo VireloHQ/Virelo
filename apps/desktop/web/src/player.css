@@ -21,6 +21,7 @@
   background: #151518;
 }
 .theater {
+  overflow: clip;
   position: fixed;
   inset: 0;
   display: flex;
@@ -66,6 +67,10 @@
 .theater .short-player .video-surface {position:absolute;inset:0 0 23px;overflow:hidden;border-radius:14px;}
 .theater .short-player .short-player-controls {position:absolute;color:#fff;}
 .theater .short-player .short-progress {z-index:9;height:24px;bottom:0;}
+.theater .short-player .video-surface {cursor:pointer;}
+.theater .short-player[data-paused=true][data-player-ready=true] .short-actions::before {
+  content:"";width:14px;height:16px;border-inline:5px solid currentColor;margin:0 auto 6px;
+}
 .theater .short-info {
   --short-frame-width:min(calc(100dvh * 9 / 16),calc(100% - 160px));
   left:max(14px,calc(50% - var(--short-frame-width) / 2 - min(340px,30vw) - 28px));

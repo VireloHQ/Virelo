@@ -18,11 +18,14 @@ export function CompactFrame({
     const target = canvas.current!,
       ctx = target.getContext('2d', { alpha: false })!;
     let alive = true,
+      busy = false,
+      raf = 0,
       timer = 0;
     // Backpressure: the next read only starts after the last frame has been
     // painted. No polling while the app is hidden.
     async function draw() {
-      if (!alive || document.hidden) return;
+      if (!alive || document.hidden || busy) return;
+      busy = true;
       const id = session.current;
       try {
         if (!id) return;
@@ -40,17 +43,23 @@ export function CompactFrame({
       } catch {
         /* The first frame can arrive after the dock mounted. */
       } finally {
-        if (alive) timer = window.setTimeout(draw, state.paused ? 350 : 32);
+        busy = false;
+        if (alive && !document.hidden) {
+          if (state.paused) timer = window.setTimeout(draw, 250);
+          else raf = requestAnimationFrame(draw);
+        }
       }
     }
     const visible = () => {
       window.clearTimeout(timer);
+      cancelAnimationFrame(raf);
       if (!document.hidden) void draw();
     };
     void draw();
     document.addEventListener('visibilitychange', visible);
     return () => {
       alive = false;
+      cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
@@ -59,6 +68,7 @@ export function CompactFrame({
 }
 
 export function CompactPlayer({
+  overlay,
   item,
   state,
   session,
@@ -76,6 +86,7 @@ export function CompactPlayer({
   toggle: () => void;
   seek: (value: number) => void;
   surface: RefObject<HTMLDivElement | null>;
+  overlay: boolean;
 }) {
   return (
     <PlaybackDockContext.Provider
@@ -90,7 +101,7 @@ export function CompactPlayer({
     >
       <div className="player">
         <div ref={surface} className="video-stage">
-          <CompactFrame item={item} state={state} session={session} />
+          {overlay && <CompactFrame item={item} state={state} session={session} />}
         </div>
         <MiniplayerControls
           title={item.title}

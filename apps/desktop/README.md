@@ -8,7 +8,7 @@ The desktop player opens first. Choose **Full Virelo → Open full library** for
 
 - **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
 - For an authenticated desktop connection, choose **Open connected server**. The full view uses a separate web session. Sign in there and sign out there on shared devices. Its webview can retain site cookies and settings.
-- Paste an official Virelo Web invitation or room code in **Full Virelo** or **Connect to server** to join via WebRTC. This requires network access and WebRTC support in the OS webview.
+- **Full Virelo** and the sidebar both lead to **Connect to server**. The same input accepts server addresses, official Virelo Web invitations and room codes. WebRTC requires network access and support in the OS webview.
 - **Settings → Switch to desktop player** returns to the lightweight interface. In the desktop interface, folders remain selectable in the sidebar while Settings is open.
 - The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings.
 - Connected servers and WebRTC invitations need a version of the server UI or Virelo Web with desktop playback support. Older deployments keep their web playback. Live TV and hover previews still use their existing web players.
@@ -16,7 +16,7 @@ The desktop player opens first. Choose **Full Virelo → Open full library** for
 ## Using the player
 
 - **Picture in Picture** moves the active video to a resizable, always-on-top window. Use the grip to move it. Restore and close are in the upper corners. The same native decoder stays active.
-- Navigating to the library during standard playback keeps the video in the in-app miniplayer. Hover or focus it for expand at the upper left, close at the upper right, pause in the middle and a seek bar along the bottom. Drag the picture or focus it and use the arrow keys to dock it in another corner. This overlay and the Shorts track menu use a bounded frame from the running decoder, up to 480 × 270. No frames are written to disk.
+- Navigating to the library during standard playback keeps the video in the in-app miniplayer. Hover or focus it for expand at the upper left, close at the upper right, pause in the middle and a seek bar along the bottom. Drag the picture or focus it and use the arrow keys to dock it in another corner. The dock uses native rendering when idle. While interacting with the overlay or the Shorts track menu, it uses bounded frames from the same decoder, up to 480 × 270. No frames are written to disk.
 - The sidebar and queue can be collapsed independently. Use the sidebar icon or the queue icon to reopen them. Both preferences are remembered. Shorts uses the shared vertical feed, action rail and timeline. The system reduced motion preference controls transitions.
 
 - **Open file** plays a temporary selection immediately. **Add folder** remembers an explicit read grant and indexes supported videos in subfolders. Hidden folders and symbolic links are skipped. Use **Scan now** to refresh. Removing a folder clears its catalog entries, history, favorites and playlist references. The source videos stay on disk.
@@ -65,7 +65,9 @@ External service managers retain control of their own processes. The server can 
 
 ## Connect to another computer
 
-Use **Connect to server**. Enter a Virelo server origin, such as `https://videos.example.org` or a private address with a port. Public connections require HTTPS. A plain HTTP LAN connection requires an explicit warning acknowledgment. It does not provide encryption. Follow the monitoring notice if the server has enabled it. The address can be remembered separately. Passwords and session cookies are not saved to disk by Desktop.
+Use **Connect to server**. Enter a Virelo server origin, such as `https://videos.example.org` or a private address with a port. Public connections require HTTPS. A plain HTTP LAN connection requires an explicit warning acknowledgment. It does not provide encryption. Follow the monitoring notice if the server has enabled it.
+
+Successful connections appear under **Recent servers** on this device. Name a server when signing in or save it later with the pencil button. Saved connections stay separate from the 12 most recent unsaved addresses. Use the trash icon to remove either kind. The native server list stores an address, optional name, last use time and saved status. It does not store passwords or session cookies. An invitation URL includes the room code and is stored only when you opt in.
 
 The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. Full mode loads the selected site in a separate window restricted to that origin, with popups and main-window commands blocked. Its dedicated viewer permission allows playback requests for catalog IDs, ending playback and switching modes. For servers, the native process reads the selected origin's HTTP-only session cookie, rejects redirects and opens authenticated byte ranges. The server enforces account permissions and library grants. For WebRTC, the authenticated viewer answers one pending read at a time with up to 256 KiB of encoded media. No site can supply a local path, arbitrary playback URL or mpv command. No local video is shared by selecting it for local playback.
 

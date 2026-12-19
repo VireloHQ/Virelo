@@ -31,6 +31,43 @@ impl Rect {
 pub struct Surface {
     pub id: u32,
 }
+// In embedded mode mpv may return HTTRANSPARENT, leaving the parent
+// surface as the mouse target. Handle only messages delivered to that HWND.
+#[cfg(windows)]
+static INPUT: std::sync::OnceLock<WebviewWindow> = std::sync::OnceLock::new();
+#[cfg(windows)]
+unsafe extern "system" fn surface_input(
+    hwnd: *mut c_void,
+    msg: u32,
+    w: usize,
+    l: isize,
+    _: usize,
+    _: usize,
+) -> isize {
+    use windows_sys::Win32::UI::{Shell::DefSubclassProc, WindowsAndMessaging::*};
+    let event = match msg {
+        WM_NCHITTEST => return HTCLIENT as isize,
+        WM_LBUTTONUP => "toggle",
+        WM_RBUTTONUP => "settings",
+        WM_MOUSEWHEEL if ((w >> 16) as i16) > 0 => "louder",
+        WM_MOUSEWHEEL if ((w >> 16) as i16) < 0 => "quieter",
+        WM_MOUSEMOVE => {
+            static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+            let now = crate::library::now();
+            if now - LAST.load(std::sync::atomic::Ordering::Relaxed) < 60 {
+                return 0;
+            }
+            LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+            "move"
+        }
+        _ => return DefSubclassProc(hwnd, msg, w, l),
+    };
+    use tauri::Emitter;
+    if let Some(win) = INPUT.get() {
+        let _ = win.emit_to("main", "native-input", event);
+    }
+    0
+}
 #[cfg(windows)]
 impl Surface {
     pub fn new(win: &WebviewWindow) -> Result<Self> {
@@ -55,6 +92,13 @@ impl Surface {
             )
         };
         if handle.is_null() {
+            return Err("surface".into());
+        }
+        let _ = INPUT.set(win.clone());
+        if unsafe {
+            windows_sys::Win32::UI::Shell::SetWindowSubclass(handle, Some(surface_input), 1, 0)
+        } == 0
+        {
             return Err("surface".into());
         }
         // libmpv wid expects the unsigned low 32 bits of the HWND.

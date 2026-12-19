@@ -85,6 +85,11 @@ export async function auditLibrary(page, root, media) {
   await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
   await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
   await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 0.5);
+  const picture = page.locator('.short-player .video-surface');
+  await picture.click();
+  await page.locator('.short-player[data-paused=true]').waitFor();
+  await picture.click();
+  await page.locator('.short-player[data-paused=false]').waitFor();
   assert.equal(await page.locator('.short-player .player-toolbar,.theater .screen').count(), 0);
   await page.locator('.short-actions').getByRole('button', { name: 'Mute', exact: true }).waitFor();
   await page
@@ -262,6 +267,26 @@ export async function auditController(page, root) {
     await page.locator('.resume-feature').waitFor();
     console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
     await button('Full Virelo').click();
+    await page.locator('.content').getByRole('button', { name: 'Connect to server' }).click();
+    const destination = page
+      .locator('.connect-view .destination')
+      .filter({ hasText: new URL(state.current.url).host });
+    await destination.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByLabel('Connection name', { exact: true }).fill('Studio server');
+    await page.locator('.connect-view form.row').getByRole('button', { name: 'Save', exact: true }).click();
+    await destination.getByText('Studio server').waitFor();
+    await button('Home').click();
+    await button('Connect to server').click();
+    await destination.getByText('Studio server').waitFor();
+    const address = page.locator('.connect-view input').first();
+    await address.fill('a'.repeat(32));
+    await button('Join via WebRTC').waitFor();
+    await address.fill(state.current.url);
+    await button('Continue').waitFor();
+    await destination.getByRole('button', { name: 'Remove' }).click();
+    await destination.waitFor({ state: 'detached' });
+    console.log('PASS shared connection input, recent server, saved alias and removal');
+    await button('Full Virelo').click();
     const opened = page.context().waitForEvent('page', { timeout: 30000 });
     await button('Open full library').click();
     const full = await opened;
@@ -273,7 +298,10 @@ export async function auditController(page, root) {
     await full.locator('input[autocomplete=username]').fill('test-owner');
     await full.locator('input[type=password]').fill(password);
     assert.equal(await full.locator('input[autocomplete=username]').inputValue(), 'test-owner');
-    assert.ok(await full.locator('input[type=password]').inputValue() === password, 'test password entered');
+    assert.ok(
+      (await full.locator('input[type=password]').inputValue()) === password,
+      'test password entered'
+    );
     await full.getByRole('button', { name: 'Sign in', exact: true }).click();
     await full.locator('.account-entry-form').waitFor({ state: 'detached' });
     await full.locator('.topbar-inner').waitFor();

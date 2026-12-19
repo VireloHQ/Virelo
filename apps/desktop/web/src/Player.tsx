@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { CompactPlayer } from './CompactPlayer';
 import { NativeShorts } from './NativeShorts';
 import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
+import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
 import {
   ArrowLeft,
   ListPlus,
@@ -156,6 +157,38 @@ export function Player({
   const pipActive = useRef(false);
   const pipPending = useRef(false);
   const shortNavigation = useRef<((i: number) => void) | null>(null);
+  const [miniOverlay, setMiniOverlay] = useState(true);
+  useEffect(() => {
+    if (!mini) {
+      setMiniOverlay(true);
+      return;
+    }
+    const dock = theater.current!;
+    let timer = 0;
+    const idle = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!dock.matches(':hover') && !dock.querySelector(':focus-visible,[data-dragging]'))
+          setMiniOverlay(false);
+      }, 420);
+    };
+    const show = () => {
+      setMiniOverlay(true);
+      idle();
+    };
+    dock.addEventListener('pointerenter', show);
+    dock.addEventListener('focusin', show);
+    dock.addEventListener('pointerleave', idle);
+    dock.addEventListener('focusout', idle);
+    idle();
+    return () => {
+      clearTimeout(timer);
+      dock.removeEventListener('pointerenter', show);
+      dock.removeEventListener('focusin', show);
+      dock.removeEventListener('pointerleave', idle);
+      dock.removeEventListener('focusout', idle);
+    };
+  }, [mini]);
   const lastBounds = useRef<{ mini: boolean; rect: DOMRect } | undefined>(undefined);
   const shortItems = useMemo(() => queue.ids.map(id => byId.get(id)!), [queue.ids, byId]);
   const [fullscreenQueue, setFullscreenQueue] = useState(false);
@@ -208,6 +241,52 @@ export function Player({
     lastSaved = useRef(0),
     statusTimer = useRef(0);
   const showQueue = !mini && !pane && (full ? fullscreenQueue : queueOpen);
+  const theater = useRef<HTMLDivElement>(null);
+  const [movingQueue, setMovingQueue] = useState(false);
+  const queueMotion = useRef<Animation | null>(null);
+  const renderQueue = showQueue || (movingQueue && !mini && !pane);
+  useLayoutEffect(() => {
+    if (!movingQueue) return;
+    const panel = theater.current?.querySelector<HTMLElement>(':scope > .playback-queue');
+    if (!panel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      queueMotion.current?.cancel();
+      queueMotion.current = null;
+      setMovingQueue(false);
+      return;
+    }
+    panel.inert = !showQueue;
+    // Animate the occupied space so the native surface resizes with the queue.
+    if (queueMotion.current) {
+      queueMotion.current.reverse();
+      return;
+    }
+    const vertical = panel.dataset.layout === 'vertical';
+    const bounds = panel.getBoundingClientRect();
+    const style = getComputedStyle(panel);
+    const slide = panel.animate(
+      [
+        { marginRight: '0px', marginBottom: '0px', opacity: 1 },
+        {
+          marginRight: vertical ? -bounds.width + 'px' : '0px',
+          marginBottom: vertical ? '0px' : -bounds.height + 'px',
+          opacity: 0
+        }
+      ],
+      {
+        duration: cssTimeToMilliseconds(style.getPropertyValue('--dur-long')) || 250,
+        easing: style.getPropertyValue('--ease-in-out-soft').trim() || 'ease-in-out',
+        direction: showQueue ? 'reverse' : 'normal',
+        fill: 'both'
+      }
+    );
+    queueMotion.current = slide;
+    slide.onfinish = () => {
+      if (queueMotion.current !== slide) return;
+      queueMotion.current = null;
+      setMovingQueue(false);
+      if (!panel.inert) slide.cancel();
+    };
+  }, [movingQueue, showQueue, renderQueue]);
   const [actions, setActions] = useState<{ x: number; y: number }>();
   const hidden = full && ready && !pane && !actions && !showQueue && idle && !state.paused;
   function openActions() {
@@ -217,7 +296,7 @@ export function Player({
   const hasQueue = queue.ids.length > 1;
   const canPrev = hasQueue && (index > 0 || repeat === 'queue');
   const canNext = hasQueue && (index < queue.ids.length - 1 || repeat === 'queue');
-  const lastScroll = useRef(0);
+  const lastScroll = useRef(-Infinity);
   function skipShort(dir: 1 | -1) {
     const now = performance.now();
     if (now - lastScroll.current < 280) return;
@@ -244,6 +323,7 @@ export function Player({
     wake();
   }
   function toggleQueue() {
+    setMovingQueue(true);
     if (mini) onMini(false);
     setPane(null);
     if (full) setFullscreenQueue(!showQueue);
@@ -378,16 +458,40 @@ export function Player({
     if (actions) setActions(undefined);
     else if (pip) void togglePip();
     else if (pane) setPane(null);
-    else if (full && fullscreenQueue) setFullscreenQueue(false);
+    else if (full && fullscreenQueue) toggleQueue();
     else if (full) toggleFull();
     else if (mini) onMini(false);
     else close();
   }
   function togglePlay() {
-    action('pause', !latest.current.paused);
+    const paused = !latest.current.paused;
+    latest.current = { ...latest.current, paused };
+    action('pause', paused);
     wake();
   }
+  useEffect(() => {
+    if (!shorts || mini || pip) return;
+    const scroller = theater.current?.querySelector<HTMLElement>('.shorts-scroller');
+    if (!scroller) return;
+    let delta = 0,
+      last = 0;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      event.preventDefault();
+      const now = performance.now();
+      if (now - last > 150 || delta * event.deltaY < 0) delta = 0;
+      last = now;
+      delta += event.deltaY;
+      if (event.deltaMode || Math.abs(delta) >= 16) {
+        skipShort(delta > 0 ? 1 : -1);
+        delta = 0;
+      }
+    };
+    scroller.addEventListener('wheel', wheel, { passive: false });
+    return () => scroller.removeEventListener('wheel', wheel);
+  }, [shorts, mini, pip, index, pane]);
   function handleInput(input: string) {
+    if (mini && input === 'move') setMiniOverlay(true);
     wake();
     if (shorts && !mini && !pip && !pane && (input === 'louder' || input === 'quieter')) {
       skipShort(input === 'louder' ? -1 : 1);
@@ -563,7 +667,7 @@ export function Player({
       const r = el.getBoundingClientRect(),
         scale = devicePixelRatio;
       lastBounds.current = { mini, rect: r };
-      if (mini) return;
+      if (mini && miniOverlay) return;
       const viewport = el.closest('.shorts-scroller');
       const inTransit = viewport && Math.abs(r.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
@@ -573,8 +677,8 @@ export function Player({
               x: Math.round(r.x * scale),
               y: Math.round(r.y * scale),
               width: Math.round(r.width * scale),
-              height: Math.round(r.height * scale),
-              radius: shorts ? Math.round(14 * scale) : 0
+              height: Math.round((r.height - (mini ? 5 : 0)) * scale),
+              radius: mini ? Math.round(9 * scale) : shorts ? Math.round(14 * scale) : 0
             };
       void invoke('place', { rect });
       if (el.getAnimations().some(a => a.id === 'virelo-playback-mode' && a.playState === 'running'))
@@ -606,7 +710,7 @@ export function Player({
       cancelAnimationFrame(raf);
       void invoke('place', { rect: zero });
     };
-  }, [error, covered, mini, pip, shorts, shorts ? item.id : 0, shorts && ready, shortMenu]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, shortMenu]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
@@ -722,9 +826,11 @@ export function Player({
         (mini ? ' mini playback-dock' : '')
       }
       data-minimized={mini || undefined}
+      data-native-mini={mini && !miniOverlay}
       data-pip={pip}
       hidden={pip && !viewer}
       data-shorts={shorts}
+      ref={theater}
       data-local-shell={!viewer}
       data-full={full}
       data-actions={!!actions}
@@ -734,6 +840,7 @@ export function Player({
     >
       {mini ? (
         <CompactPlayer
+          overlay={miniOverlay}
           item={item}
           state={state}
           session={session}
@@ -960,7 +1067,7 @@ export function Player({
           ]}
         />
       )}
-      {showQueue && (
+      {renderQueue && (
         <PlaybackQueue
           headerActions={
             <button aria-label={msg('Hide queue')} onClick={toggleQueue}>

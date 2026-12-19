@@ -1,3 +1,11 @@
+.destination-editor input { flex: 1; }
+.destination-editor button { flex: none; }
+.destination .link {flex:1;overflow:hidden;}
+.destination .link span {min-width:0;}
+.destination .link strong,.destination .link small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.destination .link strong {color:var(--text);}
+.destination .icon {flex:none;}
+.destination svg {font-size:18px;}
 .settings-view {
   width: min(100%, 790px);
   margin: 0 auto;

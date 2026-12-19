@@ -101,11 +101,20 @@ export function NativeShorts({
         i !== index ? (
           <div className="short-frame">{!viewer && <Art item={item} remote={remote} />}</div>
         ) : (
-          <div className="player short-player" data-player-ready={ready}>
+          <div
+            className="player short-player"
+            data-player-ready={ready}
+            data-paused={state.paused}
+            onClick={event => {
+              if (!(event.target as Element).closest('button,input,[role=menu],.short-actions')) toggle();
+            }}
+          >
             <div
               ref={surface}
               className="video-surface"
-              onClick={toggle}
+              role="button"
+              tabIndex={0}
+              aria-label={msg(state.paused ? 'Play' : 'Pause')}
               onContextMenu={event => {
                 event.preventDefault();
                 onContext();

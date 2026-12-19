@@ -1,0 +1,203 @@
+.prefs {
+  container-type: inline-size;
+  --page: #0d0d0f;
+  --surface-2: #1b1b20;
+  --surface-3: #222228;
+  --line-strong: #ffffff26;
+}
+.shell .prefs {
+  width: 100%;
+  max-width: 1100px;
+}
+.prefs .prefs-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.prefs .prefs-heading .btn {
+  font-size: 13px;
+}
+.prefs-grid {
+  display: grid;
+  grid-template-columns: clamp(188px, 26%, 250px) minmax(0, 1fr);
+  gap: clamp(20px, 4cqw, 52px);
+  align-items: start;
+}
+.prefs .settings-sidebar {
+  display: grid;
+  gap: 3px;
+  position: sticky;
+  top: 0;
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+}
+.prefs .settings-nav-item {
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  color: var(--text-muted);
+  padding: 12px 14px;
+  min-height: 46px;
+  font-size: 14px;
+  z-index: 1;
+}
+.prefs .settings-nav-item:hover {
+  background: #ffffff0a;
+}
+.prefs .settings-nav-item.active {
+  color: var(--text);
+}
+.prefs .settings-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+.prefs .settings-nav-icon {
+  width: 20px;
+  height: 20px;
+}
+.prefs .settings-nav-copy strong {
+  font-weight: 520;
+  overflow-wrap: anywhere;
+}
+.prefs .settings-nav-copy small,
+.prefs .settings-nav-chevron {
+  display: none;
+}
+.prefs .settings-selection {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  transform-origin: top;
+  background: var(--surface-3);
+  border-left: 2px solid var(--accent);
+}
+.prefs .settings-content {
+  min-width: 0;
+  container-type: inline-size;
+}
+.prefs .settings-section h2 {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  margin: 6px 0 18px;
+}
+.prefs .pref-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 500;
+}
+.prefs .pref-line .choice {
+  max-width: 100%;
+  width: 220px;
+}
+.prefs .pref-block {
+  padding: 18px 0;
+  min-width: 0;
+}
+.prefs .pref-block legend,
+.prefs .pref-block > strong {
+  font-weight: 600;
+  font-size: 15px;
+  display: block;
+}
+.prefs .pref-block legend {
+  padding-top: 16px;
+}
+.prefs .appearance-styles {
+  gap: 10px;
+}
+.prefs .appearance-style {
+  padding: 8px;
+}
+.prefs .appearance-style-label {
+  gap: 3px;
+}
+.prefs .appearance-style-label strong {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.prefs .appearance-color-fields {
+  margin-top: 12px;
+}
+.prefs .appearance-hex {
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.prefs .appearance-swatches {
+  gap: 0;
+}
+.prefs .appearance-swatches button {
+  width: 40px;
+  height: 40px;
+  border-width: 6px;
+}
+.prefs .shortcut {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+}
+.prefs .shortcut kbd {
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font: 500 12px var(--font-body);
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+.prefs .pref-about {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 36px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.prefs .form-section {
+  padding: 0;
+}
+.prefs .form-section .row {
+  gap: 16px;
+}
+@container (max-width:560px) {
+  .prefs .appearance-styles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:700px) {
+  .prefs-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .prefs .settings-sidebar {
+    display: flex;
+    position: relative;
+    flex-wrap: wrap;
+    gap: 5px;
+    overflow: visible;
+  }
+  .prefs .settings-nav-item {
+    font-size: 13px;
+    gap: 6px;
+    padding: 8px 10px;
+    min-height: 38px;
+    border-radius: 8px;
+  }
+  .prefs .settings-nav-item.active {
+    background: var(--surface-3);
+    color: var(--accent);
+  }
+  .prefs .settings-selection {
+    display: none;
+  }
+  .prefs .settings-nav-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .prefs .prefs-heading {
+    margin-bottom: 15px;
+  }
+}

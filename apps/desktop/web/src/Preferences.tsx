@@ -1,3 +1,7 @@
+import { Switch } from '@heroui/react';
+import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
+import { Keyboard, Check, Play, MonitorPlay } from '@phosphor-icons/react';
+import './preferences.css';
 import { Choice } from './Choice';
 import { useState } from 'react';
 import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
@@ -25,6 +29,28 @@ type Props = {
   appearance: Appearance;
   setAppearance: (value: Appearance) => void;
 };
+function Toggle({
+  label,
+  value,
+  change
+}: {
+  label: string;
+  value: boolean;
+  change: (value: boolean) => void;
+}) {
+  return (
+    <div className="pref-line">
+      <span>{label}</span>
+      <Switch aria-label={label} isSelected={value} onChange={change}>
+        <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+        </Switch.Content>
+      </Switch>
+    </div>
+  );
+}
 export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance, full }: Props) {
   const locale = useLocale();
   const { layout, setLayout } = useQueueLayout();
@@ -37,220 +63,291 @@ export function Preferences({ folders, add, remove, clear, error, appearance, se
   const [resumeShorts, setResumeShorts] = useState(
     () => localStorage.getItem('virelo.desktop.resume-shorts') === 'yes'
   );
+
+  const sections = [
+    settingsItems.appearance,
+    settingsItems.playback,
+    settingsItems.shorts,
+    { ...settingsItems.libraries, label: msg('Local folders') },
+    { id: 'system', label: msg('Default video player'), icon: MonitorPlay, description: '' },
+    { id: 'keys', label: msg('Keyboard shortcuts'), icon: Keyboard, description: '' }
+  ].map(s => ({ ...s, group: undefined, description: '' }));
+  const [section, setSection] = useState('appearance');
+  const [hex, setHex] = useState(appearance.accentColor);
+  const valid = /^#[0-9a-f]{6}$/i.test(hex);
+  function color(value: string) {
+    setHex(value);
+    if (/^#[0-9a-f]{6}$/i.test(value)) setAppearance({ ...appearance, accentColor: value.toLowerCase() });
+  }
   return (
     <section className="settings-view prefs">
-      <h1>{msg('Settings')}</h1>
-      <div className="row">
-        <h2>{msg('Interface')}</h2>
+      <div className="prefs-heading">
+        <h1>{msg('Settings')}</h1>
         <button className="btn" onClick={full}>
+          <MonitorPlay />
           {msg('Full Virelo')}
         </button>
       </div>
-      <div className="form-section">
-        <h2>{msg('Default video player')}</h2>
-        <p>
-          {msg(
-            platform === 'windows'
-              ? 'Choose Virelo for the video formats you want to open. Windows keeps control of the choice.'
-              : platform === 'mac'
-                ? 'Choose a video in Finder. Open Get Info, select Virelo under Open with, then choose Change All.'
-                : 'Select Virelo as your video player in Default Applications, or use Open With in your file manager.'
-          )}
-        </p>
-        <button className="btn" onClick={() => void invoke('open_defaults').catch(error)}>
-          <FilmStrip />
-          {msg(platform === 'mac' ? 'Select video in Finder' : 'Open default app settings')}
-          <ArrowSquareOut />
-        </button>
-        {platform === 'windows' && (
-          <small>
-            {msg(
-              'The installer keeps existing Explorer thumbnail and preview handlers. For missing previews, check File Explorer options and installed codecs.'
+      <div className="prefs-grid">
+        <SettingsNavigation
+          sections={sections}
+          activeSection={section}
+          detailOpen
+          onSelect={id => {
+            setSection(id);
+            document.querySelector('.workspace .content')?.scrollTo(0, 0);
+          }}
+        />
+        <div className="settings-content">
+          <section id={'settings-panel-' + section} className="settings-section">
+            <h2>{msg(sections.find(s => s.id === section)!.label)}</h2>
+            {section === 'appearance' && (
+              <>
+                <div className="pref-line">
+                  <span>{msg('Language')}</span>
+                  <Choice
+                    label={msg('Language')}
+                    value={locale}
+                    onChange={v => void setLocale(v as Locale)}
+                    options={languages.map(l => [l.value, l.label])}
+                  />
+                </div>
+                <fieldset className="pref-block">
+                  <legend>{msg('Player style')}</legend>
+                  <div className="appearance-styles">
+                    {CONTROLLER_STYLES.map((style, i) => (
+                      <label
+                        className="appearance-style"
+                        data-selected={appearance.controllerStyle === style}
+                        key={style}
+                      >
+                        <input
+                          type="radio"
+                          name="style"
+                          value={style}
+                          checked={appearance.controllerStyle === style}
+                          onChange={() => setAppearance({ ...appearance, controllerStyle: style })}
+                        />
+                        <span className="appearance-mini" data-style={style} aria-hidden="true">
+                          <span className="appearance-mini-seek" />
+                          <span className="appearance-mini-transport">
+                            <i />
+                            <Play weight="fill" />
+                            <i />
+                          </span>
+                          <span className="appearance-mini-tools">
+                            <i />
+                            <i />
+                            <i />
+                          </span>
+                        </span>
+                        <span className="appearance-style-label">
+                          <strong>{msg(['Classic', 'Streamline', 'Theater', 'Center stage'][i])}</strong>
+                          {appearance.controllerStyle === style && <Check />}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <div className="pref-block">
+                  <strong>{msg('Accent color')}</strong>
+                  <div className="appearance-color-fields">
+                    <input
+                      className="appearance-hex"
+                      type="text"
+                      spellCheck={false}
+                      aria-label={msg('Accent color hex code')}
+                      value={hex}
+                      maxLength={7}
+                      aria-invalid={!valid}
+                      onChange={e => color(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Escape') setHex(appearance.accentColor);
+                      }}
+                    />
+                    <div className="appearance-swatches">
+                      {['#c3a6ff', '#79b8ff', '#72d6ae', '#efc06a', '#ef9381', '#e69abb', '#e8e8ec'].map(
+                        v => (
+                          <button
+                            key={v}
+                            style={{ backgroundColor: v }}
+                            aria-label={v}
+                            aria-pressed={appearance.accentColor === v}
+                            onClick={() => color(v)}
+                          >
+                            {appearance.accentColor === v && <Check />}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                  {!valid && <p role="alert">{msg('Use a six-digit hex color, such as #79b8ff.')}</p>}
+                </div>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setHex('#c3a6ff');
+                    setAppearance({ accentColor: '#c3a6ff', controllerStyle: 'classic' });
+                  }}
+                >
+                  {msg('Reset to default')}
+                </button>
+              </>
             )}
-          </small>
-        )}
-      </div>
-      <div className="form-section">
-        <h2>{msg('Appearance')}</h2>
-        <div className="fields">
-          <label>
-            {msg('Language')}
-            <Choice
-              label={msg('Language')}
-              value={locale}
-              onChange={v => void setLocale(v as Locale)}
-              options={languages.map(l => [l.value, l.label])}
-            />
-          </label>
-          <label>
-            {msg('Player style')}
-            <Choice
-              label={msg('Player style')}
-              value={appearance.controllerStyle}
-              onChange={v =>
-                setAppearance({ ...appearance, controllerStyle: v as Appearance['controllerStyle'] })
-              }
-              options={CONTROLLER_STYLES.map((v, i) => [
-                v,
-                msg(['Classic', 'Streamline', 'Theater', 'Center stage'][i])
-              ])}
-            />
-          </label>
-        </div>
-        <div className="row swatches">
-          <span>{msg('Accent color')}</span>
-          <div className="actions">
-            {['#c3a6ff', '#9cbcff', '#9adfcd', '#ffc297', '#f2a9c5', '#ececf0'].map(color => (
-              <button
-                key={color}
-                aria-label={color}
-                aria-pressed={appearance.accentColor === color}
-                style={{ backgroundColor: color }}
-                onClick={() => setAppearance({ ...appearance, accentColor: color })}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="form-section">
-        <h2>{msg('Playback')}</h2>
-        <div className="fields">
-          <label>
-            {msg('Queue advance')}
-            <Choice
-              label={msg('Queue advance')}
-              value={advance}
-              options={[
-                ['auto', msg('Auto next, stop at end')],
-                ['loop', msg('Auto next, loop folder')],
-                ['manual', msg('Manual next only')]
-              ]}
-              onChange={value => {
-                setAdvance(value);
-                localStorage.setItem('virelo.desktop.advance', value);
-              }}
-            />
-          </label>
-          <label>
-            {msg('Queue')}
-            <Choice
-              label={msg('Queue')}
-              value={layout}
-              options={[
-                ['horizontal', msg('Horizontal queue')],
-                ['vertical', msg('Vertical queue')]
-              ]}
-              onChange={value => setLayout(value === 'vertical' ? 'vertical' : 'horizontal')}
-            />
-          </label>
-        </div>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={resume}
-            onChange={e => {
-              setResume(e.target.checked);
-              localStorage.setItem('virelo.desktop.resume-queue', e.target.checked ? 'yes' : 'no');
-            }}
-          />
-          {msg('Resume watched positions during autoplay')}
-        </label>
-      </div>
-      <div className="form-section">
-        <label className="check">
-          <input type="checkbox" checked={previews} onChange={e => savePreviewEnabled(e.target.checked)} />
-          {msg('Video previews')}
-        </label>
-        <h2>{msg('Shorts')}</h2>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={landscape}
-            onChange={e => {
-              setLandscape(e.target.checked);
-              localStorage.setItem('virelo.desktop.shorts-landscape', e.target.checked ? 'yes' : 'no');
-            }}
-          />
-          {msg('Include landscape videos')}
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={resumeShorts}
-            onChange={e => {
-              setResumeShorts(e.target.checked);
-              localStorage.setItem('virelo.desktop.resume-shorts', e.target.checked ? 'yes' : 'no');
-            }}
-          />
-          {msg('Resume videos in Shorts')}
-        </label>
-      </div>
-      <div className="form-section">
-        <h2>{msg('Local folders')}</h2>
-        <p>
-          {msg(
-            'Only folders you add here are remembered. Opening individual files does not share them or add them to the library.'
-          )}
-        </p>
-        {folders.map(f => (
-          <div key={f.id} className="row">
-            <span>
-              <strong>{f.name}</strong>
-              <small className="path">{f.path}</small>
-              {f.missing && <small>{msg('Folder unavailable')}</small>}
-            </span>
-            <button className="icon" aria-label={msg('Remove')} onClick={() => remove(f)}>
-              <Trash />
-            </button>
-          </div>
-        ))}
-        <div className="actions">
-          <button className="btn" onClick={add}>
-            <FolderPlus />
-            {msg('Add folder')}
-          </button>
-          <button
-            className="btn"
-            onClick={() => void invoke('rescan').catch(error)}
-            disabled={!folders.length}
-          >
-            <ArrowsClockwise />
-            {msg('Scan now')}
-          </button>
-          <button className="link" onClick={clear}>
-            {msg('Clear watch history')}
-          </button>
+            {section === 'playback' && (
+              <>
+                <div className="pref-line">
+                  <span>{msg('Queue advance')}</span>
+                  <Choice
+                    label={msg('Queue advance')}
+                    value={advance}
+                    options={[
+                      ['auto', msg('Auto next, stop at end')],
+                      ['loop', msg('Auto next, loop folder')],
+                      ['manual', msg('Manual next only')]
+                    ]}
+                    onChange={v => {
+                      setAdvance(v);
+                      localStorage.setItem('virelo.desktop.advance', v);
+                    }}
+                  />
+                </div>
+                <div className="pref-line">
+                  <span>{msg('Queue')}</span>
+                  <Choice
+                    label={msg('Queue')}
+                    value={layout}
+                    options={[
+                      ['horizontal', msg('Horizontal queue')],
+                      ['vertical', msg('Vertical queue')]
+                    ]}
+                    onChange={v => setLayout(v === 'vertical' ? 'vertical' : 'horizontal')}
+                  />
+                </div>
+                <Toggle
+                  label={msg('Resume watched positions during autoplay')}
+                  value={resume}
+                  change={v => {
+                    setResume(v);
+                    localStorage.setItem('virelo.desktop.resume-queue', v ? 'yes' : 'no');
+                  }}
+                />
+                <Toggle label={msg('Video previews')} value={previews} change={savePreviewEnabled} />
+              </>
+            )}
+            {section === 'shorts' && (
+              <>
+                <Toggle
+                  label={msg('Include landscape videos')}
+                  value={landscape}
+                  change={v => {
+                    setLandscape(v);
+                    localStorage.setItem('virelo.desktop.shorts-landscape', v ? 'yes' : 'no');
+                  }}
+                />
+                <Toggle
+                  label={msg('Resume videos in Shorts')}
+                  value={resumeShorts}
+                  change={v => {
+                    setResumeShorts(v);
+                    localStorage.setItem('virelo.desktop.resume-shorts', v ? 'yes' : 'no');
+                  }}
+                />
+              </>
+            )}
+            {section === 'system' && (
+              <div className="form-section">
+                <p>
+                  {msg(
+                    platform === 'windows'
+                      ? 'Choose Virelo for the video formats you want to open. Windows keeps control of the choice.'
+                      : platform === 'mac'
+                        ? 'Choose a video in Finder. Open Get Info, select Virelo under Open with, then choose Change All.'
+                        : 'Select Virelo as your video player in Default Applications, or use Open With in your file manager.'
+                  )}
+                </p>
+                <button className="btn" onClick={() => void invoke('open_defaults').catch(error)}>
+                  <FilmStrip />
+                  {msg(platform === 'mac' ? 'Select video in Finder' : 'Open default app settings')}
+                  <ArrowSquareOut />
+                </button>
+                {platform === 'windows' && (
+                  <small>
+                    {msg(
+                      'The installer keeps existing Explorer thumbnail and preview handlers. For missing previews, check File Explorer options and installed codecs.'
+                    )}
+                  </small>
+                )}
+              </div>
+            )}
+            {section === 'libraries' && (
+              <div className="form-section">
+                <p>
+                  {msg(
+                    'Only folders you add here are remembered. Opening individual files does not share them or add them to the library.'
+                  )}
+                </p>
+                {folders.map(f => (
+                  <div key={f.id} className="row">
+                    <span>
+                      <strong>{f.name}</strong>
+                      <small className="path">{f.path}</small>
+                      {f.missing && <small>{msg('Folder unavailable')}</small>}
+                    </span>
+                    <button className="icon" aria-label={msg('Remove')} onClick={() => remove(f)}>
+                      <Trash />
+                    </button>
+                  </div>
+                ))}
+                <div className="actions">
+                  <button className="btn" onClick={add}>
+                    <FolderPlus />
+                    {msg('Add folder')}
+                  </button>
+                  <button
+                    className="btn"
+                    onClick={() => void invoke('rescan').catch(error)}
+                    disabled={!folders.length}
+                  >
+                    <ArrowsClockwise />
+                    {msg('Scan now')}
+                  </button>
+                  <button className="link" onClick={clear}>
+                    {msg('Clear watch history')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {section === 'keys' && (
+              <div className="keys">
+                {[
+                  ['Open file', 'Ctrl / ⌘ + O'],
+                  ['Add folder', 'Ctrl / ⌘ + Shift + O'],
+                  ['Search', 'Ctrl / ⌘ + F'],
+                  ['Play / Pause', 'Space · K'],
+                  ['Seek', '← / → · J / L · 0–9'],
+                  ['Volume', '↑ / ↓ · M'],
+                  ['Fullscreen', 'F · Enter'],
+                  ['Miniplayer', 'D'],
+                  ['Previous / Next', 'P / N'],
+                  ['Frame by frame', ', / .'],
+                  ['Playback speed', '[ / ]'],
+                  ['Audio and subtitles', 'C'],
+                  ['Queue', 'Q'],
+                  ['Video information', 'I'],
+                  ['Back', 'Esc']
+                ].map(([label, key]) => (
+                  <div className="shortcut" key={key}>
+                    <span>{msg(label)}</span>
+                    <kbd>{key}</kbd>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       </div>
-      <div className="form-section">
-        <h2>{msg('Keyboard shortcuts')}</h2>
-        {[
-          ['Open file', 'Ctrl / ⌘ + O'],
-          ['Add folder', 'Ctrl / ⌘ + Shift + O'],
-          ['Search', 'Ctrl / ⌘ + F'],
-          ['Play / Pause', 'Space · K'],
-          ['Seek', '← / → · J / L · 0–9'],
-          ['Volume', '↑ / ↓ · M'],
-          ['Fullscreen', 'F · Enter'],
-          ['Miniplayer', 'D'],
-          ['Previous / Next', 'P / N'],
-          ['Frame by frame', ', / .'],
-          ['Playback speed', '[ / ]'],
-          ['Audio and subtitles', 'C'],
-          ['Queue', 'Q'],
-          ['Video information', 'I'],
-          ['Back', 'Esc']
-        ].map(([label, key]) => (
-          <div className="shortcut" key={key}>
-            <span>{msg(label)}</span>
-            <kbd>{key}</kbd>
-          </div>
-        ))}
-      </div>
-      <div className="form-section">
-        <h2>Virelo Desktop</h2>
-        <small>AGPL-3.0-only · Tauri · libmpv · FFmpeg</small>
-      </div>
+      <small className="pref-about">Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg</small>
     </section>
   );
 }

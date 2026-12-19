@@ -152,6 +152,10 @@ try {
   await page.keyboard.press('d');
   const compact = page.getByRole('group', { name: 'Miniplayer', exact: true });
   await compact.waitFor();
+  await page.mouse.move(10, 10);
+  await page.locator('.mini[data-native-mini=true]').waitFor();
+  assert.equal(await page.locator('.mini canvas').count(), 0);
+  await compact.hover();
   await page.locator('.mini canvas[data-ready=true]').waitFor();
   await compact.evaluate(node =>
     Promise.all(
@@ -172,7 +176,7 @@ try {
     'expand and close align to the top corners'
   );
   // On small displays the default layout starts with the sidebar collapsed.
-  const showSidebar = page.locator('.top').getByRole('button', {name:'Show sidebar',exact:true});
+  const showSidebar = page.locator('.top').getByRole('button', { name: 'Show sidebar', exact: true });
   if (await showSidebar.isVisible()) await showSidebar.click();
   await page.locator('.sidebar nav button').nth(1).click();
   await compact.hover();
@@ -199,9 +203,11 @@ try {
     { trigger: await fullscreen.elementHandle(), label: enterLabel, ...original }
   );
   await page.getByRole('button', { name: 'Hide queue', exact: true }).click();
+  await page.locator('.playback-queue').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await page.getByRole('button', { name: 'Show sidebar', exact: true }).click();
   await page.getByRole('button', { name: 'Show queue', exact: true }).click();
+  await page.locator('.playback-queue').waitFor();
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
   await page.getByRole('button', { name: 'Picture in Picture', exact: true }).click();
   const pip = await pipWindow;

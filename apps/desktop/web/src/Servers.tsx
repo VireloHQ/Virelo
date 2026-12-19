@@ -12,11 +12,20 @@ import {
   Key,
   Plug,
   Power,
+  PencilSimple,
+  ClockCounterClockwise,
   Trash
 } from '@phosphor-icons/react';
 import { invoke } from './bridge';
 import { hostingInvitation } from '../../../web/web/src/hosting/sharing-policy';
 import { msg } from './i18n';
+import {
+  storageKey,
+  oldKey,
+  readDestinations,
+  remember as rememberDestination,
+  type Destination
+} from './connections';
 import './servers.css';
 
 export type Connection = {
@@ -58,16 +67,13 @@ type Snapshot = {
   attached: boolean;
 };
 type Line = { text: string; level: number };
-const savedKey = 'virelo.desktop.servers.v1';
-function readAddresses(): string[] {
+function readAddresses() {
   try {
-    const list = JSON.parse(localStorage.getItem(savedKey) ?? '[]');
-    return Array.isArray(list) ? list.filter(s => typeof s === 'string').slice(0, 12) : [];
+    return readDestinations(localStorage.getItem(storageKey) ?? localStorage.getItem(oldKey));
   } catch {
     return [];
   }
 }
-
 function invitation(value: string) {
   const parsed = hostingInvitation(value);
   if (!parsed) return;
@@ -76,12 +82,18 @@ function invitation(value: string) {
   return parsed.origin + path + '#share=' + parsed.room + video;
 }
 
-export function Full({ connection, playing }: { connection?: Connection; playing: boolean }) {
+export function Full({
+  connection,
+  playing,
+  connect
+}: {
+  connection?: Connection;
+  playing: boolean;
+  connect: () => void;
+}) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  const [link, setLink] = useState('');
-  const share = invitation(link);
-  async function open(source: 'local' | 'server' | 'share') {
+  async function open(source: 'local' | 'server') {
     setWorking(true);
     setError('');
     try {
@@ -98,11 +110,8 @@ export function Full({ connection, playing }: { connection?: Connection; playing
         }
         if (!status.current) throw 'not-running';
         await invoke('full_ui', { identity: status.current.identity });
-      } else if (source === 'server') {
-        await invoke('full_ui', { remote: connection?.id });
       } else {
-        await invoke('full_ui', { share });
-        setLink('');
+        await invoke('full_ui', { remote: connection?.id });
       }
     } catch (e) {
       setError(String(e));
@@ -143,28 +152,12 @@ export function Full({ connection, playing }: { connection?: Connection; playing
           {msg(working ? 'Connecting…' : 'Open full library')}
         </button>
       </div>
-      <form
-        className="form-section"
-        onSubmit={e => {
-          e.preventDefault();
-          if (share && !disabled) void open('share');
-        }}
-      >
-        <label>
-          {msg('WebRTC invitation or room code')}
-          <input
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="https://app.virelo.dev/#share=…"
-            value={link}
-            onChange={e => setLink(e.target.value)}
-          />
-        </label>
-        <button className="btn" disabled={disabled || !share}>
+      <div className="form-section">
+        <button className="btn" disabled={disabled} onClick={connect}>
           <Plug />
-          {msg('Join via WebRTC')}
+          {msg('Connect to server')}
         </button>
-      </form>
+      </div>
     </section>
   );
 }
@@ -178,27 +171,49 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
     [error, setError] = useState('');
   const [trust, setTrust] = useState(false),
     [notice, setNotice] = useState(false);
+  const [label, setLabel] = useState('');
+  const [editing, setEditing] = useState<Destination>();
   const first = useRef(true);
-  function store(list: string[]) {
-    localStorage.setItem(savedKey, JSON.stringify(list));
+  function store(list: Destination[]) {
     setSaved(list);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(list));
+      localStorage.removeItem(oldKey);
+    } catch {
+      setError('Unable to save this connection.');
+    }
   }
   async function probe(value: string) {
     setBusy(true);
     setError('');
     setUrl(value);
+    setEditing(undefined);
     setTrust(false);
     setNotice(false);
     try {
       const share = invitation(value);
       if (share) {
         await invoke('full_ui', { share });
+        const existing = saved.find(s => s.address === share);
+        if (remember || existing)
+          store(
+            rememberDestination(saved, {
+              address: share,
+              label: (invitation(url) === share && label.trim()) || existing?.label || 'WebRTC',
+              saved: true,
+              lastUsed: Date.now()
+            })
+          );
         setUrl('');
+        setLabel('');
+        setRemember(false);
         return;
       }
       const next = await invoke<Offer>('probe', { address: value });
       setOffer(next);
-      setRemember(saved.includes(next.address));
+      const previous = saved.find(s => s.address === next.address);
+      setLabel(previous?.label ?? '');
+      setRemember(previous?.saved ?? false);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -229,9 +244,16 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
         notice: notice ? offer.notice : 0,
         acceptInsecure: trust
       });
-      const rest = saved.filter(s => s !== offer.address);
-      store(remember ? [offer.address, ...rest].slice(0, 12) : rest);
-      onDone(result);
+      const name = label.trim();
+      store(
+        rememberDestination(saved, {
+          address: result.address,
+          label: name,
+          saved: remember,
+          lastUsed: Date.now()
+        })
+      );
+      onDone({ ...result, name: name || new URL(result.address).host });
     } catch (e) {
       setError(String(e));
     } finally {
@@ -253,10 +275,36 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
                 autoComplete="off"
                 inputMode="url"
                 placeholder="https://media.example.org"
-                onChange={e => setUrl(e.currentTarget.value)}
+                spellCheck={false}
+                onChange={e => {
+                  setUrl(e.currentTarget.value);
+                  setRemember(false);
+                  setLabel('');
+                  setError('');
+                }}
               />
             </label>
-            <p>{msg('Use HTTPS outside your network. You can also enter a local IP address and port.')}</p>
+            {invitation(url) ? (
+              <>
+                <label className="check">
+                  <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+                  {msg('Save this invitation on this device')}
+                </label>
+                {remember && (
+                  <label>
+                    {msg('Connection name')}
+                    <input
+                      value={label}
+                      maxLength={80}
+                      onChange={e => setLabel(e.target.value)}
+                      placeholder="WebRTC"
+                    />
+                  </label>
+                )}
+              </>
+            ) : (
+              <p>{msg('Use HTTPS outside your network. You can also enter a local IP address and port.')}</p>
+            )}
             <button disabled={busy} className="btn primary">
               <Plug />
               {msg(busy ? 'Connecting…' : invitation(url) ? 'Join via WebRTC' : 'Continue')}
@@ -322,10 +370,26 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
                     <input type="password" name="repeat" autoComplete="new-password" required />
                   </label>
                 )}
+                <label>
+                  {msg('Connection name')}
+                  <input
+                    value={label}
+                    autoComplete="off"
+                    maxLength={80}
+                    placeholder={new URL(offer.address).host}
+                    onChange={e => {
+                      setLabel(e.target.value);
+                      setRemember(true);
+                    }}
+                  />
+                </label>
                 <label className="check">
                   <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
-                  {msg('Remember this address only')}
+                  {msg('Save to saved servers')}
                 </label>
+                <small>
+                  {msg('Successful connections appear in recent servers. Passwords are never saved.')}
+                </small>
                 <button className="btn primary" disabled={busy}>
                   {msg(busy ? 'Connecting…' : offer.setup ? 'Create administrator' : 'Sign in')}
                 </button>
@@ -335,26 +399,72 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
         )}
         {error && <p role="alert">{msg(error)}</p>}
       </form>
-      {!offer && saved.length > 0 && (
-        <div className="form-section">
-          <h2>{msg('Saved servers')}</h2>
-          {saved.map(s => (
-            <div className="row" key={s}>
-              <button className="link" disabled={busy} onClick={() => void probe(s)}>
-                <BookmarkSimple />
-                {s}
-              </button>
-              <button
-                className="icon"
-                aria-label={msg('Remove')}
-                onClick={() => store(saved.filter(x => x !== s))}
-              >
-                <Trash />
-              </button>
+      {!offer &&
+        [true, false].map(pinned => {
+          const entries = saved.filter(s => s.saved === pinned);
+          if (!entries.length) return null;
+          return (
+            <div className="form-section" key={String(pinned)}>
+              <h2>{msg(pinned ? 'Saved servers' : 'Recent servers')}</h2>
+              {entries.map(s =>
+                editing?.address === s.address ? (
+                  <form
+                    className="row destination-editor"
+                    key={s.address}
+                    onSubmit={e => {
+                      e.preventDefault();
+                      store(rememberDestination(saved, { ...editing, saved: true }));
+                      setEditing(undefined);
+                    }}
+                  >
+                    <input
+                      aria-label={msg('Connection name')}
+                      maxLength={80}
+                      autoFocus
+                      required
+                      pattern=".*\S.*"
+                      value={editing.label}
+                      onChange={e => setEditing({ ...editing, label: e.target.value })}
+                    />
+                    <button className="btn primary">{msg('Save')}</button>
+                    <button type="button" className="link" onClick={() => setEditing(undefined)}>
+                      {msg('Cancel')}
+                    </button>
+                  </form>
+                ) : (
+                  <div className="row destination" key={s.address}>
+                    <button className="link" disabled={busy} onClick={() => void probe(s.address)}>
+                      {pinned ? <BookmarkSimple /> : <ClockCounterClockwise />}
+                      <span>
+                        <strong>{s.label || new URL(s.address).host}</strong>
+                        <small>
+                          {s.address.includes('#') ? 'WebRTC' : s.address}
+                          {s.lastUsed ? ' · ' + new Date(s.lastUsed).toLocaleDateString() : ''}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      className="icon"
+                      disabled={busy}
+                      aria-label={msg(pinned ? 'Rename' : 'Save')}
+                      onClick={() => setEditing({ ...s, label: s.label || new URL(s.address).host })}
+                    >
+                      <PencilSimple />
+                    </button>
+                    <button
+                      className="icon"
+                      disabled={busy}
+                      aria-label={msg('Remove')}
+                      onClick={() => store(saved.filter(x => x.address !== s.address))}
+                    >
+                      <Trash />
+                    </button>
+                  </div>
+                )
+              )}
             </div>
-          ))}
-        </div>
-      )}
+          );
+        })}
     </section>
   );
 }

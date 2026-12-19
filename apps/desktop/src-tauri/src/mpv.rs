@@ -241,6 +241,7 @@ impl Engine {
             this.option("vo", "gpu-next,gpu")?;
             this.option("window-dragging", "no")?;
             this.option("input-vo-keyboard", "yes")?;
+            this.option("input-cursor", "yes")?;
         }
         #[cfg(not(windows))]
         {
