@@ -3,7 +3,7 @@ import type { QueueLayout } from '@virelo/core/playback-queue';
 
 const storageKey = 'virelo.queue-layout';
 function readLayout(): QueueLayout {
-  try { return localStorage.getItem(storageKey) === 'vertical' ? 'vertical' : 'horizontal'; }
+  try { return (localStorage.getItem(storageKey) ?? document.documentElement.dataset.defaultQueue) === 'vertical' ? 'vertical' : 'horizontal'; }
   catch { return 'horizontal'; }
 }
 export const useQueueLayout = create<{ layout: QueueLayout; setLayout: (layout: QueueLayout) => void }>(set => ({

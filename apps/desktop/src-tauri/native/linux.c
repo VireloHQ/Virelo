@@ -1,0 +1,210 @@
+// GTK supplies the correct GL context for both Wayland and X11. Keep the
+// existing WebKit view in the same window and render only in its reserved rect.
+#include <gtk/gtk.h>
+#include <epoxy/gl.h>
+#include <mpv/client.h>
+#include <mpv/render_gl.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <dlfcn.h>
+
+typedef struct {
+    GtkWidget *area, *layer, *host; GdkRectangle box;
+    mpv_render_context *ctx;
+    void (*input)(const char *);
+    int pending;
+    gint64 last_move;
+    bool software;
+    cairo_surface_t *image;
+} Surface;
+
+static void *symbol(void *unused, const char *name) {
+    (void)unused;
+    void *p = dlsym(RTLD_DEFAULT, name);
+    if (p) return p;
+    static void *lib;
+    if (!lib) lib = dlopen("libGL.so.1", RTLD_LAZY|RTLD_LOCAL);
+    return lib ? dlsym(lib, name) : NULL;
+}
+
+static void queue_frame(Surface *s) {
+    if (s->software) gtk_widget_queue_draw(s->area);
+    else gtk_gl_area_queue_render(GTK_GL_AREA(s->area));
+}
+
+static gboolean redraw(gpointer data) {
+    Surface *s = data;
+    g_atomic_int_set(&s->pending, 0);
+    if (s->ctx && gtk_widget_get_visible(s->host)) queue_frame(s);
+    return G_SOURCE_REMOVE;
+}
+static void update(void *data) {
+    Surface *s = data;
+    if (g_atomic_int_compare_and_exchange(&s->pending, 0, 1))
+        g_idle_add_full(G_PRIORITY_HIGH_IDLE, redraw, s, NULL);
+}
+static gboolean render(GtkGLArea *area, GdkGLContext *gl, gpointer data) {
+    Surface *s = data;
+    (void)area; (void)gl;
+    if (!s->ctx) {
+        glClearColor(0,0,0,1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        return TRUE;
+    }
+    GLint buffer;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &buffer);
+    int scale = gtk_widget_get_scale_factor(s->area);
+    mpv_opengl_fbo fbo = {buffer, gtk_widget_get_allocated_width(s->area)*scale,
+                          gtk_widget_get_allocated_height(s->area)*scale, 0};
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
+    glViewport(0,0,fbo.w,fbo.h);
+    glScissor(0,0,fbo.w,fbo.h);
+    glClearColor(0,0,0,1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    int flip = 1, wait = 0;
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_OPENGL_FBO, &fbo},
+        {MPV_RENDER_PARAM_FLIP_Y, &flip},
+        {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME, &wait}, {0}
+    };
+    mpv_render_context_update(s->ctx);
+    mpv_render_context_render(s->ctx, params);
+    glBindFramebuffer(GL_FRAMEBUFFER, buffer);
+    return TRUE;
+}
+// Avoid round-tripping pixels through JavaScript even with a software GL
+// environment (e.g. a remote desktop without graphics acceleration).
+static gboolean paint(GtkWidget *area, cairo_t *cr, gpointer data) {
+    Surface *s=data;
+    int scale=gtk_widget_get_scale_factor(area);
+    int size[]={gtk_widget_get_allocated_width(area)*scale,gtk_widget_get_allocated_height(area)*scale};
+    if (!s->ctx || size[0]<2 || size[1]<2) return FALSE;
+    if (!s->image || size[0]!=cairo_image_surface_get_width(s->image) || size[1]!=cairo_image_surface_get_height(s->image)) {
+        if (s->image) cairo_surface_destroy(s->image);
+        s->image=cairo_image_surface_create(CAIRO_FORMAT_RGB24,size[0],size[1]);
+        cairo_surface_set_device_scale(s->image,scale,scale);
+    }
+    if (cairo_surface_status(s->image)!=CAIRO_STATUS_SUCCESS) return FALSE;
+    cairo_surface_flush(s->image);
+    size_t stride=cairo_image_surface_get_stride(s->image);
+    int wait=0;
+    mpv_render_param params[]={
+        {MPV_RENDER_PARAM_SW_SIZE,size},{MPV_RENDER_PARAM_SW_STRIDE,&stride},
+        {MPV_RENDER_PARAM_SW_FORMAT,G_BYTE_ORDER==G_LITTLE_ENDIAN ? "bgr0":"0rgb"},
+        {MPV_RENDER_PARAM_SW_POINTER,cairo_image_surface_get_data(s->image)},
+        {MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,&wait},{0}
+    };
+    mpv_render_context_update(s->ctx);
+    mpv_render_context_render(s->ctx,params);
+    cairo_surface_mark_dirty(s->image);
+    cairo_set_source_surface(cr,s->image,0,0);
+    cairo_paint(cr);
+    return TRUE;
+}
+static gboolean button(GtkWidget *widget, GdkEventButton *e, gpointer data) {
+    Surface *s = data;
+    (void)widget;
+    if (e->button == 1) s->input(e->type == GDK_2BUTTON_PRESS ? "fullscreen" : "toggle");
+    if (e->button == 3) s->input("settings");
+    return TRUE;
+}
+static gboolean motion(GtkWidget *widget, GdkEventMotion *e, gpointer data) {
+    Surface *s = data;
+    (void)e;
+    (void)widget;
+    gint64 now = g_get_monotonic_time();
+    if (now - s->last_move > 120000) {s->last_move = now; s->input("move");}
+    return TRUE;
+}
+static gboolean wheel(GtkWidget *widget, GdkEventScroll *e, gpointer data) {
+    Surface *s = data;
+    (void)widget;
+    s->input(e->direction == GDK_SCROLL_UP || e->delta_y < 0 ? "louder" : "quieter");
+    return TRUE;
+}
+static void layout(GtkWidget *parent, GtkAllocation *allocated, gpointer data){
+    Surface *s = data;
+    (void)parent; (void)allocated;
+    if (!gtk_widget_get_visible(s->host)) return;
+    gtk_widget_size_allocate(s->host,&s->box);
+    if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
+}
+uintptr_t surface_new(void *window, void (*callback)(const char *)) {
+    GtkWidget *content = gtk_bin_get_child(GTK_BIN(window));
+    if (!content || !GTK_IS_BOX(content)) return 0;
+    Surface *s = g_new0(Surface, 1);
+    s->input = callback;
+    s->layer = content;
+    s->box=(GdkRectangle){0,0,1,1};
+    s->software = g_getenv("WSL_DISTRO_NAME") != NULL ||
+        !g_strcmp0(g_getenv("LIBGL_ALWAYS_SOFTWARE"),"1") ||
+        !g_strcmp0(g_getenv("VIRELO_VIDEO_OUTPUT"),"software");
+    if(s->software) {
+        s->area=gtk_drawing_area_new();
+        g_signal_connect(s->area,"draw",G_CALLBACK(paint),s);
+    } else {
+        s->area=gtk_gl_area_new();
+        gtk_gl_area_set_auto_render(GTK_GL_AREA(s->area),FALSE);
+        gtk_gl_area_set_required_version(GTK_GL_AREA(s->area),3,2);
+        g_signal_connect(s->area,"render",G_CALLBACK(render),s);
+    }
+    gtk_widget_set_size_request(s->area, 1, 1);
+    s->host = gtk_event_box_new();
+    gtk_event_box_set_visible_window(GTK_EVENT_BOX(s->host),TRUE);
+    gtk_container_add(GTK_CONTAINER(s->host),s->area);
+    gtk_box_pack_end(GTK_BOX(content),s->host,FALSE,FALSE,0);
+    g_signal_connect_after(content,"size-allocate",G_CALLBACK(layout),s);
+    gtk_widget_add_events(s->area, GDK_BUTTON_PRESS_MASK|GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK);
+    g_signal_connect(s->area, "button-press-event", G_CALLBACK(button), s);
+    g_signal_connect(s->area, "motion-notify-event", G_CALLBACK(motion), s);
+    g_signal_connect(s->area, "scroll-event", G_CALLBACK(wheel), s);
+
+    gtk_widget_hide(s->host);
+
+    return (uintptr_t)s;
+}
+void surface_place(uintptr_t ptr, int x, int y, int w, int h) {
+    Surface *s = (Surface *)ptr;
+    if (w < 2 || h < 2) {gtk_widget_hide(s->host);return;}
+    int scale = gtk_widget_get_scale_factor(s->layer);
+    s->box=(GdkRectangle){x/scale,y/scale,w/scale,h/scale};
+    gtk_widget_queue_resize(s->layer);
+    gtk_widget_show_all(s->host);
+    gtk_widget_size_allocate(s->host,&s->box);
+    if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
+    queue_frame(s);
+}
+bool surface_attach(uintptr_t ptr, uintptr_t mpv, const uintptr_t *functions) {
+    (void)functions;
+    Surface *s = (Surface *)ptr;
+    if(s->software){
+        mpv_render_param params[]={{MPV_RENDER_PARAM_API_TYPE,MPV_RENDER_API_TYPE_SW},{0}};
+        if(mpv_render_context_create(&s->ctx,(mpv_handle *)mpv,params)<0)return false;
+        mpv_render_context_set_update_callback(s->ctx,update,s);
+        return true;
+    }
+    gtk_widget_realize(s->area);
+    gtk_gl_area_make_current(GTK_GL_AREA(s->area));
+    if (gtk_gl_area_get_error(GTK_GL_AREA(s->area))) return false;
+    mpv_opengl_init_params init = {.get_proc_address = symbol};
+    mpv_render_param params[] = {
+        {MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_OPENGL},
+        {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &init}, {0}
+    };
+    if (mpv_render_context_create(&s->ctx, (mpv_handle *)mpv, params) < 0) return false;
+    mpv_render_context_set_update_callback(s->ctx, update, s);
+    return true;
+}
+void surface_detach(uintptr_t ptr) {
+    Surface *s = (Surface *)ptr;
+    if (!s->ctx) return;
+    if (!s->software) gtk_gl_area_make_current(GTK_GL_AREA(s->area));
+    if (s->image) {cairo_surface_destroy(s->image);s->image=NULL;}
+    mpv_render_context_set_update_callback(s->ctx, NULL, NULL);
+    mpv_render_context_free(s->ctx);
+    s->ctx = NULL;
+}

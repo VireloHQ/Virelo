@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Virelo",
+  "version": "0.1.0-dev.1",
+  "identifier": "dev.virelo.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeDevCommand": "npm run dev:ui"
+  },
+  "app": {
+    "windows": [{
+      "label": "main", "visible":false,
+      "title": "Virelo",
+      "width": 1220,
+      "height": 790,
+      "minWidth": 760,
+      "minHeight": 480,
+      "center": true
+    }],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: thumbnail: http://thumbnail.localhost; media-src preview: http://preview.localhost; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src virelotv://localhost/tv.html http://virelotv.localhost/tv.html; form-action 'none'",
+      "capabilities": ["desktop"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "category": "Video",
+    "shortDescription": "Local video library and native media player",
+    "copyright": "Virelo contributors",
+    "linux": { "deb": { "depends": ["libmpv2", "ffmpeg"], "desktopTemplate": "native/virelo.desktop" } },
+    "macOS": { "minimumSystemVersion": "12.0" },
+    "fileAssociations": [{
+      "name": "Video", "role": "Viewer", "rank": "Alternate",
+      "ext": ["mp4","m4v","mkv","webm","avi","mov","wmv","flv","f4v","mpg","mpeg","vob","mts","m2ts","ts","3gp","ogv","asf","divx","mxf","rm","rmvb","av1","m2v","hevc","h264"]
+    }]
+  }
+}

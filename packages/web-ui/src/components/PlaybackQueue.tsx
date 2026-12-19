@@ -19,8 +19,14 @@ import type { RepeatMode } from '@virelo/core/playback-repeat';
 import { cssTimeToMilliseconds } from '../utils/motion-time';
 import { clearUpcoming, moveQueueItem, playQueueItemNext, removeQueueItem, resetQueue, toggleQueueShuffle, undoQueueEdit, type QueueState } from '@virelo/core/playback-queue';
 
+// Native queues already have scoped thumbnail URLs. They never need to
+// manufacture server paths or provide a web catalog service.
+type QueueItem = MediaItem | (Pick<MediaItem,'id'|'title'|'duration'> & {
+  thumbnailUrl:string | null;
+  kind?:undefined;
+});
 interface PlaybackQueueProps {
-  items: MediaItem[];
+  items: QueueItem[];
   activeIndex: number;
   repeatMode: RepeatMode;
   onRepeatChange: (mode: RepeatMode) => void;
@@ -184,7 +190,7 @@ export function PlaybackQueue({ items, activeIndex, repeatMode, onRepeatChange, 
 }
 
 function QueueTile({ item, index, activeIndex, motion, disabled, onSelect, onMenu, menuOpen }: {
-  item: MediaItem; index: number; activeIndex: number; motion: { duration: number; easing: string } | null; disabled: boolean; onSelect: () => void; menuOpen: boolean;
+  item: QueueItem; index: number; activeIndex: number; motion: { duration: number; easing: string } | null; disabled: boolean; onSelect: () => void; menuOpen: boolean;
   onMenu: (trigger: HTMLElement, position?: ContextMenuPosition, keyboard?: boolean) => void;
 }) {
   useLocale();
@@ -213,15 +219,21 @@ function QueueTile({ item, index, activeIndex, motion, disabled, onSelect, onMen
     </div>
   </li>;
 }
-function QueueArtwork({ item, current }: { item: MediaItem; current?: boolean }) {
-  const { artwork } = useMediaServices();
+function QueueArtwork({ item, current }: { item: QueueItem; current?: boolean }) {
   return <span className="playback-queue-art">
-    {!current && <span className="playback-queue-fallback"><Play weight="fill"/></span>}
-    <img key={`${item.id}:${item.metadata_revision ?? 0}`} src={artwork(item, item.backdrop_path ? 'backdrop' : item.poster_path ? 'poster' : 'thumbnail')} alt="" loading="lazy" decoding="async" draggable={false}
-      onError={event => { event.currentTarget.style.display = 'none'; }}/>
+    {(!current || 'thumbnailUrl' in item) && <span className="playback-queue-fallback"><Play weight="fill"/></span>}
+    {'thumbnailUrl' in item ? item.thumbnailUrl && <QueueImage url={item.thumbnailUrl}/> : <CatalogArtwork item={item}/>}
   </span>;
 }
-function queueMeta(item: MediaItem) {
+function CatalogArtwork({item}:{item:MediaItem}) {
+  const { artwork } = useMediaServices();
+  return <QueueImage url={artwork(item, item.backdrop_path ? 'backdrop' : item.poster_path ? 'poster' : 'thumbnail')}/>;
+}
+function QueueImage({url}:{url:string}) {
+  return <img key={url} src={url} alt="" loading="lazy" decoding="async" draggable={false}
+    onError={event => { event.currentTarget.style.display = 'none'; }}/>;
+}
+function queueMeta(item: QueueItem) {
   const episode = item.kind === 'series' && item.season != null && item.episode != null ? `S${String(item.season).padStart(2, '0')} · E${String(item.episode).padStart(2, '0')}` : '';
   if (!item.duration || !Number.isFinite(item.duration)) return episode;
   const total = Math.round(item.duration), hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), seconds = total % 60;

@@ -1,0 +1,1040 @@
+import { Choice } from './Choice';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  CaretUp,
+  CaretDown,
+  ListPlus,
+  FloppyDisk,
+  ArrowsIn,
+  ArrowsOut,
+  ClosedCaptioning,
+  Gear,
+  Heart,
+  Info,
+  ListNumbers,
+  Repeat,
+  Pause,
+  PictureInPicture,
+  Play,
+  PushPin,
+  PushPinSlash,
+  SpeakerHigh,
+  SpeakerSlash,
+  X
+} from '@phosphor-icons/react';
+import { createQueue, toggleQueueShuffle } from '@virelo/core/playback-queue';
+import { PlaybackQueue } from '@virelo/web-ui/components/PlaybackQueue.tsx';
+import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { cover } from './Library';
+import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat';
+import { previousVideoAction } from '@virelo/core/playback-previous';
+import { PlayerControls } from '@virelo/web-ui/components/PlayerControls.tsx';
+import { readPlaybackVolume, savePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
+import {
+  currentPosition,
+  readableSize,
+  time,
+  type Video,
+  type Playing,
+  type Details,
+  type Track
+} from './model';
+import { invoke, useEvent, playControl } from './bridge';
+import { msg, useLocale } from './i18n';
+import './player.css';
+
+export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean; resumeQueue: boolean };
+type Props = {
+  shorts?: boolean;
+  onSaveQueue?: (ids: number[]) => void;
+  onSaveOrder?: (ids: number[]) => void;
+  playAll?: boolean;
+  viewer?: FullPlayback;
+  items: Video[];
+  start: number;
+  onBack: () => void;
+  onLike: (item: Video, liked: boolean) => void;
+  remote?: number;
+  fromStart?: boolean;
+  mini: boolean;
+  covered: boolean;
+  onMini: (mini: boolean) => void;
+};
+type Pane = 'playback' | 'tracks' | 'info';
+type Event<T> = { session: number; value: T };
+const blank: Playing = {
+  position: 0,
+  duration: 0,
+  paused: true,
+  buffering: false,
+  audio: 0,
+  subtitle: 0,
+  dropped: 0,
+  speed: 1,
+  volume: 100,
+  muted: false
+};
+const empty: Details = {
+  width: 0,
+  height: 0,
+  fps: 0,
+  tracks: [],
+  chapters: [],
+  audioCodec: '',
+  videoCodec: '',
+  hwdec: '',
+  container: ''
+};
+const zero = { x: 0, y: 0, width: 0, height: 0 };
+let nextSession = 0;
+function trackName(track: Track) {
+  return [
+    track.name || msg(track.kind === 'audio' ? 'Audio' : 'Subtitles') + ' ' + track.id,
+    track.lang,
+    track.codec
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function Player({
+  shorts = false,
+  onSaveQueue,
+  onSaveOrder,
+  playAll,
+  items,
+  start,
+  onBack,
+  onLike,
+  remote,
+  fromStart,
+  mini,
+  onMini,
+  covered,
+  viewer
+}: Props) {
+  useLocale();
+  const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
+  const [queue, setQueue] = useState(() =>
+    createQueue(
+      items.map(v => v.id),
+      items[start].id
+    )
+  );
+  const index = queue.ids.indexOf(queue.selectedId),
+    item = byId.get(queue.selectedId)!;
+  const [pane, setPane] = useState<Pane | null>(null);
+  const [queueOpen, setQueueOpen] = useState(!shorts && (!viewer || !!playAll || items.length > 1));
+  const [fullscreenQueue, setFullscreenQueue] = useState(false);
+  const queueRows = useMemo(
+    () =>
+      queue.ids.map(id => {
+        const video = byId.get(id)!;
+        return {
+          id,
+          title: video.title,
+          duration: video.duration,
+          thumbnailUrl: viewer ? null : cover(video, remote)
+        };
+      }),
+    [queue.ids, byId, remote, viewer]
+  );
+  const [state, setState] = useState(blank),
+    latest = useRef(blank);
+  const [details, setDetails] = useState(empty);
+  const [error, setError] = useState('');
+  const [loadedId, setLoadedId] = useState<number>();
+  const ready = loadedId === item.id;
+  const [advanceMode] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
+  const [resumeQueue] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
+  const [repeat, setRepeat] = useState<RepeatMode>(
+    shorts
+      ? 'one'
+      : (viewer?.repeat ?? (advanceMode === 'loop' && (playAll || items.length > 1) ? 'queue' : 'off'))
+  );
+  const restart = useRef(false);
+  const [full, setFull] = useState(false),
+    [idle, setIdle] = useState(false),
+    [pin, setPin] = useState(false);
+  const [step, setStep] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [audioDelay, setAudioDelay] = useState(0),
+    [subDelay, setSubDelay] = useState(0);
+  const [captionSize, setCaptionSize] = useState(1);
+  const [zoom, setZoom] = useState(0),
+    [rotation, setRotation] = useState(0),
+    [aspect, setAspect] = useState('-1');
+  const [hardware, setHardware] = useState(() => localStorage.getItem('virelo.desktop.hwdec') !== 'no');
+  const [tone, setTone] = useState({ brightness: 0, contrast: 0, saturation: 0 });
+  const [speed, setSpeed] = useState(() => Number(localStorage.getItem('virelo.desktop.rate')) || 1);
+  const [liked, setLiked] = useState(item.liked);
+  const [attempt, setAttempt] = useState(0);
+  const surface = useRef<HTMLDivElement>(null),
+    session = useRef(0);
+  const timer = useRef<number>(0),
+    lastSaved = useRef(0),
+    statusTimer = useRef(0);
+  const showQueue = !mini && !pane && (full ? fullscreenQueue : queueOpen);
+  const [actions, setActions] = useState<{ x: number; y: number }>();
+  const hidden = full && ready && !pane && !actions && !showQueue && idle && !state.paused;
+  function openActions() {
+    if (mini) onMini(false);
+    setActions({ x: innerWidth - 16, y: Math.max(65, innerHeight / 2 - 145) });
+  }
+  const hasQueue = queue.ids.length > 1;
+  const canPrev = hasQueue && (index > 0 || repeat === 'queue');
+  const canNext = hasQueue && (index < queue.ids.length - 1 || repeat === 'queue');
+  const lastScroll = useRef(0);
+  function skipShort(dir: 1 | -1) {
+    const now = performance.now();
+    if (now - lastScroll.current < 280) return;
+    lastScroll.current = now;
+    const next = queue.ids[index + dir];
+    if (next !== undefined) choose(next);
+  }
+  function flash(value: string) {
+    setNotice(value);
+    clearTimeout(statusTimer.current);
+    statusTimer.current = window.setTimeout(() => setNotice(''), 1600);
+  }
+  function wake() {
+    setIdle(false);
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setIdle(true), 2500);
+  }
+  function toggle(p: Pane) {
+    if (mini) onMini(false);
+    setPane(old => (old === p ? null : p));
+    wake();
+  }
+  function toggleQueue() {
+    if (mini) onMini(false);
+    setPane(null);
+    if (full) setFullscreenQueue(!showQueue);
+    else setQueueOpen(!showQueue);
+    wake();
+  }
+  function changeRepeat(mode: RepeatMode) {
+    setRepeat(mode);
+    action('repeat', mode === 'one');
+  }
+  function minimize() {
+    if (viewer) return;
+    if (full) {
+      void invoke('fullscreen', { active: false });
+      setFull(false);
+    }
+    setPane(null);
+    onMini(true);
+    wake();
+  }
+  function action(type: string, value: number | boolean | string) {
+    void playControl(session.current, type, value).catch(() => flash(msg('Unavailable')));
+  }
+  function choose(id: number) {
+    if (id === item.id) {
+      seek(0);
+      action('pause', false);
+      return;
+    }
+    setQueue(q => ({ ...q, selectedId: id }));
+    wake();
+  }
+  function advance(dir: 1 | -1, ended = false) {
+    if (dir === -1 && !shorts && previousVideoAction(latest.current.position, canPrev) === 'restart') {
+      seek(0);
+      return;
+    }
+    const target = queueDestination(
+      index,
+      queue.ids.length,
+      dir,
+      repeat,
+      ended,
+      viewer?.automatic ?? advanceMode !== 'manual'
+    );
+    if (target !== null) {
+      restart.current = ended && !(viewer?.resumeQueue ?? resumeQueue);
+      choose(queue.ids[target]);
+    } else if (viewer && ended && repeat === 'off') {
+      void invoke('notify_full', { key: viewer.key, event: { type: 'ended', id: item.id } }).catch(() => {});
+    }
+  }
+  function seek(position: number) {
+    const next = Math.max(0, Math.min(latest.current.duration, position));
+    setState(s => ({ ...s, position: next }));
+    action('seek', next);
+  }
+  function volume(level: number) {
+    const vol = Math.max(0, Math.min(1, level));
+    savePlaybackVolume({ volume: vol, muted: false });
+    action('volume', vol * 100);
+    if (state.muted) action('mute', false);
+    setState(s => ({ ...s, muted: false, volume: vol * 100 }));
+  }
+  function mute() {
+    savePlaybackVolume({ muted: !state.muted });
+    action('mute', !state.muted);
+  }
+  function rate(value: number) {
+    const v = Math.min(4, Math.max(0.25, value));
+    setSpeed(v);
+    localStorage.setItem('virelo.desktop.rate', String(v));
+    action('speed', v);
+  }
+  function toggleFull() {
+    setFullscreenQueue(false);
+    if (mini) {
+      onMini(false);
+      return;
+    }
+    void invoke('fullscreen', { active: !full })
+      .then(() => {
+        setFull(!full);
+        wake();
+      })
+      .catch(() => flash(msg('Unavailable')));
+  }
+  function back() {
+    if (actions) setActions(undefined);
+    else if (pane) setPane(null);
+    else if (full && fullscreenQueue) setFullscreenQueue(false);
+    else if (full) toggleFull();
+    else if (mini) onMini(false);
+    else close();
+  }
+  function togglePlay() {
+    action('pause', !latest.current.paused);
+    wake();
+  }
+  function handleInput(input: string) {
+    wake();
+    if (shorts && !pane && (input === 'louder' || input === 'quieter')) {
+      skipShort(input === 'louder' ? -1 : 1);
+      return;
+    }
+    switch (input) {
+      case 'toggle':
+        if (actions) {
+          setActions(undefined);
+          break;
+        }
+        togglePlay();
+        break;
+      case 'fullscreen':
+        toggleFull();
+        break;
+      case 'back':
+        back();
+        break;
+      case 'settings':
+        openActions();
+        break;
+      case 'louder':
+        volume(state.volume / 100 + 0.05);
+        break;
+      case 'quieter':
+        volume(state.volume / 100 - 0.05);
+        break;
+      case 'forward':
+        action('skip', 5);
+        break;
+      case 'rewind':
+        action('skip', -5);
+        break;
+    }
+  }
+  function save(video: Video, s: Playing) {
+    if (s.duration <= 0 || s.position < 0) return;
+    const progress = { id: video.id, position: s.position, duration: s.duration };
+    const write = viewer
+      ? invoke('notify_full', { key: viewer.key, event: { type: 'progress', ...progress, paused: s.paused } })
+      : invoke('progress', { remote, ...progress });
+    void write.catch(() => flash(msg('Unable to save progress')));
+  }
+  function close() {
+    if (viewer && loadedId === item.id) save(item, latest.current);
+    onBack();
+  }
+  useEvent<string>('native-input', handleInput);
+  useEvent('close-video', close);
+  useEvent<number>('control-unavailable', id => {
+    if (id === session.current) flash(msg('Unavailable'));
+  });
+  useEvent<Event<number>>('player-ready', data => {
+    if (data.session !== session.current) return;
+    if (viewer && loadedId !== item.id) {
+      void invoke('notify_full', { key: viewer.key, event: { type: 'selected', id: item.id } }).catch(
+        () => {}
+      );
+      lastSaved.current = 0;
+    }
+    setLoadedId(item.id);
+    setStep(data.value);
+    wake();
+  });
+  useEvent<Event<Details>>('player-details', data => {
+    if (data.session === session.current) setDetails(data.value);
+  });
+  useEvent<Event<string>>('player-error', data => {
+    if (data.session === session.current) setError(data.value);
+  });
+  useEvent<number>('player-ended', id => {
+    if (id !== session.current) return;
+    if (viewer) {
+      latest.current = { ...latest.current, position: latest.current.duration, paused: true };
+      save(item, latest.current);
+    }
+    advance(1, true);
+  });
+  useEvent<Event<Playing>>('player-time', data => {
+    if (data.session !== session.current) return;
+    const s = data.value;
+    if (s.paused !== latest.current.paused || Date.now() - lastSaved.current > 5000) {
+      save(item, s);
+      lastSaved.current = Date.now();
+    }
+    latest.current = s;
+    setState(s);
+  });
+  useEffect(() => {
+    const id = ++nextSession;
+    session.current = id;
+    const vol = readPlaybackVolume();
+    setError('');
+    setLoadedId(undefined);
+    setDetails(empty);
+    setLiked(item.liked);
+    setStep(0);
+    const start = fromStart || restart.current ? 0 : currentPosition(item);
+    restart.current = false;
+    latest.current = {
+      ...blank,
+      position: start,
+      duration: item.duration,
+      volume: vol.volume * 100,
+      muted: vol.muted
+    };
+    setState(latest.current);
+    lastSaved.current = Date.now();
+    void invoke(viewer ? 'play_full' : 'play', {
+      key: viewer?.key,
+      remote,
+      id: item.id,
+      session: id,
+      options: { start, volume: vol.volume * 100, muted: vol.muted, speed, hardware }
+    })
+      .then(() => {
+        if (session.current === id) {
+          action('repeat', repeat === 'one');
+        }
+      })
+      .catch(e => {
+        if (session.current === id) setError(String(e));
+      });
+    return () => {
+      session.current = 0;
+      if (!viewer || latest.current.position !== start) save(item, latest.current);
+      void invoke('stop', { session: id });
+    };
+  }, [item.id, attempt, remote, viewer?.key]);
+  useEffect(() => {
+    if (!viewer || !ready) return;
+    const current = session.current;
+    let pending = false,
+      misses = 0;
+    const timer = setInterval(async () => {
+      if (pending || current !== session.current) return;
+      pending = true;
+      try {
+        await invoke('check_full', { key: viewer.key, session: current, id: item.id });
+        misses = 0;
+      } catch (e) {
+        if (session.current === current && (e !== 'connection' || ++misses >= 3)) close();
+      } finally {
+        pending = false;
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [viewer, ready, item.id, attempt]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      clearTimeout(statusTimer.current);
+      void invoke('fullscreen', { active: false });
+      void invoke('always_on_top', { active: false });
+    },
+    []
+  );
+  useLayoutEffect(() => {
+    const el = surface.current!;
+    let raf = 0;
+    const size = () => {
+      const r = el.getBoundingClientRect(),
+        scale = devicePixelRatio;
+      const rect =
+        error || covered
+          ? zero
+          : {
+              x: Math.round(r.x * scale),
+              y: Math.round(r.y * scale),
+              width: Math.round(r.width * scale),
+              height: Math.round(r.height * scale)
+            };
+      void invoke('place', { rect });
+    };
+    const resize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(size);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    window.addEventListener('resize', resize);
+    size();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+      cancelAnimationFrame(raf);
+      void invoke('place', { rect: zero });
+    };
+  }, [error, covered, mini]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (covered || e.defaultPrevented) return;
+      if (
+        document.querySelector('.player-action-menu') ||
+        (e.target instanceof Element &&
+          e.target.closest('.playback-queue') &&
+          ([' ', 'Enter'].includes(e.key) || e.key.startsWith('Arrow')))
+      )
+        return;
+      if (mini && e.target instanceof HTMLElement && e.target.closest('input,textarea,dialog,select,button'))
+        return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        back();
+        return;
+      }
+      if (
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        e.target instanceof HTMLInputElement ||
+        (e.target instanceof Element && e.target.closest('.choice[aria-expanded=true]'))
+      )
+        return;
+      if (
+        e.target instanceof HTMLButtonElement &&
+        [' ', 'Enter'].includes(e.key) &&
+        e.target.matches(':focus-visible')
+      )
+        return;
+      const k = e.key.toLowerCase();
+      if (k === ' ' || k === 'k') togglePlay();
+      else if (k === 'arrowleft' || k === 'arrowright')
+        action('skip', (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 30 : 5));
+      else if (k === 'j' || k === 'l') action('skip', k === 'j' ? -10 : 10);
+      else if (shorts && (k === 'arrowup' || k === 'arrowdown')) skipShort(k === 'arrowup' ? -1 : 1);
+      else if (k === 'arrowup' || k === 'arrowdown')
+        volume(state.volume / 100 + (k === 'arrowup' ? 0.05 : -0.05));
+      else if (k === 'm') mute();
+      else if (k === 'f' || k === 'enter') toggleFull();
+      else if (k === ',' || k === '.') action('frame', k === ',' ? -1 : 1);
+      else if (k === '[' || k === ']') rate(speed + (k === '[' ? -0.25 : 0.25));
+      else if (k === 'p' || k === 'n') advance(k === 'p' ? -1 : 1);
+      else if (k === 'c') toggle('tracks');
+      else if (k === 'q') toggleQueue();
+      else if (k === 'i') toggle('info');
+      else if (k === 'd') {
+        if (mini) onMini(false);
+        else minimize();
+      } else if (/^[0-9]$/.test(k)) seek((Number(k) * state.duration) / 10);
+      else return;
+      e.preventDefault();
+      wake();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  const onToggleLike = () => {
+    onLike(item, !liked);
+    setLiked(!liked);
+  };
+  const ratio = (
+    type: string,
+    title: string,
+    value: number,
+    change: (n: number) => void,
+    min: number,
+    max: number,
+    increment: number,
+    suffix: string
+  ) => (
+    <label className="adjust">
+      <span>
+        {msg(title)}
+        <output>
+          {Math.round(value * 100) / 100}
+          {suffix}
+        </output>
+      </span>
+      <input
+        type="range"
+        style={{ '--range-fill': ((value - min) / (max - min)) * 100 + '%' } as React.CSSProperties}
+        min={min}
+        max={max}
+        step={increment}
+        value={value}
+        onChange={e => {
+          const n = e.currentTarget.valueAsNumber;
+          change(n);
+          action(type, n);
+        }}
+      />
+    </label>
+  );
+  const audio = details.tracks.filter(t => t.kind === 'audio'),
+    captions = details.tracks.filter(t => t.kind === 'sub');
+  const title = msg(
+    pane === 'playback'
+      ? 'Playback settings'
+      : pane === 'info'
+        ? 'Video information'
+        : pane === 'tracks'
+          ? 'Audio and subtitles'
+          : 'Queue'
+  );
+  return (
+    <div
+      className={'theater' + (hidden ? ' hidden-transport' : '') + (mini ? ' mini' : '')}
+      data-shorts={shorts}
+      data-local-shell={!viewer}
+      data-full={full}
+      data-actions={!!actions}
+      onWheel={e => {
+        if (shorts && !showQueue && !pane && Math.abs(e.deltaY) > 5) skipShort(e.deltaY > 0 ? 1 : -1);
+      }}
+      onMouseMove={wake}
+      data-player-ready={ready}
+      data-latency={step}
+    >
+      <main className="screen">
+        <header>
+          <button className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
+            <ArrowLeft />
+          </button>
+          <strong data-tip={item.title}>{item.title}</strong>
+          <div className="feedback" role="status">
+            {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
+          </div>
+          {item.id > 0 && (
+            <button
+              className={'icon heart' + (liked ? ' active' : '')}
+              aria-pressed={liked}
+              aria-label={msg('Favorites')}
+              onClick={onToggleLike}
+            >
+              <Heart weight={liked ? 'fill' : 'regular'} />
+            </button>
+          )}
+          <button
+            className={'icon' + (pin ? ' active' : '')}
+            aria-pressed={pin}
+            aria-label={msg('Always on top')}
+            onClick={() => void invoke('always_on_top', { active: !pin }).then(() => setPin(!pin))}
+          >
+            {pin ? <PushPinSlash /> : <PushPin />}
+          </button>
+          <button className="icon" aria-label={msg('Video information')} onClick={() => toggle('info')}>
+            <Info />
+          </button>
+          <button
+            className={'icon' + (showQueue ? ' active' : '')}
+            aria-label={msg('Queue')}
+            aria-expanded={showQueue}
+            onClick={toggleQueue}
+          >
+            <ListNumbers />
+          </button>
+        </header>
+        <div
+          className="video-surface"
+          ref={surface}
+          onClick={togglePlay}
+          onDoubleClick={toggleFull}
+          onContextMenu={e => {
+            e.preventDefault();
+            openActions();
+          }}
+        >
+          {!!error && (
+            <section role="alert" onClick={e => e.stopPropagation()}>
+              <h2>{msg('Playback failed')}</h2>
+              <p>{msg(error)}</p>
+              <button className="btn" onClick={() => setAttempt(a => a + 1)}>
+                {msg('Try again')}
+              </button>
+            </section>
+          )}
+        </div>
+        {mini && (
+          <div className="dock-bar">
+            <button className="icon" aria-label={msg(state.paused ? 'Play' : 'Pause')} onClick={togglePlay}>
+              {state.paused ? <Play weight="fill" /> : <Pause weight="fill" />}
+            </button>
+            <button className="dock-title" aria-label={item.title} onClick={() => onMini(false)}>
+              {item.title}
+            </button>
+            <button className="icon" aria-label={msg('Restore player')} onClick={() => onMini(false)}>
+              <ArrowsOut />
+            </button>
+            <button className="icon" aria-label={msg('Close')} onClick={onBack}>
+              <X />
+            </button>
+          </div>
+        )}
+        {!mini && (
+          <div className="player controls-visible">
+            <PlayerControls
+              paused={state.paused}
+              busy={!ready || state.buffering}
+              visible={!hidden}
+              volume={state.volume / 100}
+              muted={state.muted}
+              pip={false}
+              pipSupported={false}
+              onPip={() => {}}
+              onToggle={togglePlay}
+              onVolume={volume}
+              onMute={mute}
+              fullscreenAction={{
+                label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
+                icon: full ? <ArrowsIn /> : <ArrowsOut />,
+                action: toggleFull
+              }}
+              canGoPrev={canPrev || state.position >= 3}
+              canGoNext={canNext}
+              hasQueue={hasQueue}
+              queuePosition={hasQueue ? index + 1 + ' / ' + queue.ids.length : undefined}
+              shuffled={queue.shuffled}
+              onShuffle={() => setQueue(toggleQueueShuffle(queue))}
+              repeat={repeat}
+              onRepeat={changeRepeat}
+              current={state.position}
+              duration={state.duration}
+              onSeek={seek}
+              onSeekBy={by => action('skip', by)}
+              onPrev={() => advance(-1)}
+              onNext={() => advance(1)}
+              volumeControl={
+                <div className="player-volume inline-volume">
+                  <button aria-label={msg('Mute')} data-tip={msg('Mute')} onClick={mute}>
+                    {state.muted || state.volume === 0 ? <SpeakerSlash /> : <SpeakerHigh />}
+                  </button>
+                  <input
+                    type="range"
+                    style={{ '--range-fill': (state.muted ? 0 : state.volume) + '%' } as React.CSSProperties}
+                    aria-label={msg('Volume')}
+                    min={0}
+                    max={100}
+                    value={state.muted ? 0 : state.volume}
+                    onChange={e => volume(e.currentTarget.valueAsNumber / 100)}
+                  />
+                </div>
+              }
+              favorite={
+                <button
+                  data-tip={msg('Audio and subtitles')}
+                  aria-label={msg('Audio and subtitles')}
+                  onClick={() => toggle('tracks')}
+                >
+                  <ClosedCaptioning />
+                </button>
+              }
+              settings={
+                <>
+                  {!viewer && (
+                    <button data-tip={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
+                      <PictureInPicture />
+                    </button>
+                  )}
+                  <button
+                    data-tip={msg('Playback settings')}
+                    aria-label={msg('Playback settings')}
+                    onClick={() => toggle('playback')}
+                  >
+                    <Gear />
+                  </button>
+                </>
+              }
+            />
+          </div>
+        )}
+      </main>
+      {actions && (
+        <PlayerActionMenu
+          returnFocus={surface.current}
+          label={msg('Video actions')}
+          position={actions}
+          onClose={() => setActions(undefined)}
+          actions={[
+            {
+              label: msg(state.paused ? 'Play' : 'Pause'),
+              icon: state.paused ? <Play /> : <Pause />,
+              action: togglePlay
+            },
+            {
+              label: msg('Repeat video'),
+              icon: <Repeat />,
+              checked: repeat === 'one',
+              action: () => changeRepeat(repeat === 'one' ? 'off' : 'one')
+            },
+            {
+              label: msg('Audio and subtitles'),
+              icon: <ClosedCaptioning />,
+              action: () => setPane('tracks')
+            },
+            { label: msg('Playback settings'), icon: <Gear />, action: () => setPane('playback') },
+            { label: msg('Queue'), icon: <ListNumbers />, action: toggleQueue },
+            ...(item.id > 0
+              ? [{ label: msg('Favorites'), icon: <Heart />, checked: liked, action: onToggleLike }]
+              : []),
+            { label: msg('Video information'), icon: <Info />, action: () => setPane('info') },
+            {
+              label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
+              icon: full ? <ArrowsIn /> : <ArrowsOut />,
+              action: toggleFull
+            }
+          ]}
+        />
+      )}
+      {shorts && !showQueue && !pane && !mini && !hidden && (
+        <aside className="short-nav">
+          <button
+            className="icon"
+            disabled={index === 0}
+            aria-label={msg('Previous video')}
+            onClick={() => skipShort(-1)}
+          >
+            <CaretUp />
+          </button>
+          <span>
+            {index + 1} / {queue.ids.length}
+          </span>
+          <button
+            className="icon"
+            disabled={index === queue.ids.length - 1}
+            aria-label={msg('Next video')}
+            onClick={() => skipShort(1)}
+          >
+            <CaretDown />
+          </button>
+        </aside>
+      )}
+      {showQueue && (
+        <PlaybackQueue
+          items={queueRows}
+          activeIndex={index}
+          state={queue}
+          repeatMode={repeat}
+          onRepeatChange={changeRepeat}
+          onSelect={i => choose(queue.ids[i])}
+          onEdit={setQueue}
+          menuActions={[
+            ...(onSaveQueue
+              ? [
+                  {
+                    label: msg('Save queue as playlist'),
+                    icon: <ListPlus />,
+                    action: () => onSaveQueue(queue.ids)
+                  }
+                ]
+              : []),
+            ...(onSaveOrder
+              ? [
+                  {
+                    label: msg('Save current order'),
+                    icon: <FloppyDisk />,
+                    action: () => onSaveOrder(queue.ids)
+                  }
+                ]
+              : [])
+          ]}
+        />
+      )}
+      {pane && (
+        <aside className="player-panel" aria-label={title}>
+          <header>
+            <h2>{title}</h2>
+            <button className="icon" onClick={() => setPane(null)} aria-label={msg('Close')}>
+              <X />
+            </button>
+          </header>
+          <div className="panel-body">
+            {pane === 'tracks' && (
+              <>
+                <label>
+                  {msg('Audio')}
+                  <Choice
+                    label={msg('Audio')}
+                    value={state.audio}
+                    disabled={!audio.length}
+                    onChange={v => action('audio', Number(v))}
+                    options={audio.length ? audio.map(t => [t.id, trackName(t)]) : [[0, msg('None')]]}
+                  />
+                </label>
+                {ratio('audioDelay', 'Audio delay', audioDelay, setAudioDelay, -5, 5, 0.05, 's')}
+                <label>
+                  {msg('Subtitles')}
+                  <Choice
+                    label={msg('Subtitles')}
+                    value={state.subtitle}
+                    onChange={v => action('subtitle', Number(v))}
+                    options={[
+                      [0, msg('Off')],
+                      ...captions.map((t): [number, string] => [t.id, trackName(t)])
+                    ]}
+                  />
+                </label>
+                <button
+                  className="btn"
+                  onClick={() =>
+                    void invoke('pick_subtitle', { session: session.current }).catch(() =>
+                      flash(msg('Unavailable'))
+                    )
+                  }
+                >
+                  {msg('Open subtitle file')}
+                </button>
+                {ratio('subtitleDelay', 'Subtitle delay', subDelay, setSubDelay, -10, 10, 0.1, 's')}
+                {ratio('subtitleSize', 'Subtitle size', captionSize, setCaptionSize, 0.5, 3, 0.1, '×')}
+              </>
+            )}
+            {pane === 'playback' && (
+              <>
+                <label>
+                  {msg('Playback speed')}
+                  <Choice
+                    label={msg('Playback speed')}
+                    value={speed}
+                    onChange={v => rate(Number(v))}
+                    options={Array.from({ length: 16 }, (_, i) => [(i + 1) * 0.25, (i + 1) * 0.25 + '×'])}
+                  />
+                </label>
+                <label>
+                  {msg('Aspect ratio')}
+                  <Choice
+                    label={msg('Aspect ratio')}
+                    value={aspect}
+                    onChange={v => {
+                      setAspect(v);
+                      action('aspect', v);
+                    }}
+                    options={['-1', '16:9', '4:3', '1:1', '2.35:1'].map(v => [
+                      v,
+                      v === '-1' ? msg('Original') : v
+                    ])}
+                  />
+                </label>
+                <label>
+                  {msg('Rotation')}
+                  <Choice
+                    label={msg('Rotation')}
+                    value={rotation}
+                    onChange={v => {
+                      setRotation(Number(v));
+                      action('rotate', Number(v));
+                    }}
+                    options={[0, 90, 180, 270].map(n => [n, n + '°'])}
+                  />
+                </label>
+                {ratio('zoom', 'Zoom', zoom, setZoom, -1, 2, 0.05, '')}
+                {(['brightness', 'contrast', 'saturation'] as const).map(key => (
+                  <div key={key}>
+                    {ratio(
+                      key,
+                      key[0].toUpperCase() + key.slice(1),
+                      tone[key],
+                      n => setTone(old => ({ ...old, [key]: n })),
+                      -100,
+                      100,
+                      1,
+                      ''
+                    )}
+                  </div>
+                ))}
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={hardware}
+                    onChange={e => {
+                      setHardware(e.target.checked);
+                      localStorage.setItem('virelo.desktop.hwdec', e.target.checked ? 'yes' : 'no');
+                      action('hardware', e.target.checked);
+                    }}
+                  />
+                  {msg('Hardware decoding')}
+                </label>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    for (const [k, v] of Object.entries({
+                      brightness: 0,
+                      contrast: 0,
+                      saturation: 0,
+                      zoom: 0,
+                      rotate: 0,
+                      aspect: '-1'
+                    }))
+                      action(k, v);
+                    setZoom(0);
+                    setRotation(0);
+                    setAspect('-1');
+                    setTone({ brightness: 0, contrast: 0, saturation: 0 });
+                  }}
+                >
+                  {msg('Reset video settings')}
+                </button>
+              </>
+            )}
+            {pane === 'info' && (
+              <>
+                <dl>
+                  {[
+                    [msg('Format'), details.container],
+                    [msg('Size'), readableSize(item.size)],
+                    [msg('Video'), details.videoCodec],
+                    [msg('Resolution'), details.width + ' × ' + details.height],
+                    [msg('Frame rate'), details.fps.toFixed(2) + ' fps'],
+                    [msg('Audio'), details.audioCodec],
+                    [msg('Hardware decoding'), details.hwdec || '—'],
+                    [msg('Dropped frames'), state.dropped],
+                    [msg('Duration'), time(state.duration)]
+                  ].map(([label, v]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {details.chapters.length > 0 && (
+                  <section>
+                    <h3>{msg('Chapters')}</h3>
+                    {details.chapters.map((c, i) => (
+                      <button className="chapter" key={i} onClick={() => seek(c.time)}>
+                        <span>{time(c.time)}</span>
+                        {c.title || '#' + (i + 1)}
+                      </button>
+                    ))}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}

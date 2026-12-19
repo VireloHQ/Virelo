@@ -1,0 +1,11 @@
+{
+  "extends":"../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@edition/i18n": ["../server/web/src/i18n/index.ts"],
+      "@edition/i18n/*": ["../server/web/src/i18n/*"],
+      "@edition/*": ["./web/src/*"]
+    }
+  },
+  "include": ["web/src/**/*.ts", "web/src/**/*.tsx"]
+}

@@ -1,5 +1,5 @@
 import { t, useLocale } from '@edition/i18n';
-import { CaretRight, DeviceMobile, Eye, Folders, Info, Palette, PlayCircle, QrCode, UserCircle, type Icon } from '@phosphor-icons/react';
+import { CaretRight, DeviceMobile, Eye, Folders, Info, MonitorPlay, Palette, PlayCircle, QrCode, UserCircle, type Icon } from '@phosphor-icons/react';
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react';
 import { cssTimeToMilliseconds } from '../utils/motion-time';
 
@@ -29,6 +29,7 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
   onSelect: (id: string) => void;
 }) {
   useLocale();
+  const mode = (window as Window & {__vireloMode?: {label:()=>string;switch:()=>void}}).__vireloMode;
   const sidebar = useRef<HTMLElement>(null), selection = useRef<HTMLSpanElement>(null);
   const sectionOrder = sections.map(section => section.id).join(',');
   const pointerSelection = useRef(false);
@@ -86,6 +87,10 @@ export function SettingsNavigation({ sections, activeSection, detailOpen, onSele
 
   return <nav ref={sidebar} className="settings-sidebar" aria-label={t("Settings sections")}>
     <span ref={selection} className="settings-selection" aria-hidden="true"/>
+    {mode&&<button type="button" className="settings-nav-item" data-switch-mode onClick={mode.switch}>
+      <MonitorPlay className="settings-nav-icon" aria-hidden="true"/>
+      <span className="settings-nav-copy"><strong>{mode.label()}</strong></span>
+    </button>}
     {sections.map((section,index) => <Fragment key={section.id}>
     {section.group&&sections[index-1]?.group!==section.group&&<h2 className="settings-nav-group">{t(section.group)}</h2>}<button
       key={section.id}

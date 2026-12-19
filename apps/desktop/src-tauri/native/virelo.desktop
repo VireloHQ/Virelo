@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name={{name}}
+Comment={{comment}}
+Exec={{exec}}{{exec_arg}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Categories=AudioVideo;Video;Player;
+Terminal=false
+MimeType=video/mp4;video/x-m4v;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/3gpp;video/ogg;video/x-ms-asf;video/x-ms-vob;video/x-mpeg;video/x-h264;video/x-h265;video/vnd.rn-realvideo;application/mxf;

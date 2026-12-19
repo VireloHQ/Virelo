@@ -1,0 +1,105 @@
+# Virelo Desktop
+
+Development preview for Windows, macOS and Linux. Open a file directly, drop one or more videos into the window, or use **Add folder** to build a private library. A server and account are optional for local playback.
+
+## Switch modes
+
+The desktop player opens first. Choose **Full Virelo → Open full library** for the server's complete interface. This uses the selected server profile. If it is stopped, Desktop starts it on loopback for the lifetime of the app. An already running server keeps its current binding and lifetime. Create the first administrator or sign in. Player folders and history remain separate. Add folders to the server only when you want accounts with access to see them.
+
+- **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
+- For an authenticated desktop connection, choose **Open connected server**. The full view uses a separate web session. Sign in there and sign out there on shared devices. Its webview can retain site cookies and settings.
+- Paste an official Virelo Web invitation or room code in **Full Virelo** or **Connect to server** to join via WebRTC. This requires network access and WebRTC support in the OS webview.
+- **Settings → Switch to desktop player** returns to the lightweight interface. In the desktop interface, folders remain selectable in the sidebar while Settings is open.
+- The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings. The lightweight player's miniplayer is available in lightweight mode.
+- Connected servers and WebRTC invitations need a version of the server UI or Virelo Web with desktop playback support. Older deployments keep their web playback. Live TV and hover previews still use their existing web players.
+
+## Using the player
+
+- **Open file** plays a temporary selection immediately. **Add folder** remembers an explicit read grant and indexes supported videos in subfolders. Hidden folders and symbolic links are skipped. Use **Scan now** to refresh. Removing a folder clears its catalog entries, history, favorites and playlist references. The source videos stay on disk.
+- **Home** shows recent additions, available Shorts and a resume shelf. Browse a folder, search, switch between grid and list, save favorites, or create and rename playlists. Hover or focus a card for a muted preview. Right-click for playback, playlist and file actions.
+- **Play all** opens the shared Virelo queue beside the picture. Drag to reorder, choose **Play next** from an item's menu, undo an edit, or save a library queue as a playlist. The layout button moves the queue below the picture. **Settings → Playback** controls layout, auto advance, loop, manual advance, resuming during autoplay and previews. Fullscreen hides the queue until you press Q.
+- **Shorts** uses portrait and square videos whose dimensions have been read. Include landscape videos in Settings, or use **Play as Shorts** on any video or playlist. Use the wheel, arrow buttons or Up and Down to change clips. Shorts repeat individually by default.
+- **Live TV** uses Virelo's shared guide and HLS controls in a dedicated local frame. Add your own HTTPS playlist or stream, choose an M3U file or paste a playlist. Sources are saved locally in the TV frame's IndexedDB. Checks and playback contact the channel providers directly. Browser access policies and OS codec support apply. The player window's network policy remains limited to local app resources.
+- Reopening the same individual file resumes its saved position. Desktop retains up to 500 fingerprints of file paths and revisions with playback times in the local database. These records cannot open files. **Clear watch history** also deletes them.
+- **Audio and subtitles** switches tracks, loads external subtitles and adjusts synchronization. **Playback settings** controls speed, zoom, aspect ratio, rotation, picture adjustments and hardware decoding. **Video information** shows formats, dimensions, frame rate, acceleration, dropped frames and available chapters.
+- In **Settings → Default video player**, Windows opens Default Apps, macOS reveals the selected video for Finder's Get Info action, and Linux opens a supported desktop preferences panel. Choose the file types yourself. Your file manager's Open With menu is also available.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl or Command + O / Shift + O with the same modifier | Open files / add a library folder |
+| Ctrl or Command + F | Search |
+| Space or K | Play or pause |
+| Left / Right | Seek 5 seconds, or 30 seconds with Shift |
+| J / L, 0–9 | Seek 10 seconds, or jump to a tenth of the video |
+| Up / Down, M | Adjust volume or mute |
+| , / . | Step backward or forward one frame |
+| [ / ] | Change speed in 0.25× increments |
+| P / N | Previous / next, with restart after three seconds |
+| F or Enter / Escape | Enter fullscreen / close the panel, leave fullscreen or go back |
+| D | Toggle the in-app miniplayer while browsing |
+| Q / C / I | Queue / audio and subtitles / information |
+
+The exact codecs available depend on libmpv, its FFmpeg build and the device. Software decoding remains available where hardware decoding cannot handle the video. Desktop plays original streams. Quality conversion, browser invitations and the web administration interface remain available in the corresponding Virelo editions.
+
+## Local server
+
+Open **Local server**. The Desktop profile is separate from the local catalog and the regular CLI profile. Nothing is hosted when the player starts. Choose **Start server**, then **Connect** to create the first administrator on this computer or sign in. The initial bind is loopback. Switching to network sharing requires a restart and a native confirmation. Use a trusted network or a protected connection.
+
+| CLI operation | Desktop |
+| --- | --- |
+| Start, status, stop, restart | Local server → Overview |
+| Background, detach, foreground | Leave **Stop the server when Virelo closes** off for a detached server. Turn it on for a server tied to the app's lifetime. |
+| `--port`, `--random-port`, `--host` | Choose a port or use 0. Select loopback, one of this computer's network interfaces, or all interfaces for IPv4 or IPv6. |
+| `--media`, `--here` | **Add for this run** opens the folder picker. Select the desired folder explicitly, including a working directory if needed. Repeat to add more folders. |
+| Permanent folders | Connect to the selected, verified local server with a library manager account. Use **Add server folder** and confirm, or use Web Admin. |
+| `--data` | Server profile → Desktop profile, CLI profile or Choose folder. Switching profiles does not stop detached servers. |
+| Logs and scans | **Live logs** supports pause, level and text filters. **Scan now** starts a library scan. |
+| `--no-open`, `--no-tui` | The GUI starts the server without opening a terminal or browser. **Open in browser** opens Web Admin explicitly. |
+| `--reset-password` | Stop the server, select **Server profile**, enter the administrator username and confirm recovery. Record the temporary password immediately. |
+
+External service managers retain control of their own processes. The server can update an existing profile's database. Use only a trusted profile and back it up before changing server versions.
+
+## Connect to another computer
+
+Use **Connect to server**. Enter a Virelo server origin, such as `https://videos.example.org` or a private address with a port. Public connections require HTTPS. A plain HTTP LAN connection requires an explicit warning acknowledgment. It does not provide encryption. Follow the monitoring notice if the server has enabled it. The address can be remembered separately. Passwords and session cookies are not saved to disk by Desktop.
+
+The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. Full mode loads the selected site in a separate window restricted to that origin, with popups and main-window commands blocked. Its dedicated viewer permission allows playback requests for catalog IDs, ending playback and switching modes. For servers, the native process reads the selected origin's HTTP-only session cookie, rejects redirects and opens authenticated byte ranges. The server enforces account permissions and library grants. For WebRTC, the authenticated viewer answers one pending read at a time with up to 256 KiB of encoded media. No site can supply a local path, arbitrary playback URL or mpv command. No local video is shared by selecting it for local playback.
+
+Local catalog metadata, thumbnails and history live in `desktop.sqlite` under the platform application data directory for `dev.virelo.desktop`. Individual files opened outside a library are kept in a bounded session list. The optional server stores data separately in its selected profile. App settings and opt-in saved addresses use the local webview's storage.
+
+## Development
+
+Use the [repository Node version](../../.node-version), a current Rust stable toolchain, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. Install the relevant native tools before building.
+
+- Windows x64 needs MSVC, WebView2 and 7-Zip. The setup script verifies the pinned libmpv and FFmpeg archives and Node executable before staging them.
+- macOS needs Xcode tools. On Intel and Apple silicon, setup verifies pinned media binaries and the mpv header archive.
+- Linux x64 uses system libmpv 2, GTK 3, WebKitGTK 4.1, libepoxy and FFmpeg. [The workflow](../../.github/workflows/desktop.yml) lists the Ubuntu build packages. For a software display, set `VIRELO_VIDEO_OUTPUT=software` before launch. WSL and `LIBGL_ALWAYS_SOFTWARE=1` select this path automatically.
+
+From the repository root:
+
+```sh
+npm ci
+npm run setup:runtime -w apps/desktop
+npm run dev:desktop
+```
+
+The setup command builds the current server, checks its release lock, installs its production dependencies in a dedicated staging directory and runs the production npm audit. During development, use a separate profile and test media. A debug build accepts `VIRELO_TEST_PROFILE` for isolated tests and uses a null audio sink in that mode.
+
+```sh
+npm run check:desktop
+npm run i18n:check
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+cargo build --locked --features custom-protocol --manifest-path apps/desktop/src-tauri/Cargo.toml
+```
+
+The native smoke tests run the last command's executable. On Windows, set `VIRELO_TEST_FULL=1` and `VIRELO_TEST_FORMATS=1` and run `node apps/desktop/scripts/windows-smoke.mjs` with FFmpeg on PATH. The test uses synthetic clips, a private WebView2 profile and a local ephemeral debugging port. On Linux and macOS use the corresponding smoke commands in the workflow.
+
+## Packaging and verification
+
+Run `npm run package:desktop` on the target OS. Runtime files are staged below `.runtime`. Generated packages stay in the Cargo target tree. Desktop runs with its packaged server runtime and does not require an npm install on the viewer's computer. On Linux the package manager supplies FFmpeg and libmpv. The desktop client is private in npm workspaces.
+
+The Desktop workflow builds on relevant pull requests and main pushes. A manual run additionally uploads artifacts for review. The workflow has read-only repository permissions and does not create releases. For public distribution, verify the source revision, [third-party notices and source availability](THIRD_PARTY.md), platform signing and notarization, package checksums, update and uninstall behavior, and real hardware playback. Release assets belong to this same GitHub repository.
+
+On Windows, `scripts/verify-windows.ps1` extracts the NSIS installer and checks packaged bytes, media tools, IPC and first-run authentication without installing it. It also runs the Rust server manager against the extracted runtime using canonical Windows paths and a temporary profile to verify status and log retrieval.
+
+The current-user installer registers per-format ProgIDs and Open With entries, preserves available thumbnail and preview handlers, and leaves defaults to Windows. To verify a real switch on a disposable test PC, run `scripts/check-explorer.ps1` before installation. Select Virelo for MP4 and MKV in Settings and rerun with `-ExpectVirelo`. Check Explorer's large icons and preview pane, then switch back and uninstall. Existing OS, codec and Explorer settings still determine whether individual files have previews.

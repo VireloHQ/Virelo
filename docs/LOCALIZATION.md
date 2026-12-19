@@ -19,6 +19,10 @@ site maintains its own translations.
 - `index.ts` exports `t()` and the `useLocale()` React subscription.
 - Shared `Trans.tsx` and `LocaleRoot.tsx` in `packages/web-ui/src/i18n` handle
   React interpolation and React Aria's locale.
+- Desktop reuses the server client's locale runtime and text for shared controls.
+  Desktop-only messages are in `apps/desktop/web/src/messages.json`, keyed by
+  English text with Japanese, Simplified Chinese, Korean and Russian values in
+  that order. The native confirmation prompts are in the Rust host.
 - The checks cover both edition-specific and shared source. Run them with
   `npm run i18n:check` at the workspace root.
 

@@ -5,6 +5,7 @@ import type { CollectionChange, CollectionRequest, CollectionResult } from './co
 import type { OpenQuality, QualityBlock } from './quality';
 import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
+export type ReadBlock = (id:number,offset:number,length:number)=>Promise<ArrayBuffer|null>;
 export type ViewerState =
   | {status:'connecting'|'offline'|'failed'|'pending'|'expired'; remembered?:boolean}
   | {status:'login'; error?:string}
@@ -426,6 +427,12 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   window.addEventListener('storage',changed);
   return {
     path, close, logout, thumbnail, room,
+    async readBlock(id:number, offset:number, length:number) {
+      const video=videos.get(id);
+      if (!video || !Number.isSafeInteger(offset) || offset<0 || !Number.isSafeInteger(length)
+          || length<1 || length>blockSize || offset+length>video.size) return null;
+      return read(id,offset,length);
+    },
     get openQuality() { return lowerQuality ? openQuality : undefined; },
     get collection() { return collectionsEnabled ? collection : undefined; },
     forget,

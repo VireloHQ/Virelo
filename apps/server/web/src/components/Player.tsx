@@ -28,14 +28,16 @@ import { usePlaybackDock } from '@virelo/web-ui/components/PlaybackDock.tsx';
 import { usePlayerControlsVisibility } from '@virelo/web-ui/hooks/usePlayerControlsVisibility.ts';
 import { previousVideoAction } from '@virelo/core/playback-previous';
 import { initialPlaybackPosition } from '@virelo/core/playback-initial-position';
-import { usePlaybackActivity } from '../hooks/usePlaybackActivity';
+import { useDesktopActivity, usePlaybackActivity } from '../hooks/usePlaybackActivity';
 import { useVideoPresentation } from '@virelo/web-ui/hooks/useVideoPresentation.ts';
 import { VideoSettingsPanel } from '@virelo/web-ui/components/VideoSettingsPanel.tsx';
 import type { MediaItem, PlaybackInfo } from '../types';
 import '@virelo/web-ui/player-ui.css';
 import '@virelo/web-ui/video-settings.css';
 
-interface PlayerProps {
+import { desktopPlayback, DesktopPlayback, type DesktopOptions } from '@virelo/web-ui/components/DesktopPlayback.tsx';
+
+interface PlayerProps extends DesktopOptions {
   item: MediaItem;
   queue?: MediaItem[];
   queueIndex?: number;
@@ -56,7 +58,14 @@ interface PlayerProps {
 const DIRECT_AUDIO_CODECS=new Set(['aac','flac','mp3','opus','vorbis']);
 type HlsInstance=InstanceType<(typeof import('hls.js/light'))['default']>;
 
-export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
+// The desktop host installs the adapter before loading the application.
+const native = typeof window !== 'undefined' && desktopPlayback();
+export const Player = native ? function NativePlayer(props: PlayerProps) {
+  const onActivity=useDesktopActivity();
+  return <DesktopPlayback {...props} open={native} onActivity={onActivity}/>;
+} : BrowserPlayer;
+
+function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
   useLocale();
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const historyPosition = initialPlaybackPosition(item.progress_position, resumeFromHistory);

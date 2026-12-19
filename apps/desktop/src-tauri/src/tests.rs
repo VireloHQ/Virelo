@@ -1,0 +1,240 @@
+use super::library::*;
+use std::{fs, path::Path};
+use tempfile::tempdir;
+
+#[test]
+fn grants_are_scoped_and_deleting_is_non_destructive() {
+    let root = tempdir().unwrap();
+    let library = Library::open(&root.path().join("data")).unwrap();
+    let videos = root.path().join("選択したフォルダ");
+    fs::create_dir_all(videos.join("Season 1")).unwrap();
+    fs::create_dir_all(videos.join(".hidden")).unwrap();
+    for file in [
+        "Season 1/Watch me.MKV",
+        "a_100%.mp4",
+        "secret.txt",
+        ".hidden/other.mp4",
+    ] {
+        fs::write(videos.join(file), b"fixture").unwrap();
+    }
+    let id = library.grant(&videos).unwrap();
+    assert_eq!(library.grant(&videos).unwrap(), id);
+    assert!(library.grant(&videos.join("Season 1")).is_err());
+    assert!(library.grant(root.path()).is_err());
+    assert_eq!(library.scan(id, |_| {}).unwrap(), 2);
+    let items = library
+        .page(Filter {
+            search: Some("100%".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(items.total, 1);
+    let video = items.items[0].id;
+    library.favorite(video, true).unwrap();
+    library.progress(video, 47., 100.).unwrap();
+    library
+        .playlist("create", None, Some("Collection".into()), &[video, video])
+        .unwrap();
+    library.scan(id, |_| {}).unwrap();
+    assert_eq!(library.playlists().unwrap()[0].count, 1);
+    let playlist = library.playlists().unwrap()[0].id;
+    library
+        .playlist("rename", Some(playlist), Some("New name".into()), &[])
+        .unwrap();
+    assert_eq!(library.playlists().unwrap()[0].name, "New name");
+    assert!(library
+        .playlist("rename", Some(playlist), Some(" ".into()), &[])
+        .is_err());
+    let page = library
+        .page(Filter {
+            kind: Some("resume".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.items[0].position, 47.);
+    assert!(page.items[0].liked);
+    library.remove(id).unwrap();
+    assert!(library.file(video).is_err());
+    assert_eq!(library.playlists().unwrap()[0].count, 0);
+    assert_eq!(fs::read(videos.join("a_100%.mp4")).unwrap(), b"fixture");
+}
+
+#[test]
+fn individual_files_are_never_indexed_implicitly() {
+    let root = tempdir().unwrap();
+    let file = root.path().join("single.mp4");
+    fs::write(&file, b"fixture").unwrap();
+    let data = root.path().join("profile");
+    let library = Library::open(&data).unwrap();
+    let temp = library.temporary(std::slice::from_ref(&file)).unwrap()[0].id;
+    assert!(temp < 0);
+    assert_eq!(library.file(temp).unwrap(), file.canonicalize().unwrap());
+    assert!(library.favorite(temp, true).is_err());
+    assert!(library.temporary(&[root.path().to_owned()]).is_err());
+    assert!(!allowed(Path::new("video.mp4.exe"), EXTENSIONS));
+    assert!(canonical(Path::new("relative.mp4")).is_err());
+    assert_eq!(library.page(Filter::default()).unwrap().total, 0);
+    drop(library);
+    assert!(Library::open(&data).unwrap().file(temp).is_err());
+}
+
+#[test]
+fn opening_the_same_file_again_resumes_without_granting_it() {
+    let root = tempdir().unwrap();
+    let file = root.path().join("clip.mkv");
+    fs::write(&file, b"sample").unwrap();
+    let data = root.path().join("private");
+    let db = Library::open(&data).unwrap();
+    let open =
+        |library: &Library| library.temporary(std::slice::from_ref(&file)).unwrap()[0].clone();
+    let id = open(&db).id;
+    db.progress(id, 16., 42.).unwrap();
+    drop(db);
+    let db = Library::open(&data).unwrap();
+    assert!(db.file(id).is_err());
+    assert_eq!(open(&db).position, 16.);
+    assert!(db.page(Filter::default()).unwrap().items.is_empty());
+    db.clear_history().unwrap();
+    assert_eq!(open(&db).position, 0.);
+    db.progress(open(&db).id, 12., 42.).unwrap();
+    fs::write(&file, b"different file").unwrap();
+    assert_eq!(open(&db).position, 0.);
+}
+
+#[test]
+fn disconnected_folder_does_not_clear_history() {
+    let root = tempdir().unwrap();
+    let folder = root.path().join("drive");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("x.avi"), b"fixture").unwrap();
+    let db = Library::open(&root.path().join("data")).unwrap();
+    let id = db.grant(&folder).unwrap();
+    db.scan(id, |_| {}).unwrap();
+    let video = db.page(Filter::default()).unwrap().items[0].id;
+    db.progress(video, 8., 90.).unwrap();
+    fs::rename(&folder, root.path().join("offline")).unwrap();
+    assert!(db.scan(id, |_| {}).is_err());
+    assert!(db.file(video).is_err());
+    assert_eq!(db.page(Filter::default()).unwrap().items[0].position, 8.);
+    assert!(db.folders().unwrap()[0].missing);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinks_cannot_expand_a_grant() {
+    use std::os::unix::fs::symlink;
+    let root = tempdir().unwrap();
+    let folder = root.path().join("library");
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("film.mp4");
+    let other = root.path().join("outside.mp4");
+    fs::write(&file, b"fixture").unwrap();
+    fs::write(&other, b"private").unwrap();
+    symlink(root.path(), folder.join("up")).unwrap();
+    let db = Library::open(&root.path().join("data")).unwrap();
+    let id = db.grant(&folder).unwrap();
+    assert_eq!(db.scan(id, |_| {}).unwrap(), 1);
+    let video = db.page(Filter::default()).unwrap().items[0].id;
+    fs::remove_file(&file).unwrap();
+    symlink(&other, &file).unwrap();
+    assert!(db.file(video).is_err());
+    assert_eq!(db.scan(id, |_| {}).unwrap(), 0);
+}
+
+#[test]
+fn paging_and_search_do_not_require_media_probes() {
+    let root = tempdir().unwrap();
+    let db = Library::open(&root.path().join("data")).unwrap();
+    let media = root.path().join("batch");
+    fs::create_dir(&media).unwrap();
+    for n in 0..513 {
+        fs::write(media.join(format!("clip-{n:03}.mp4")), b"").unwrap()
+    }
+    let id = db.grant(&media).unwrap();
+    let mut reports = vec![];
+    let events = std::sync::Mutex::new(vec![]);
+    assert_eq!(
+        db.scan(id, |n| events.lock().unwrap().push(n)).unwrap(),
+        513
+    );
+    reports.extend(events.into_inner().unwrap());
+    assert_eq!(reports, [256, 512]);
+    let page = db
+        .page(Filter {
+            folder: Some(id),
+            sort: Some("name".into()),
+            limit: Some(4),
+            offset: Some(510),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.total, 513);
+    assert_eq!(page.items.len(), 3);
+    assert_eq!(page.items[0].title, "clip-510");
+    assert_eq!(
+        db.page(Filter {
+            search: Some("%".into()),
+            ..Default::default()
+        })
+        .unwrap()
+        .total,
+        0
+    );
+}
+
+#[test]
+fn server_origins_have_no_implicit_external_plaintext_or_credential_urls() {
+    use crate::remote::origin;
+    for url in [
+        "file:///private.mp4",
+        "data:text/html,abc",
+        "http://example.org",
+        "https://a:b@host",
+        "https://host/session",
+        "https://host?token=example",
+        "https://host/#secret",
+        "http://localhost.example",
+        "http://192.168.1.2:0",
+        "http://0.0.0.0",
+    ] {
+        assert!(origin(url).is_err(), "{url}");
+    }
+    assert_eq!(origin("127.0.0.1:41777").unwrap(), "http://127.0.0.1:41777");
+    assert_eq!(origin("http://[::1]:41999").unwrap(), "http://[::1]:41999");
+    assert_eq!(
+        origin("192.168.1.20:41777").unwrap(),
+        "http://192.168.1.20:41777"
+    );
+    assert_eq!(
+        origin("https://VIRELO.EXAMPLE/").unwrap(),
+        "https://virelo.example"
+    );
+    assert_eq!(
+        origin("media.example.net:8443").unwrap(),
+        "https://media.example.net:8443"
+    );
+}
+
+#[test]
+fn video_surface_never_extends_outside_the_window() {
+    use crate::surface::Rect;
+    let r = Rect {
+        x: -100,
+        y: 200,
+        width: i32::MAX,
+        height: 10000,
+    }
+    .constrain(640, 360);
+    assert_eq!((r.x, r.y, r.width, r.height), (0, 200, 640, 160));
+}
+
+#[test]
+fn no_arbitrary_mpv_commands() {
+    for value in [
+        r#"{"type":"loadfile","value":"file:///secret"}"#,
+        r#"{"type":"run","value":"shell"}"#,
+        r#"{"type":"set","value":"script"}"#,
+    ] {
+        assert!(serde_json::from_str::<crate::player::Command>(value).is_err());
+    }
+}

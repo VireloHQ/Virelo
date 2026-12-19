@@ -1,4 +1,5 @@
 /* Virelo Web · streaming interface */
+@import '@virelo/web-ui/context-popover.css';
 @import "tailwindcss";
 @import "@virelo/web-ui/heroui.css";
 @import "@virelo/web-ui/design-tokens.css";
@@ -204,33 +205,6 @@ button,[role="button"],summary,.app-shell :is(header,footer,nav,.settings-view),
 .resume-card .card-progress i { background:var(--progress-color); }
 .resume-card .media-card-copy span { color:#ddd; font-weight:700; }
 
-.context-popover { position:fixed; display:flex; flex-direction:column; max-width:calc(100vw - 32px); padding:6px; overflow:visible; border:0; border-radius:16px; background:#18181c; box-shadow:0 12px 32px rgba(0,0,0,.32); color:#f5f5f7; }
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  .context-popover { background:rgba(24,24,28,.9); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
-}
-.context-popover::after { content:''; position:absolute; background:inherit; pointer-events:none; }
-/* Side bubbles point back to the cursor or their owning menu row. */
-:is(.context-popover,.video-settings-menu)[data-side="right"] { transform-origin:left var(--popover-anchor-y); }
-:is(.context-popover,.video-settings-menu)[data-side="left"] { transform-origin:right var(--popover-anchor-y); }
-:is(.context-popover,.video-settings-menu)[data-side="right"]::after { content:''; top:calc(var(--popover-anchor-y) - 11px); bottom:auto; left:-10px; right:auto; width:10px; height:22px; background:inherit; clip-path:path('M10 0 C10 5 5 7 1.2 10 Q0 11 1.2 12 C5 15 10 17 10 22 Z'); }
-:is(.context-popover,.video-settings-menu)[data-side="left"]::after { content:''; top:calc(var(--popover-anchor-y) - 11px); bottom:auto; left:auto; right:-10px; width:10px; height:22px; background:inherit; clip-path:path('M0 0 C0 5 5 7 8.8 10 Q10 11 8.8 12 C5 15 0 17 0 22 Z'); }
-@starting-style {
-  :is(.context-popover,.video-settings-menu)[data-side="right"][data-animate="true"] { opacity:0; transform:scale(.97); }
-  :is(.context-popover,.video-settings-menu)[data-side="left"][data-animate="true"] { opacity:0; transform:scale(.97); }
-}
-@media(prefers-reduced-motion:reduce) {
-  @starting-style { :is(.context-popover,.video-settings-menu)[data-side][data-animate="true"] { transform:none; } }
-}
-.context-popover-content { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:none; }
-.context-popover-content::-webkit-scrollbar { display:none; }
-.context-popover[data-animate="true"] { transition:opacity var(--dur-short) var(--ease-out),transform var(--dur-short) var(--ease-out); }
-@starting-style {
-  .context-popover[data-animate="true"] { opacity:0; }
-}
-@media(prefers-reduced-motion:reduce) {
-  .context-popover[data-animate="true"] { transition-property:opacity; }
-  @starting-style { .context-popover[data-animate="true"] { transform:none; } }
-}
 .media-context-menu { z-index:220; width:min(280px,calc(100vw - 32px)); }
 .media-context-menu-title { min-width:0; padding:8px 10px 7px; color:#929292; font-family:var(--font-display); font-size:11px; font-weight:650; line-height:1.35; letter-spacing:-.005em; }
 .media-context-menu-title span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

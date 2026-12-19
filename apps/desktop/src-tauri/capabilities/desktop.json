@@ -1,0 +1,6 @@
+{
+  "identifier": "desktop",
+  "description": "Only the bundled main window may subscribe to desktop events.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}
