@@ -447,6 +447,8 @@ export async function auditController(page, root) {
     assert.equal(await shuffle.getAttribute('aria-pressed'), 'false');
     await page.keyboard.press('Escape');
     await page.locator('.theater').waitFor({ state: 'detached' });
+    await full.waitForURL(url => url.pathname === '/title/' + video);
+    await full.locator('.detail-actions button').first().waitFor();
     console.log('PASS native Shorts shuffle in Full Virelo');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });
