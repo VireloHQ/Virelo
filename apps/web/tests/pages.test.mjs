@@ -34,6 +34,27 @@ test('Workers Static Assets receives host rules and custom 404 in the production
   assert.equal((await readFile(new URL('../../../.node-version', import.meta.url), 'utf8')).trim(), '22.23.4');
 });
 
+test('the built player shell shares its own public social card without indexing private pages', async () => {
+  const image = 'https://app.virelo.dev/share-cards/virelo-web-v1.png';
+  for (const page of ['index.html', 'app.html']) {
+    const html = await readFile(new URL(page, dist), 'utf8');
+    assert.ok(html.includes('name="robots" content="noindex, follow"'));
+    assert.ok(html.includes('property="og:url" content="https://app.virelo.dev/"'));
+    assert.ok(html.includes('name="twitter:card" content="summary_large_image"'));
+    assert.ok(html.includes('property="og:image" content="' + image + '"'));
+    assert.ok(html.includes('name="twitter:image" content="' + image + '"'));
+    for (const key of ['title', 'description', 'image:alt']) {
+      const meta = html.match(new RegExp('property="og:' + key + '" content="([^"]+)"'));
+      assert.ok(meta && html.includes('name="twitter:' + key + '" content="' + meta[1] + '"'), key);
+    }
+  }
+  const png = await readFile(new URL(new URL(image).pathname.slice(1), dist));
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+  assert.ok(png.length < 1024 * 1024);
+});
+
 test('Workers rewrites application and legacy routes, never missing assets', () => {
   const shell = path => redirects.some(([pattern, target, status]) => matches(pattern, path) && target === '/app' && status === '200');
   for (const path of ['/app/library', '/app/favorites', '/favorites', '/app/settings', '/app/shorts', '/app/watch/123', '/app/title/123', '/library', '/settings', '/shorts', '/watch/123', '/title/123', '/app/live-tv', '/live-tv']) {

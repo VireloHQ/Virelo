@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "render:og": "node scripts/render-player-card.mjs",
     "build": "tsc -p tsconfig.web.json && vite build && node scripts/build-player.mjs",
     "preview": "vite preview",
     "verify:deployment": "node scripts/verify-deployment.mjs",
