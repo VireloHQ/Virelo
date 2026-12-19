@@ -4,6 +4,8 @@
 .shell:not([hidden])[data-collapsed=true] {grid-template-columns:0px minmax(0,1fr);}
 .shell[data-collapsed=true] .sidebar {visibility:hidden;pointer-events:none}
 .shell .sidebar {overflow-x:hidden;}
+:is(.sidebar, .sidebar-middle) { scrollbar-width: none; }
+:is(.sidebar, .sidebar-middle)::-webkit-scrollbar { display: none; }
 .shell .sidebar>* {flex-shrink:0;}
 .shell .sidebar nav button {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .workspace .top>.sidebar-toggle {flex:none;}
@@ -219,7 +221,6 @@ kbd {
   padding: 15px var(--gutter) 48px;
 }
 .content::-webkit-scrollbar,
-.sidebar-middle::-webkit-scrollbar,
 .panel-body::-webkit-scrollbar,
 .dialog::-webkit-scrollbar {
   width: 7px;
