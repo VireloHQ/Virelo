@@ -51,9 +51,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libmpv-dev libepoxy-dev librsvg2-dev libxdo-dev ffmpeg xvfb xauth xdotool
       - name: Install Mac build and playback dependencies
         if: runner.os == 'macOS'
-        run: |
-          brew install mpv ffmpeg dylibbundler
-          echo "PKG_CONFIG_PATH=$(brew --prefix mpv)/lib/pkgconfig:$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+        run: brew install mpv ffmpeg dylibbundler
       - run: rustup show active-toolchain
       - run: npm ci
       - run: npm run setup:runtime -w apps/desktop
