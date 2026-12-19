@@ -171,6 +171,9 @@ try {
     boxes.every(offset => Math.abs(offset) < 2),
     'expand and close align to the top corners'
   );
+  // On small displays the default layout starts with the sidebar collapsed.
+  const showSidebar = page.locator('.top').getByRole('button', {name:'Show sidebar',exact:true});
+  if (await showSidebar.isVisible()) await showSidebar.click();
   await page.locator('.sidebar nav button').nth(1).click();
   await compact.hover();
   await compact.locator('.miniplayer-expand').click();

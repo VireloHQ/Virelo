@@ -267,8 +267,13 @@ export async function auditController(page, root) {
     const full = await opened;
     full.setDefaultTimeout(20000);
     await full.waitForURL(url => url.origin === state.current.url);
+    await full.locator('.account-entry-form').waitFor();
+    await full.locator('.splash-screen').waitFor({ state: 'hidden' });
+    await full.bringToFront();
     await full.locator('input[autocomplete=username]').fill('test-owner');
     await full.locator('input[type=password]').fill(password);
+    assert.equal(await full.locator('input[autocomplete=username]').inputValue(), 'test-owner');
+    assert.ok(await full.locator('input[type=password]').inputValue() === password, 'test password entered');
     await full.getByRole('button', { name: 'Sign in', exact: true }).click();
     await full.locator('.account-entry-form').waitFor({ state: 'detached' });
     await full.locator('.topbar-inner').waitFor();
