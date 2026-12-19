@@ -1,5 +1,5 @@
 //! The player occupies a reserved rectangle in the client area. The webview
-//! handles controls. Decoded frames never cross the JS bridge.
+//! handles controls. The mini overlay alone requests a bounded RGBA preview.
 use crate::Result;
 use std::ffi::c_void;
 use tauri::WebviewWindow;
@@ -10,6 +10,8 @@ pub struct Rect {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    #[serde(default)]
+    pub radius: i32,
 }
 
 impl Rect {
@@ -21,6 +23,7 @@ impl Rect {
             y,
             width: self.width.clamp(0, w as i32 - x),
             height: self.height.clamp(0, h as i32 - y),
+            radius: self.radius.clamp(0, 128),
         }
     }
 }
@@ -57,6 +60,18 @@ impl Surface {
         // libmpv wid expects the unsigned low 32 bits of the HWND.
         Ok(Self { id: handle as u32 })
     }
+    pub fn reparent(&self, win: &WebviewWindow) -> Result<()> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SetParent, ShowWindow, SW_HIDE};
+        let hwnd = self.id as usize as *mut c_void;
+        let parent = win.hwnd().map_err(|_| "surface")?.0;
+        unsafe {
+            ShowWindow(hwnd, SW_HIDE);
+            if SetParent(hwnd, parent).is_null() {
+                return Err("surface".into());
+            }
+        }
+        Ok(())
+    }
     pub fn place(&self, r: Rect) {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let hwnd = self.id as usize as *mut c_void;
@@ -64,6 +79,20 @@ impl Surface {
             if r.width < 2 || r.height < 2 {
                 ShowWindow(hwnd, SW_HIDE);
             } else {
+                // CSS cannot clip the native child HWND. Windows owns the
+                // region after a successful call, including on replacement.
+                use windows_sys::Win32::Graphics::Gdi::{
+                    CreateRoundRectRgn, DeleteObject, SetWindowRgn,
+                };
+                let d = (r.radius * 2).min(r.width).min(r.height);
+                let region = if d > 0 {
+                    CreateRoundRectRgn(0, 0, r.width + 1, r.height + 1, d, d)
+                } else {
+                    std::ptr::null_mut()
+                };
+                if SetWindowRgn(hwnd, region, 1) == 0 && !region.is_null() {
+                    DeleteObject(region);
+                }
                 SetWindowPos(
                     hwnd,
                     HWND_TOP,
@@ -90,7 +119,8 @@ pub struct Surface {
 #[cfg(not(windows))]
 extern "C" {
     fn surface_new(window: *mut c_void, callback: extern "C" fn(*const std::ffi::c_char)) -> usize;
-    fn surface_place(id: usize, x: i32, y: i32, w: i32, h: i32);
+    fn surface_place(id: usize, x: i32, y: i32, w: i32, h: i32, radius: i32);
+    fn surface_reparent(id: usize, window: *mut c_void) -> bool;
     fn surface_attach(id: usize, mpv: usize, functions: *const usize) -> bool;
     fn surface_detach(id: usize);
 }
@@ -124,9 +154,23 @@ impl Surface {
     }
     pub fn place(&self, r: Rect) {
         let id = self.id;
-        let _ = self
-            .win
-            .run_on_main_thread(move || unsafe { surface_place(id, r.x, r.y, r.width, r.height) });
+        let _ = self.win.run_on_main_thread(move || unsafe {
+            surface_place(id, r.x, r.y, r.width, r.height, r.radius)
+        });
+    }
+    pub fn reparent(&self, win: &WebviewWindow) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        let parent = {
+            use gtk::glib::object::ObjectType;
+            win.gtk_window().map_err(|_| "surface")?.as_ptr().cast()
+        };
+        #[cfg(target_os = "macos")]
+        let parent = win.ns_window().map_err(|_| "surface")?;
+        if unsafe { surface_reparent(self.id, parent) } {
+            Ok(())
+        } else {
+            Err("surface".into())
+        }
     }
     pub fn attach(&self, p: *mut c_void, lib: &libloading::Library) -> Result<()> {
         // Both the render API and the client handle must use the same library.

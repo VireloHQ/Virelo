@@ -15,7 +15,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     outDir: source('./dist'), emptyOutDir: true, target: 'es2022', sourcemap: false,
-    rollupOptions: { input: { main:source('./web/index.html'), tv:source('./web/tv.html') } }
+    rollupOptions: { input: { main:source('./web/index.html'), tv:source('./web/tv.html'), pip:source('./web/pip.html') } }
   },
   server: { fs: { allow: [source('../../')] }, watch: { ignored: ['**/src-tauri/**', '**/.runtime/**'] } }
 });

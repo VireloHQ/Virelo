@@ -1,4 +1,5 @@
 export type Video = {
+  filename:string;
   id: number;
   title: string;
   folder: string;

@@ -108,6 +108,7 @@ pub enum Action {
     Control(u64, Command),
     Caption(u64, Input, String),
     Close(u64),
+    Compact(u64, mpsc::SyncSender<Result<Vec<u8>>>),
     Shutdown,
 }
 #[derive(Serialize, Clone)]
@@ -207,6 +208,11 @@ impl Player {
                             if let Err(e) = mpv.play(input, &ext, options.start.max(0.)) {
                                 fault(id, e);
                                 session = 0;
+                            }
+                        }
+                        Some(Action::Compact(id, tx)) if session == id && ready => {
+                            if let Some(engine) = engine.as_ref() {
+                                let _ = tx.send(engine.compact());
                             }
                         }
                         Some(Action::Close(id)) if session == id => {

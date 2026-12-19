@@ -27,6 +27,7 @@ export interface DesktopOptions {
 }
 
 interface Props extends DesktopOptions {
+  shorts?: {feed?:MediaItem[]};
   open: Open;
   item: MediaItem;
   queue?: MediaItem[];
@@ -60,14 +61,15 @@ export function DesktopPlayback(props: Props) {
     queueMicrotask(() => {
       if (!alive) return;
       const { item, queue, repeatMode, resumeFromHistory, automatic, resumeQueue, read, open } = latest.current;
-      const rows = (queue ?? [item]).map(video => ({
-        id: video.id, title: video.title, duration: video.duration, size: video.size,
+      const shorts=latest.current.shorts;
+      const rows = (shorts?.feed ?? queue ?? [item]).map(video => ({
+        id: video.id, title: video.title, filename:video.filename, duration: video.duration, size: video.size,
         width: video.width, height: video.height, container: video.container, liked: video.liked,
-        progress_position: video.id === item.id && resumeFromHistory === false ? 0 : video.progress_position
+        progress_position: (shorts || video.id === item.id) && resumeFromHistory === false ? 0 : video.progress_position
       }));
       setFailed(false);
       dispose = open({
-        selected: item.id, rows, appearance: value, repeat: repeatMode ?? 'off',
+        selected: item.id, rows, appearance: value, repeat: repeatMode ?? 'off', shorts:!!shorts,
         automatic: automatic ?? true, resumeQueue: resumeQueue ?? true
       }, event => {
         if (!alive) return;

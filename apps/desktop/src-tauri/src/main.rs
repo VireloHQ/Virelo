@@ -5,6 +5,7 @@ mod full;
 mod host;
 mod library;
 mod mpv;
+mod pip;
 mod player;
 mod preview;
 mod remote;
@@ -22,6 +23,7 @@ use tauri::{DragDropEvent, Emitter, Manager, RunEvent, WebviewEvent};
 
 type Result<T> = std::result::Result<T, String>;
 struct App {
+    pip: pip::Pip,
     viewer: viewer::Viewer,
     connections: remote::Connections,
     host: Mutex<host::Host>,
@@ -52,7 +54,8 @@ fn main_only(
     handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     move |invoke| {
-        if invoke.message.webview_ref().label() != "main" {
+        let label = invoke.message.webview_ref().label();
+        if label != "main" && !(label == "pip" && invoke.message.command() == "pip_action") {
             invoke.resolver.reject("access-denied");
             return true;
         }
@@ -161,6 +164,7 @@ fn main() {
                     .any(|p| library::allowed(p, library::EXTENSIONS)),
             )?;
             app.manage(App {
+                pip: pip::Pip::default(),
                 viewer: viewer::Viewer::default(),
                 connections: remote::Connections::default(),
                 host: Mutex::default(),
@@ -197,6 +201,10 @@ fn main() {
             control,
             stop,
             place,
+            compact_frame,
+            pip::picture_in_picture,
+            pip::pip_action,
+            pip::pip_state,
             fullscreen,
             always_on_top,
             locale,
@@ -228,6 +236,32 @@ fn main() {
                 event: WebviewEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
                 ..
             } if label == "main" => take_paths(app, paths),
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Resized(_),
+                ..
+            } if label == "pip" => {
+                if let Some(win) = app.get_webview_window("pip") {
+                    pip::resize(&win)
+                }
+            }
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if label == "pip" => {
+                api.prevent_close();
+                pip::restore(app);
+            }
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "main" => {
+                if let Some(win) = app.get_webview_window("pip") {
+                    let _ = win.destroy();
+                }
+            }
             RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::CloseRequested { api, .. },

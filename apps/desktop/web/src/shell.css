@@ -1,3 +1,12 @@
+.sidebar-heading { display:flex;align-items:center;justify-content:space-between; }
+.sidebar-toggle {font-size:20px;color:var(--text-muted);}
+.sidebar-heading .brand {padding-inline:6px;}
+.shell:not([hidden])[data-collapsed=true] {grid-template-columns:0px minmax(0,1fr);}
+.shell[data-collapsed=true] .sidebar {visibility:hidden;pointer-events:none}
+.shell .sidebar {overflow-x:hidden;}
+.shell .sidebar>* {flex-shrink:0;}
+.shell .sidebar nav button {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.workspace .top>.sidebar-toggle {flex:none;}
 .tv-frame {
   display: block;
   border: 0;

@@ -129,7 +129,7 @@ input::-webkit-search-cancel-button {
   appearance: none;
   display: none;
 }
-body .theater input[type='range'] {
+body .theater input[type='range']:not(.short-progress) {
   appearance: none;
   cursor: pointer;
   margin: 0;
@@ -138,7 +138,7 @@ body .theater input[type='range'] {
   border: none;
   box-shadow: none;
 }
-body .theater input[type='range']::-webkit-slider-runnable-track {
+body .theater input[type='range']:not(.short-progress)::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 4px;
   background: linear-gradient(
@@ -147,7 +147,7 @@ body .theater input[type='range']::-webkit-slider-runnable-track {
     #42424a var(--range-fill, 0%) 100%
   );
 }
-body .theater input[type='range']::-webkit-slider-thumb {
+body .theater input[type='range']:not(.short-progress)::-webkit-slider-thumb {
   appearance: none;
   width: 13px;
   height: 13px;
@@ -157,7 +157,7 @@ body .theater input[type='range']::-webkit-slider-thumb {
   box-shadow: 0 1px 4px #0004;
   transition: box-shadow 0.15s;
 }
-body .theater input[type='range']:hover::-webkit-slider-thumb {
+body .theater input[type='range']:not(.short-progress):hover::-webkit-slider-thumb {
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 21%, transparent);
 }
 body .theater .player-seek {

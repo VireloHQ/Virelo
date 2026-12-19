@@ -84,7 +84,13 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
   await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
-  await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 0.5);
+  await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 0.5);
+  assert.equal(await page.locator('.short-player .player-toolbar,.theater .screen').count(), 0);
+  await page.locator('.short-actions').getByRole('button', { name: 'Mute', exact: true }).waitFor();
+  await page
+    .locator('.short-actions')
+    .getByRole('button', { name: 'Picture in Picture', exact: true })
+    .waitFor();
   await page.keyboard.press('Escape');
   await page.locator('.theater').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Live TV', exact: true }).click();

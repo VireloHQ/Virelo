@@ -167,7 +167,22 @@ uintptr_t surface_new(void *window, void (*callback)(const char *)) {
 
     return (uintptr_t)s;
 }
-void surface_place(uintptr_t ptr, int x, int y, int w, int h) {
+bool surface_reparent(uintptr_t ptr,void *window) {
+    Surface *s=(Surface *)ptr;
+    GtkWidget *content=gtk_bin_get_child(GTK_BIN(window));
+    if(!content||!GTK_IS_BOX(content))return false;
+    if(content==s->layer)return true;
+    gtk_widget_hide(s->host);
+    g_signal_handlers_disconnect_by_func(s->layer,G_CALLBACK(layout),s);
+    // Preserve the realized GL area (and its render context) across moves.
+    gtk_widget_realize(content);
+    gtk_widget_reparent(s->host,content);
+    gtk_box_set_child_packing(GTK_BOX(content),s->host,FALSE,FALSE,0,GTK_PACK_END);
+    s->layer=content;
+    g_signal_connect_after(content,"size-allocate",G_CALLBACK(layout),s);
+    return true;
+}
+void surface_place(uintptr_t ptr, int x, int y, int w, int h,int radius) {
     Surface *s = (Surface *)ptr;
     if (w < 2 || h < 2) {gtk_widget_hide(s->host);return;}
     int scale = gtk_widget_get_scale_factor(s->layer);
@@ -175,6 +190,20 @@ void surface_place(uintptr_t ptr, int x, int y, int w, int h) {
     gtk_widget_queue_resize(s->layer);
     gtk_widget_show_all(s->host);
     gtk_widget_size_allocate(s->host,&s->box);
+    int r=MIN(radius/scale,MIN(s->box.width,s->box.height)/2);
+    if(r>0) {
+        cairo_region_t *shape=cairo_region_create_rectangle(&(cairo_rectangle_int_t){0,0,s->box.width,s->box.height});
+        for(int y=0;y<r;y++){
+            int trim=r;
+            while(trim>0 && (r-trim+1)*(r-trim+1)+(r-y)*(r-y)<=r*r) --trim;
+            for(int edge=0;edge<4;edge++){
+                cairo_rectangle_int_t corner={edge&1?s->box.width-trim:0,edge&2?s->box.height-1-y:y,trim,1};
+                cairo_region_subtract_rectangle(shape,&corner);
+            }
+        }
+        gtk_widget_shape_combine_region(s->host,shape);
+        cairo_region_destroy(shape);
+    } else gtk_widget_shape_combine_region(s->host,NULL);
     if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
     queue_frame(s);
 }

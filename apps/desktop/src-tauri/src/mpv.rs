@@ -14,6 +14,82 @@ type Handle = *mut c_void;
 type Str = *const c_char;
 type Open = unsafe extern "C" fn(Handle, Str, *mut stream::Info) -> i32;
 
+// mpv/client.h: the node union occupies eight bytes on our 64-bit targets.
+#[repr(C)]
+struct Node {
+    value: u64,
+    format: i32,
+}
+#[repr(C)]
+struct NodeList {
+    count: i32,
+    values: *const Node,
+    keys: *const Str,
+}
+#[repr(C)]
+struct ByteArray {
+    data: *const u8,
+    len: usize,
+}
+
+// Safety: root is an owned, successful screenshot-raw result. All borrowed
+// fields must be consumed before mpv_free_node_contents is called.
+unsafe fn compact_pixels(root: &Node) -> Option<Vec<u8>> {
+    if root.format != 8 {
+        return None;
+    }
+    let map = (root.value as *const NodeList).as_ref()?;
+    if !(1..=32).contains(&map.count) || map.values.is_null() || map.keys.is_null() {
+        return None;
+    }
+    let field = |name: &[u8], format| {
+        for i in 0..map.count as usize {
+            let node = &*map.values.add(i);
+            let key = *map.keys.add(i);
+            if node.format == format && !key.is_null() && CStr::from_ptr(key).to_bytes() == name {
+                return Some(node.value);
+            }
+        }
+        None
+    };
+    let w = usize::try_from(field(b"w", 4)?).ok()?;
+    let h = usize::try_from(field(b"h", 4)?).ok()?;
+    let stride = usize::try_from(field(b"stride", 4)?).ok()?;
+    let data = (field(b"data", 9)? as *const ByteArray).as_ref()?;
+    if !(1..=32768).contains(&w)
+        || !(1..=32768).contains(&h)
+        || stride < w * 4
+        || stride.checked_mul(h)? > data.len
+        || data.data.is_null()
+    {
+        return None;
+    }
+    let name = field(b"format", 1)? as Str;
+    if name.is_null() {
+        return None;
+    }
+    let format = CStr::from_ptr(name).to_bytes();
+    let red = match format {
+        b"bgr0" | b"bgra" => 2,
+        b"rgb0" | b"rgba" => 0,
+        _ => return None,
+    };
+    let scale = (480. / w as f64).min(270. / h as f64).min(1.);
+    let width = ((w as f64 * scale).round() as usize).max(1);
+    let height = ((h as f64 * scale).round() as usize).max(1);
+    let mut out = Vec::with_capacity(4 + width * height * 4);
+    out.extend((width as u16).to_le_bytes());
+    out.extend((height as u16).to_le_bytes());
+    for y in 0..height {
+        let row = data.data.add((y * h / height) * stride);
+        for x in 0..width {
+            let p = row.add((x * w / width) * 4);
+            out.extend([*p.add(red), *p.add(1), *p.add(2 - red), 255]);
+        }
+    }
+    Some(out)
+}
+
 #[repr(C)]
 struct Event {
     kind: i32,
@@ -51,6 +127,8 @@ bindings! {
     mpv_client_api_version()->std::ffi::c_ulong;
     mpv_set_option_string(Handle,Str,Str)->i32;
     mpv_command(Handle,*const Str)->i32;
+    mpv_command_ret(Handle,*const Str,*mut Node)->i32;
+    mpv_free_node_contents(*mut Node)->();
     mpv_set_property_string(Handle,Str,Str)->i32;
     mpv_get_property_string(Handle,Str)->*mut c_char;
     mpv_free(Handle)->();
@@ -214,6 +292,27 @@ impl Engine {
             return Err("engine-version".into());
         }
         Ok(())
+    }
+    // The small in-app dock needs DOM controls *over* the picture. Read only
+    // from the current decoder. No screenshot file or second decoder.
+    pub fn compact(&self) -> Result<Vec<u8>> {
+        let args = [
+            c"screenshot-raw".as_ptr(),
+            c"subtitles".as_ptr(),
+            ptr::null(),
+        ];
+        let mut node = Node {
+            value: 0,
+            format: 0,
+        };
+        unsafe {
+            if (self.api.mpv_command_ret)(self.handle, args.as_ptr(), &mut node) < 0 {
+                return Err("surface".into());
+            }
+            let result = compact_pixels(&node);
+            (self.api.mpv_free_node_contents)(&mut node);
+            result.ok_or_else(|| "surface".into())
+        }
     }
     pub fn command(&self, args: &[&str]) -> Result<()> {
         let parts: Vec<_> = args

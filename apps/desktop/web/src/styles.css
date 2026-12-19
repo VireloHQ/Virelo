@@ -3,6 +3,10 @@
 @import '@virelo/web-ui/heroui.css';
 @import '@virelo/web-ui/design-tokens.css';
 @import '@virelo/web-ui/appearance.css';
+@import '@virelo/web-ui/ui-motion.css';
+@import '@virelo/web-ui/shorts-stage.css';
+@import '@virelo/web-ui/playback-settings.css';
+@import './motion.css';
 @source "../../../../packages/web-ui/src";
 :root {
   font: 14px/1.5 var(--font-body);

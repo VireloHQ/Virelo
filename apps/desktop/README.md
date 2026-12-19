@@ -10,10 +10,14 @@ The desktop player opens first. Choose **Full Virelo → Open full library** for
 - For an authenticated desktop connection, choose **Open connected server**. The full view uses a separate web session. Sign in there and sign out there on shared devices. Its webview can retain site cookies and settings.
 - Paste an official Virelo Web invitation or room code in **Full Virelo** or **Connect to server** to join via WebRTC. This requires network access and WebRTC support in the OS webview.
 - **Settings → Switch to desktop player** returns to the lightweight interface. In the desktop interface, folders remain selectable in the sidebar while Settings is open.
-- The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings. The lightweight player's miniplayer is available in lightweight mode.
+- The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings.
 - Connected servers and WebRTC invitations need a version of the server UI or Virelo Web with desktop playback support. Older deployments keep their web playback. Live TV and hover previews still use their existing web players.
 
 ## Using the player
+
+- **Picture in Picture** moves the active video to a resizable, always-on-top window. Use the grip to move it. Restore and close are in the upper corners. The same native decoder stays active.
+- Navigating to the library during standard playback keeps the video in the in-app miniplayer. Hover or focus it for expand at the upper left, close at the upper right, pause in the middle and a seek bar along the bottom. Drag the picture or focus it and use the arrow keys to dock it in another corner. This overlay and the Shorts track menu use a bounded frame from the running decoder, up to 480 × 270. No frames are written to disk.
+- The sidebar and queue can be collapsed independently. Use the sidebar icon or the queue icon to reopen them. Both preferences are remembered. Shorts uses the shared vertical feed, action rail and timeline. The system reduced motion preference controls transitions.
 
 - **Open file** plays a temporary selection immediately. **Add folder** remembers an explicit read grant and indexes supported videos in subfolders. Hidden folders and symbolic links are skipped. Use **Scan now** to refresh. Removing a folder clears its catalog entries, history, favorites and playlist references. The source videos stay on disk.
 - **Home** shows recent additions, available Shorts and a resume shelf. Browse a folder, search, switch between grid and list, save favorites, or create and rename playlists. Hover or focus a card for a muted preview. Right-click for playback, playlist and file actions.

@@ -8,11 +8,11 @@ export function ShortsView() {
   return <ShortsFeed base="/app" Clip={ShortsClip}/>;
 }
 
-function ShortsClip({ item, active, resumeFromHistory, onSkip, pipOn, onPip }: ShortsClipProps) {
+function ShortsClip({ item, active, resumeFromHistory, onSkip, pipOn, onPip, feed }: ShortsClipProps) {
   const navigate = useNavigate();
   if (!active) return <ShortsPreview item={item} />;
   return <Player item={item} autoPlay resumeFromHistory={resumeFromHistory} repeatMode="one" shorts={{
-    onNext: onSkip, pipOn, onPipChange: onPip,
+    onNext: onSkip, pipOn, onPipChange: onPip, feed,
     onDetails: () => void navigate({ to: '/app/title/$mediaId', params: { mediaId: String(item.id) } })
   }} />;
 }

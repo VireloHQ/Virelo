@@ -27,6 +27,7 @@ import {
   Plus,
   SignOut,
   SquaresFour,
+  SidebarSimple,
   Trash,
   X
 } from '@phosphor-icons/react';
@@ -167,7 +168,26 @@ export function App() {
   const [showing, setShowing] = useState<Showing>();
   const activeLook = showing?.appearance ?? look;
   const [mini, setMini] = useState(false);
-  const obscured = !!showing && !mini;
+  const [collapsed, setCollapsed] = useState(
+    () =>
+      (localStorage.getItem('virelo.desktop.sidebar') ?? (innerWidth < 1050 ? 'closed' : 'open')) === 'closed'
+  );
+  const [pip, setPip] = useState(false);
+  const sidebarToggle = (
+    <button
+      className="icon sidebar-toggle"
+      aria-expanded={!collapsed}
+      aria-controls="desktop-sidebar"
+      aria-label={msg(collapsed ? 'Show sidebar' : 'Hide sidebar')}
+      onClick={() => {
+        localStorage.setItem('virelo.desktop.sidebar', collapsed ? 'open' : 'closed');
+        setCollapsed(!collapsed);
+      }}
+    >
+      <SidebarSimple />
+    </button>
+  );
+  const obscured = !!showing && !mini && (!pip || !!showing.viewer);
   const [dialog, setDialog] = useState<DialogState>();
   const [context, setContext] = useState<{
     video: Video;
@@ -430,19 +450,23 @@ export function App() {
     void invoke<Video[]>('incoming').then(localOpen).catch(fail);
   }
   useEvent('open-request', incoming);
-  useEvent<FullPlayback & { items: Video[]; start: number; appearance: Appearance }>('full-play', data => {
-    const { items, start, appearance, ...viewer } = data;
-    setDialog(undefined);
-    setMini(false);
-    setShowing({
-      items,
-      start,
-      appearance: normalizeAppearance(appearance),
-      viewer,
-      key: ++mediaKey,
-      fromStart: false
-    });
-  });
+  useEvent<FullPlayback & { items: Video[]; start: number; appearance: Appearance; shorts: boolean }>(
+    'full-play',
+    data => {
+      const { items, start, appearance, shorts, ...viewer } = data;
+      setDialog(undefined);
+      setMini(false);
+      setShowing({
+        items,
+        start,
+        appearance: normalizeAppearance(appearance),
+        shorts,
+        viewer,
+        key: ++mediaKey,
+        fromStart: false
+      });
+    }
+  );
   useEvent<number>('full-ended', key => {
     setShowing(old => (old?.viewer?.key === key ? undefined : old));
   });
@@ -603,21 +627,27 @@ export function App() {
   return (
     <AppearanceContext.Provider value={{ value: activeLook }}>
       <div
-        className="shell"
+        className="shell app-shell"
+        data-collapsed={collapsed}
         hidden={obscured && !!showing?.viewer}
         data-watching={obscured}
         data-mini={!!showing && mini}
       >
-        <aside className="sidebar" aria-label={msg('Navigation')}>
-          <button className="brand" onClick={() => go('home')}>
-            <img src={icon} alt="" />
-            Virelo
-          </button>
+        <aside className="sidebar" id="desktop-sidebar" aria-label={msg('Navigation')} inert={collapsed}>
+          <div className="sidebar-heading">
+            <button className="brand" onClick={() => go('home')}>
+              <img src={icon} alt="" />
+              Virelo
+            </button>
+            {sidebarToggle}
+          </div>
           <nav>
             {entries.map(([id, label, Icon]) => (
               <button
                 key={id}
-                aria-current={page === id && !folder ? 'page' : undefined}
+                aria-current={
+                  (showing?.shorts && !mini ? id === 'shorts' : page === id && !folder) ? 'page' : undefined
+                }
                 onClick={() => (id === 'shorts' ? void shortsFeed() : go(id))}
               >
                 <Icon weight={page === id && !folder ? 'fill' : 'regular'} />
@@ -696,6 +726,7 @@ export function App() {
         </aside>
         <div className="workspace">
           <div className="top">
+            {collapsed && sidebarToggle}
             <div className="search-bar">
               <MagnifyingGlass />
               <input
@@ -1005,6 +1036,8 @@ export function App() {
             key={showing.key}
             items={showing.items}
             shorts={showing.shorts}
+            sidebarToggle={!showing.viewer ? sidebarToggle : null}
+            playlistName={showing.sourcePlaylist === active?.id ? active?.name : undefined}
             onSaveQueue={
               !showing.viewer && showing.items.every(item => item.id > 0) && remote === showing.remote
                 ? ids => setDialog({ kind: 'new', ids })
@@ -1021,6 +1054,7 @@ export function App() {
             remote={showing.remote}
             fromStart={showing.fromStart}
             mini={mini}
+            onPipChange={setPip}
             onMini={setMini}
             covered={!!dialog || !!context || drag}
             onLike={(video, value) => {

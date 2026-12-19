@@ -58,7 +58,7 @@ export function Hints() {
       const text = node.dataset.tip || node.getAttribute('aria-label');
       if (
         !text ||
-        node.matches('.choice,.playback-queue-item') ||
+        node.matches('.choice,.playback-queue-item,.favorite-button,.short-actions button') ||
         (text === node.innerText?.trim() && node.scrollWidth <= node.clientWidth)
       )
         return;

@@ -1,9 +1,10 @@
 import { Choice } from './Choice';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CompactPlayer } from './CompactPlayer';
+import { NativeShorts } from './NativeShorts';
+import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import {
   ArrowLeft,
-  CaretUp,
-  CaretDown,
   ListPlus,
   FloppyDisk,
   ArrowsIn,
@@ -46,6 +47,9 @@ import './player.css';
 
 export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean; resumeQueue: boolean };
 type Props = {
+  onPipChange: (active: boolean) => void;
+  sidebarToggle?: ReactNode;
+  playlistName?: string;
   shorts?: boolean;
   onSaveQueue?: (ids: number[]) => void;
   onSaveOrder?: (ids: number[]) => void;
@@ -99,6 +103,9 @@ function trackName(track: Track) {
 }
 
 export function Player({
+  onPipChange,
+  sidebarToggle,
+  playlistName,
   shorts = false,
   onSaveQueue,
   onSaveOrder,
@@ -125,7 +132,32 @@ export function Player({
   const index = queue.ids.indexOf(queue.selectedId),
     item = byId.get(queue.selectedId)!;
   const [pane, setPane] = useState<Pane | null>(null);
-  const [queueOpen, setQueueOpen] = useState(!shorts && (!viewer || !!playAll || items.length > 1));
+  const [queueOpen, setQueueOpen] = useState(
+    !shorts &&
+      (!viewer || !!playAll || items.length > 1) &&
+      localStorage.getItem('virelo.desktop.queue-panel') !== 'closed'
+  );
+  const [pip, setPip] = useState(false);
+  const [shortMenu, setShortMenu] = useState(false);
+  useLayoutEffect(() => {
+    if (!shorts || mini) return;
+    const menu = document.querySelector('.playback-settings-menu');
+    if (!menu) return;
+    const sync = () => setShortMenu(!menu.hasAttribute('hidden'));
+    const observer = new MutationObserver(sync);
+    observer.observe(menu, { attributeFilter: ['hidden'] });
+    sync();
+    return () => observer.disconnect();
+  }, [shorts, mini, item.id]);
+  useEffect(() => {
+    onPipChange(pip);
+    return () => onPipChange(false);
+  }, [pip, onPipChange]);
+  const pipActive = useRef(false);
+  const pipPending = useRef(false);
+  const shortNavigation = useRef<((i: number) => void) | null>(null);
+  const lastBounds = useRef<{ mini: boolean; rect: DOMRect } | undefined>(undefined);
+  const shortItems = useMemo(() => queue.ids.map(id => byId.get(id)!), [queue.ids, byId]);
   const [fullscreenQueue, setFullscreenQueue] = useState(false);
   const queueRows = useMemo(
     () =>
@@ -191,7 +223,10 @@ export function Player({
     if (now - lastScroll.current < 280) return;
     lastScroll.current = now;
     const next = queue.ids[index + dir];
-    if (next !== undefined) choose(next);
+    if (next !== undefined) {
+      if (shortNavigation.current) shortNavigation.current(index + dir);
+      else choose(next);
+    }
   }
   function flash(value: string) {
     setNotice(value);
@@ -212,7 +247,10 @@ export function Player({
     if (mini) onMini(false);
     setPane(null);
     if (full) setFullscreenQueue(!showQueue);
-    else setQueueOpen(!showQueue);
+    else {
+      setQueueOpen(!showQueue);
+      localStorage.setItem('virelo.desktop.queue-panel', showQueue ? 'closed' : 'open');
+    }
     wake();
   }
   function changeRepeat(mode: RepeatMode) {
@@ -220,7 +258,7 @@ export function Player({
     action('repeat', mode === 'one');
   }
   function minimize() {
-    if (viewer) return;
+    if (viewer || pip) return;
     if (full) {
       void invoke('fullscreen', { active: false });
       setFull(false);
@@ -229,6 +267,42 @@ export function Player({
     onMini(true);
     wake();
   }
+  async function togglePip() {
+    if (pipPending.current) return;
+    const enabled = !pipActive.current;
+    pipPending.current = true;
+    try {
+      if (full) {
+        await invoke('fullscreen', { active: false });
+        setFull(false);
+      }
+      await invoke('picture_in_picture', { active: enabled, portrait: details.height > details.width });
+      pipActive.current = enabled;
+      setPip(enabled);
+    } catch {
+      flash(msg('Unavailable'));
+    } finally {
+      pipPending.current = false;
+    }
+  }
+  useEvent('pip-restored', () => {
+    pipActive.current = false;
+    setPip(false);
+  });
+  useEvent<string>('pip-action', input => {
+    if (!pipActive.current) return;
+    if (input === 'close') close();
+    if (input === 'restore') void togglePip();
+    if (input === 'mute') mute();
+    if (input === 'toggle') togglePlay();
+  });
+  useEffect(() => {
+    if (!pip) return;
+    const sync = () => void invoke('pip_state', { paused: state.paused, muted: state.muted });
+    sync();
+    const timer = setTimeout(sync, 400);
+    return () => clearTimeout(timer);
+  }, [pip, state.paused, state.muted]);
   function action(type: string, value: number | boolean | string) {
     void playControl(session.current, type, value).catch(() => flash(msg('Unavailable')));
   }
@@ -284,6 +358,10 @@ export function Player({
     action('speed', v);
   }
   function toggleFull() {
+    if (pip) {
+      void togglePip();
+      return;
+    }
     setFullscreenQueue(false);
     if (mini) {
       onMini(false);
@@ -298,6 +376,7 @@ export function Player({
   }
   function back() {
     if (actions) setActions(undefined);
+    else if (pip) void togglePip();
     else if (pane) setPane(null);
     else if (full && fullscreenQueue) setFullscreenQueue(false);
     else if (full) toggleFull();
@@ -310,7 +389,7 @@ export function Player({
   }
   function handleInput(input: string) {
     wake();
-    if (shorts && !pane && (input === 'louder' || input === 'quieter')) {
+    if (shorts && !mini && !pip && !pane && (input === 'louder' || input === 'quieter')) {
       skipShort(input === 'louder' ? -1 : 1);
       return;
     }
@@ -462,48 +541,77 @@ export function Player({
     () => () => {
       clearTimeout(timer.current);
       clearTimeout(statusTimer.current);
+      if (pipActive.current) void invoke('picture_in_picture', { active: false, portrait: false });
       void invoke('fullscreen', { active: false });
       void invoke('always_on_top', { active: false });
     },
     []
   );
   useLayoutEffect(() => {
-    const el = surface.current!;
+    const el = surface.current;
+    if (!el || pip) return;
+    const previous = lastBounds.current;
+    const dock = el.closest<HTMLElement>('.theater')!;
+    if (previous && previous.mini !== mini) {
+      if (mini) movePlaybackFrame(dock, previous.rect, el);
+      else movePlaybackFrame(el, previous.rect);
+    }
     let raf = 0;
+    let disposed = false;
     const size = () => {
+      if (disposed) return;
       const r = el.getBoundingClientRect(),
         scale = devicePixelRatio;
+      lastBounds.current = { mini, rect: r };
+      if (mini) return;
+      const viewport = el.closest('.shorts-scroller');
+      const inTransit = viewport && Math.abs(r.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
-        error || covered
+        error || covered || inTransit || (shorts && (!ready || shortMenu))
           ? zero
           : {
               x: Math.round(r.x * scale),
               y: Math.round(r.y * scale),
               width: Math.round(r.width * scale),
-              height: Math.round(r.height * scale)
+              height: Math.round(r.height * scale),
+              radius: shorts ? Math.round(14 * scale) : 0
             };
       void invoke('place', { rect });
+      if (el.getAnimations().some(a => a.id === 'virelo-playback-mode' && a.playState === 'running'))
+        raf = requestAnimationFrame(size);
     };
     const resize = () => {
+      if (disposed) return;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(size);
     };
     const observer = new ResizeObserver(resize);
     observer.observe(el);
+    const scroller = el.closest('.shorts-scroller');
+    scroller?.addEventListener('scroll', resize);
+    el.getAnimations().forEach(a => void a.finished.then(resize, () => {}));
     window.addEventListener('resize', resize);
     size();
     return () => {
+      disposed = true;
       observer.disconnect();
+      scroller?.removeEventListener('scroll', resize);
+      lastBounds.current = {
+        mini,
+        rect: el.getBoundingClientRect().width
+          ? el.getBoundingClientRect()
+          : (lastBounds.current?.rect ?? new DOMRect())
+      };
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
       void invoke('place', { rect: zero });
     };
-  }, [error, covered, mini]);
+  }, [error, covered, mini, pip, shorts, shorts ? item.id : 0, shorts && ready, shortMenu]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
       if (
-        document.querySelector('.player-action-menu') ||
+        document.querySelector('.player-action-menu,.playback-settings-menu:not([hidden])') ||
         (e.target instanceof Element &&
           e.target.closest('.playback-queue') &&
           ([' ', 'Enter'].includes(e.key) || e.key.startsWith('Arrow')))
@@ -608,171 +716,213 @@ export function Player({
   );
   return (
     <div
-      className={'theater' + (hidden ? ' hidden-transport' : '') + (mini ? ' mini' : '')}
+      className={
+        'theater app-shell' +
+        (hidden && !shorts ? ' hidden-transport' : '') +
+        (mini ? ' mini playback-dock' : '')
+      }
+      data-minimized={mini || undefined}
+      data-pip={pip}
+      hidden={pip && !viewer}
       data-shorts={shorts}
       data-local-shell={!viewer}
       data-full={full}
       data-actions={!!actions}
-      onWheel={e => {
-        if (shorts && !showQueue && !pane && Math.abs(e.deltaY) > 5) skipShort(e.deltaY > 0 ? 1 : -1);
-      }}
       onMouseMove={wake}
       data-player-ready={ready}
       data-latency={step}
     >
-      <main className="screen">
-        <header>
-          <button className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
-            <ArrowLeft />
-          </button>
-          <strong data-tip={item.title}>{item.title}</strong>
-          <div className="feedback" role="status">
-            {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
-          </div>
-          {item.id > 0 && (
-            <button
-              className={'icon heart' + (liked ? ' active' : '')}
-              aria-pressed={liked}
-              aria-label={msg('Favorites')}
-              onClick={onToggleLike}
-            >
-              <Heart weight={liked ? 'fill' : 'regular'} />
+      {mini ? (
+        <CompactPlayer
+          item={item}
+          state={state}
+          session={session}
+          close={close}
+          restore={() => onMini(false)}
+          toggle={togglePlay}
+          seek={seek}
+          surface={surface}
+        />
+      ) : shorts ? (
+        <>
+          {!full && <div className="shorts-navigation">{sidebarToggle}</div>}
+          <NativeShorts
+            items={shortItems}
+            index={index}
+            navigation={shortNavigation}
+            select={choose}
+            session={session}
+            overlay={shortMenu}
+            remote={remote}
+            viewer={!!viewer}
+            playlist={playlistName}
+            surface={surface}
+            state={state}
+            details={details}
+            liked={liked}
+            like={onToggleLike}
+            mute={mute}
+            seek={seek}
+            commit={position => save(item, { ...latest.current, position })}
+            action={action}
+            pip={pip}
+            togglePip={togglePip}
+            ready={ready}
+            error={error}
+            retry={() => setAttempt(n => n + 1)}
+            toggle={togglePlay}
+            onContext={openActions}
+          />
+        </>
+      ) : (
+        <main className="screen">
+          <header>
+            {!full && sidebarToggle}
+            <button className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
+              <ArrowLeft />
             </button>
-          )}
-          <button
-            className={'icon' + (pin ? ' active' : '')}
-            aria-pressed={pin}
-            aria-label={msg('Always on top')}
-            onClick={() => void invoke('always_on_top', { active: !pin }).then(() => setPin(!pin))}
-          >
-            {pin ? <PushPinSlash /> : <PushPin />}
-          </button>
-          <button className="icon" aria-label={msg('Video information')} onClick={() => toggle('info')}>
-            <Info />
-          </button>
-          <button
-            className={'icon' + (showQueue ? ' active' : '')}
-            aria-label={msg('Queue')}
-            aria-expanded={showQueue}
-            onClick={toggleQueue}
-          >
-            <ListNumbers />
-          </button>
-        </header>
-        <div
-          className="video-surface"
-          ref={surface}
-          onClick={togglePlay}
-          onDoubleClick={toggleFull}
-          onContextMenu={e => {
-            e.preventDefault();
-            openActions();
-          }}
-        >
-          {!!error && (
-            <section role="alert" onClick={e => e.stopPropagation()}>
-              <h2>{msg('Playback failed')}</h2>
-              <p>{msg(error)}</p>
-              <button className="btn" onClick={() => setAttempt(a => a + 1)}>
-                {msg('Try again')}
+            <strong data-tip={item.title}>{item.title}</strong>
+            <div className="feedback" role="status">
+              {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
+            </div>
+            {item.id > 0 && (
+              <button
+                className={'icon heart' + (liked ? ' active' : '')}
+                aria-pressed={liked}
+                aria-label={msg('Favorites')}
+                onClick={onToggleLike}
+              >
+                <Heart weight={liked ? 'fill' : 'regular'} />
               </button>
-            </section>
-          )}
-        </div>
-        {mini && (
-          <div className="dock-bar">
-            <button className="icon" aria-label={msg(state.paused ? 'Play' : 'Pause')} onClick={togglePlay}>
-              {state.paused ? <Play weight="fill" /> : <Pause weight="fill" />}
+            )}
+            <button
+              className={'icon' + (pin ? ' active' : '')}
+              aria-pressed={pin}
+              aria-label={msg('Always on top')}
+              onClick={() => void invoke('always_on_top', { active: !pin }).then(() => setPin(!pin))}
+            >
+              {pin ? <PushPinSlash /> : <PushPin />}
             </button>
-            <button className="dock-title" aria-label={item.title} onClick={() => onMini(false)}>
-              {item.title}
+            <button className="icon" aria-label={msg('Video information')} onClick={() => toggle('info')}>
+              <Info />
             </button>
-            <button className="icon" aria-label={msg('Restore player')} onClick={() => onMini(false)}>
-              <ArrowsOut />
+            <button
+              className={'icon' + (showQueue ? ' active' : '')}
+              aria-label={msg(showQueue ? 'Queue' : 'Show queue')}
+              aria-expanded={showQueue}
+              onClick={toggleQueue}
+            >
+              <ListNumbers />
             </button>
-            <button className="icon" aria-label={msg('Close')} onClick={onBack}>
-              <X />
-            </button>
-          </div>
-        )}
-        {!mini && (
-          <div className="player controls-visible">
-            <PlayerControls
-              paused={state.paused}
-              busy={!ready || state.buffering}
-              visible={!hidden}
-              volume={state.volume / 100}
-              muted={state.muted}
-              pip={false}
-              pipSupported={false}
-              onPip={() => {}}
-              onToggle={togglePlay}
-              onVolume={volume}
-              onMute={mute}
-              fullscreenAction={{
-                label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
-                icon: full ? <ArrowsIn /> : <ArrowsOut />,
-                action: toggleFull
-              }}
-              canGoPrev={canPrev || state.position >= 3}
-              canGoNext={canNext}
-              hasQueue={hasQueue}
-              queuePosition={hasQueue ? index + 1 + ' / ' + queue.ids.length : undefined}
-              shuffled={queue.shuffled}
-              onShuffle={() => setQueue(toggleQueueShuffle(queue))}
-              repeat={repeat}
-              onRepeat={changeRepeat}
-              current={state.position}
-              duration={state.duration}
-              onSeek={seek}
-              onSeekBy={by => action('skip', by)}
-              onPrev={() => advance(-1)}
-              onNext={() => advance(1)}
-              volumeControl={
-                <div className="player-volume inline-volume">
-                  <button aria-label={msg('Mute')} data-tip={msg('Mute')} onClick={mute}>
-                    {state.muted || state.volume === 0 ? <SpeakerSlash /> : <SpeakerHigh />}
-                  </button>
-                  <input
-                    type="range"
-                    style={{ '--range-fill': (state.muted ? 0 : state.volume) + '%' } as React.CSSProperties}
-                    aria-label={msg('Volume')}
-                    min={0}
-                    max={100}
-                    value={state.muted ? 0 : state.volume}
-                    onChange={e => volume(e.currentTarget.valueAsNumber / 100)}
-                  />
-                </div>
-              }
-              favorite={
-                <button
-                  data-tip={msg('Audio and subtitles')}
-                  aria-label={msg('Audio and subtitles')}
-                  onClick={() => toggle('tracks')}
-                >
-                  <ClosedCaptioning />
+          </header>
+          <div
+            className="video-surface"
+            ref={surface}
+            onClick={togglePlay}
+            onDoubleClick={toggleFull}
+            onContextMenu={e => {
+              e.preventDefault();
+              openActions();
+            }}
+          >
+            {pip && (
+              <button
+                className="btn"
+                onClick={e => {
+                  e.stopPropagation();
+                  void togglePip();
+                }}
+              >
+                <PictureInPicture />
+                {msg('Restore player')}
+              </button>
+            )}
+            {!!error && (
+              <section role="alert" onClick={e => e.stopPropagation()}>
+                <h2>{msg('Playback failed')}</h2>
+                <p>{msg(error)}</p>
+                <button className="btn" onClick={() => setAttempt(a => a + 1)}>
+                  {msg('Try again')}
                 </button>
-              }
-              settings={
-                <>
-                  {!viewer && (
-                    <button data-tip={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
-                      <PictureInPicture />
-                    </button>
-                  )}
-                  <button
-                    data-tip={msg('Playback settings')}
-                    aria-label={msg('Playback settings')}
-                    onClick={() => toggle('playback')}
-                  >
-                    <Gear />
-                  </button>
-                </>
-              }
-            />
+              </section>
+            )}
           </div>
-        )}
-      </main>
+          {!mini && (
+            <div className="player controls-visible">
+              <PlayerControls
+                paused={state.paused}
+                busy={!ready || state.buffering}
+                visible={!hidden}
+                volume={state.volume / 100}
+                muted={state.muted}
+                pip={pip}
+                pipSupported
+                onPip={togglePip}
+                onToggle={togglePlay}
+                onVolume={volume}
+                onMute={mute}
+                fullscreenAction={{
+                  label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
+                  icon: full ? <ArrowsIn /> : <ArrowsOut />,
+                  action: toggleFull
+                }}
+                canGoPrev={canPrev || state.position >= 3}
+                canGoNext={canNext}
+                hasQueue={hasQueue}
+                queuePosition={hasQueue ? index + 1 + ' / ' + queue.ids.length : undefined}
+                shuffled={queue.shuffled}
+                onShuffle={() => setQueue(toggleQueueShuffle(queue))}
+                repeat={repeat}
+                onRepeat={changeRepeat}
+                current={state.position}
+                duration={state.duration}
+                onSeek={seek}
+                onSeekBy={by => action('skip', by)}
+                onPrev={() => advance(-1)}
+                onNext={() => advance(1)}
+                volumeControl={
+                  <div className="player-volume inline-volume">
+                    <button aria-label={msg('Mute')} data-tip={msg('Mute')} onClick={mute}>
+                      {state.muted || state.volume === 0 ? <SpeakerSlash /> : <SpeakerHigh />}
+                    </button>
+                    <input
+                      type="range"
+                      style={
+                        { '--range-fill': (state.muted ? 0 : state.volume) + '%' } as React.CSSProperties
+                      }
+                      aria-label={msg('Volume')}
+                      min={0}
+                      max={100}
+                      value={state.muted ? 0 : state.volume}
+                      onChange={e => volume(e.currentTarget.valueAsNumber / 100)}
+                    />
+                  </div>
+                }
+                favorite={
+                  <button
+                    data-tip={msg('Audio and subtitles')}
+                    aria-label={msg('Audio and subtitles')}
+                    onClick={() => toggle('tracks')}
+                  >
+                    <ClosedCaptioning />
+                  </button>
+                }
+                settings={
+                  <>
+                    <button
+                      data-tip={msg('Playback settings')}
+                      aria-label={msg('Playback settings')}
+                      onClick={() => toggle('playback')}
+                    >
+                      <Gear />
+                    </button>
+                  </>
+                }
+              />
+            </div>
+          )}
+        </main>
+      )}
       {actions && (
         <PlayerActionMenu
           returnFocus={surface.current}
@@ -810,31 +960,13 @@ export function Player({
           ]}
         />
       )}
-      {shorts && !showQueue && !pane && !mini && !hidden && (
-        <aside className="short-nav">
-          <button
-            className="icon"
-            disabled={index === 0}
-            aria-label={msg('Previous video')}
-            onClick={() => skipShort(-1)}
-          >
-            <CaretUp />
-          </button>
-          <span>
-            {index + 1} / {queue.ids.length}
-          </span>
-          <button
-            className="icon"
-            disabled={index === queue.ids.length - 1}
-            aria-label={msg('Next video')}
-            onClick={() => skipShort(1)}
-          >
-            <CaretDown />
-          </button>
-        </aside>
-      )}
       {showQueue && (
         <PlaybackQueue
+          headerActions={
+            <button aria-label={msg('Hide queue')} onClick={toggleQueue}>
+              <X />
+            </button>
+          }
           items={queueRows}
           activeIndex={index}
           state={queue}

@@ -63,6 +63,7 @@ pub fn video_file(path: &Path, owner: Option<&Path>) -> Result<PathBuf> {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Video {
+    pub filename: String,
     pub id: i64,
     pub title: String,
     pub folder: String,
@@ -204,7 +205,7 @@ impl Library {
             let Some(meta) = fs::metadata(&file).ok() else {
                 continue;
             };
-            if let Some(item)=self.db()?.query_row("SELECT id,title,folder,owner,bytes,modified,duration,position,played,liked,width,height FROM videos WHERE file=?",[text(&file)?], row).optional().map_err(err)? {
+            if let Some(item)=self.db()?.query_row("SELECT id,title,folder,owner,bytes,modified,duration,position,played,liked,width,height,file FROM videos WHERE file=?",[text(&file)?], row).optional().map_err(err)? {
                 list.push(item);continue;
             }
             let id = session.next;
@@ -221,6 +222,7 @@ impl Library {
                 .map_err(err)?
                 .unwrap_or_default();
             let item = Video {
+                filename: label(&file),
                 id,
                 title: title(&file),
                 folder: String::new(),
@@ -477,7 +479,7 @@ impl Library {
                 |r| r.get::<_, i64>(0),
             )
             .map_err(err)?;
-        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height FROM {from} ORDER BY {order},v.id LIMIT ?5 OFFSET ?6")).map_err(err)?;
+        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file FROM {from} ORDER BY {order},v.id LIMIT ?5 OFFSET ?6")).map_err(err)?;
         let items = query
             .query_map(
                 params![
@@ -667,5 +669,6 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Video> {
         liked: r.get(9)?,
         width: r.get(10)?,
         height: r.get(11)?,
+        filename: label(Path::new(&r.get::<_, String>(12)?)),
     })
 }

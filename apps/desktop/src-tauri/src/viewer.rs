@@ -127,6 +127,7 @@ async fn begin(
     repeat: String,
     automatic: bool,
     resume_queue: bool,
+    shorts: bool,
     appearance: Value,
 ) -> Result<()> {
     if win.label() != "full"
@@ -178,7 +179,7 @@ async fn begin(
     }
     let data = json!({
         "key": key, "items": items, "start": start, "repeat": repeat,
-        "automatic": automatic, "resumeQueue": resume_queue,
+        "automatic": automatic, "resumeQueue": resume_queue, "shorts":shorts,
         "appearance": {
             "controllerStyle": appearance["controllerStyle"].as_str().filter(|s|s.len()<24),
             "accentColor": appearance["accentColor"].as_str().filter(|s|s.len()==7)

@@ -272,7 +272,22 @@ pub fn stop(app: State<'_, App>, session: u64) -> Result<()> {
     app.player.cancel(session)
 }
 #[tauri::command]
+pub async fn compact_frame(app: State<'_, App>, session: u64) -> Result<tauri::ipc::Response> {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    app.player.send(Action::Compact(session, tx))?;
+    let data = tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(std::time::Duration::from_millis(500))
+    })
+    .await
+    .map_err(|_| "surface")?
+    .map_err(|_| "surface")??;
+    Ok(tauri::ipc::Response::new(data))
+}
+#[tauri::command]
 pub fn place(app: State<'_, App>, win: WebviewWindow, rect: Rect) -> Result<()> {
+    if app.pip.active() {
+        return Ok(());
+    }
     app.player.place(&win, rect)
 }
 #[tauri::command]

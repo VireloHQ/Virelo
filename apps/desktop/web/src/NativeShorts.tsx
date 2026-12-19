@@ -1,0 +1,160 @@
+import { type RefObject } from 'react';
+import { Queue } from '@phosphor-icons/react';
+import { FavoriteControl } from '@virelo/web-ui/components/FavoriteControl.tsx';
+import { ShortsViewport } from '@virelo/web-ui/components/ShortsViewport.tsx';
+import { ShortsTransport } from '@virelo/web-ui/components/ShortsTransport.tsx';
+import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
+import { Art } from './Library';
+import { CompactFrame } from './CompactPlayer';
+import { msg } from './i18n';
+import type { Details, Playing, Video } from './model';
+
+export function NativeShorts({
+  items,
+  index,
+  navigation,
+  select,
+  remote,
+  viewer,
+  playlist,
+  surface,
+  state,
+  details,
+  liked,
+  like,
+  mute,
+  seek,
+  commit,
+  action,
+  pip,
+  togglePip,
+  ready,
+  error,
+  retry,
+  toggle,
+  onContext,
+  session,
+  overlay
+}: {
+  session: RefObject<number>;
+  overlay: boolean;
+  items: Video[];
+  index: number;
+  navigation: RefObject<((i: number) => void) | null>;
+  select: (id: number) => void;
+  remote?: number;
+  viewer: boolean;
+  playlist?: string;
+  surface: RefObject<HTMLDivElement | null>;
+  state: Playing;
+  details: Details;
+  liked: boolean;
+  like: () => void;
+  mute: () => void;
+  seek: (s: number) => void;
+  commit: (s: number) => void;
+  action: (k: string, v: number) => void;
+  pip: boolean;
+  togglePip: () => void;
+  ready: boolean;
+  error: string;
+  retry: () => void;
+  toggle: () => void;
+  onContext: () => void;
+}) {
+  const tracks = (kind: string) =>
+    details.tracks
+      .filter(t => t.kind === kind)
+      .map((track, i) => ({
+        index: track.id,
+        typeIndex: i,
+        codec: track.codec,
+        language: track.lang,
+        title: track.name,
+        channels: null,
+        channelLayout: null,
+        default: i === 0,
+        forced: false,
+        supported: true
+      }));
+  const quality = Math.min(details.width, details.height);
+  return (
+    <ShortsViewport
+      items={items}
+      activeIndex={index}
+      navigation={navigation}
+      onSelect={i => select(items[i].id)}
+      info={item =>
+        playlist ? (
+          <span className="short-playlist-link">
+            <Queue />
+            <span>{playlist}</span>
+            <small>
+              {index + 1} / {items.length}
+            </small>
+          </span>
+        ) : (
+          <p>{item.filename || item.folder}</p>
+        )
+      }
+      clip={(item, i, goTo) =>
+        i !== index ? (
+          <div className="short-frame">{!viewer && <Art item={item} remote={remote} />}</div>
+        ) : (
+          <div className="player short-player" data-player-ready={ready}>
+            <div
+              ref={surface}
+              className="video-surface"
+              onClick={toggle}
+              onContextMenu={event => {
+                event.preventDefault();
+                onContext();
+              }}
+            >
+              {!viewer && !ready && !error && <Art item={item} remote={remote} />}
+              {ready && overlay && !pip && <CompactFrame session={session} item={item} state={state} />}
+              {error && (
+                <button className="btn" onClick={retry}>
+                  {msg('Try again')}
+                </button>
+              )}
+              {pip && (
+                <button className="btn" onClick={togglePip}>
+                  {msg('Restore player')}
+                </button>
+              )}
+            </div>
+            <ShortsTransport
+              current={state.position}
+              duration={state.duration}
+              muted={state.muted}
+              pip={pip}
+              pipSupported
+              onMute={mute}
+              onPip={togglePip}
+              onSeek={seek}
+              commitSeek={commit}
+              onNext={i < items.length - 1 ? () => goTo(i + 1) : undefined}
+              favorite={
+                item.id > 0 ? <FavoriteControl id={item.id} favorite={liked} toggle={like} short /> : null
+              }
+            >
+              <PlaybackSettingsMenu
+                audioTracks={tracks('audio')}
+                subtitleTracks={tracks('sub')}
+                selectedAudio={state.audio}
+                selectedSubtitle={state.subtitle > 0 ? state.subtitle : null}
+                qualityOptions={quality ? [{ height: quality, label: quality + 'p', bitrate: 0 }] : []}
+                selectedQuality={null}
+                qualityPreference="source"
+                onSelectAudio={id => action('audio', id)}
+                onSelectSubtitle={id => action('subtitle', id ?? 0)}
+                onSelectQuality={() => {}}
+              />
+            </ShortsTransport>
+          </div>
+        )
+      }
+    />
+  );
+}

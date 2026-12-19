@@ -223,6 +223,7 @@ fn video_surface_never_extends_outside_the_window() {
         y: 200,
         width: i32::MAX,
         height: 10000,
+        radius: 12,
     }
     .constrain(640, 360);
     assert_eq!((r.x, r.y, r.width, r.height), (0, 200, 640, 160));

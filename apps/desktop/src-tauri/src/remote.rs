@@ -133,6 +133,7 @@ pub(crate) fn item(v: &Value) -> Result<Video> {
         return Err("not-virelo".into());
     }
     Ok(Video {
+        filename: string(v, "filename"),
         id,
         title: string(v, "title"),
         folder: string(v, "folder"),

@@ -150,26 +150,78 @@ try {
   await page.keyboard.press('Space');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
   await page.keyboard.press('d');
-  await page.locator('.mini .dock-bar').waitFor();
+  const compact = page.getByRole('group', { name: 'Miniplayer', exact: true });
+  await compact.waitFor();
+  await page.locator('.mini canvas[data-ready=true]').waitFor();
+  await compact.evaluate(node =>
+    Promise.all(
+      node
+        .closest('.playback-dock')
+        .getAnimations()
+        .map(animation => animation.finished.catch(() => {}))
+    )
+  );
+  const boxes = await compact.evaluate(node => {
+    const box = node.getBoundingClientRect(),
+      expand = node.querySelector('.miniplayer-expand').getBoundingClientRect(),
+      close = node.querySelector('.miniplayer-close').getBoundingClientRect();
+    return [expand.top - box.top, close.top - box.top, expand.left - box.left, box.right - close.right];
+  });
+  assert.ok(
+    boxes.every(offset => Math.abs(offset) < 2),
+    'expand and close align to the top corners'
+  );
   await page.locator('.sidebar nav button').nth(1).click();
-  await page.locator('.dock-title').click();
+  await compact.hover();
+  await compact.locator('.miniplayer-expand').click();
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
   const original = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  const fullscreen = page.locator('.player-tools > button').filter({ has: page.locator('svg') }).nth(1);
+  const fullscreen = page.locator(
+    '.player-tools > button:is([aria-label="Fullscreen"],[aria-label="Exit fullscreen"])'
+  );
   const enterLabel = await fullscreen.getAttribute('aria-label');
   assert(enterLabel);
   await page.keyboard.press('f');
   await page.waitForFunction(
-    ({ trigger, label }) => trigger.getAttribute('aria-label') !== label &&
-      innerWidth === screen.width && innerHeight === screen.height,
+    ({ trigger, label }) =>
+      trigger.getAttribute('aria-label') !== label &&
+      innerWidth === screen.width &&
+      innerHeight === screen.height,
     { trigger: await fullscreen.elementHandle(), label: enterLabel }
   );
   await page.keyboard.press('Escape');
   await page.waitForFunction(
-    ({ trigger, label, width, height }) => trigger.getAttribute('aria-label') === label &&
-      innerWidth === width && innerHeight === height,
+    ({ trigger, label, width, height }) =>
+      trigger.getAttribute('aria-label') === label && innerWidth === width && innerHeight === height,
     { trigger: await fullscreen.elementHandle(), label: enterLabel, ...original }
   );
+  await page.getByRole('button', { name: 'Hide queue', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+  await page.getByRole('button', { name: 'Show sidebar', exact: true }).click();
+  await page.getByRole('button', { name: 'Show queue', exact: true }).click();
+  const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
+  await page.getByRole('button', { name: 'Picture in Picture', exact: true }).click();
+  const pip = await pipWindow;
+  const restore = pip.getByRole('button', { name: 'Restore player' });
+  await restore.waitFor({ timeout: 20000 });
+  await delay(700);
+  execFileSync(
+    'pwsh',
+    [
+      '-NoProfile',
+      '-File',
+      join(desktop, 'scripts/check-native-frame.ps1'),
+      '-PlayerId',
+      String(child.pid),
+      '-OutputPath',
+      join(root, 'pip.png'),
+      '-Pip'
+    ],
+    { windowsHide: true, timeout: 25000, stdio: 'inherit' }
+  );
+  await restore.click();
+  await page.locator('.theater[data-pip=false]').waitFor();
+  console.log('PASS separate native PiP, restore, sidebar and queue toggles');
   if (process.env.VIRELO_TEST_HOLD) await delay(Number(process.env.VIRELO_TEST_HOLD));
   await page.keyboard.press('Escape');
   await theater.waitFor({ state: 'detached' });

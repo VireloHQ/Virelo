@@ -1,6 +1,7 @@
 // Use a native Retina drawable in the same NSWindow. Cocoa, not JavaScript,
 // composites the video. All NSView and OpenGL work stays on the main queue.
 #import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
 #import <OpenGL/gl3.h>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -72,13 +73,25 @@ uintptr_t surface_new(void *window, void (*callback)(const char *)){
     [host.contentView addSubview:view positioned:NSWindowAbove relativeTo:nil];
     return (uintptr_t)(__bridge_retained void *)view;
 }
-void surface_place(uintptr_t ptr,int x,int y,int w,int h){
+bool surface_reparent(uintptr_t ptr,void *window) {
+    NSWindow *host=(__bridge NSWindow *)window;
+    VireloSurface *view=(__bridge VireloSurface *)(void *)ptr;
+    if(!host.contentView)return false;
+    view.hidden=YES;
+    [view removeFromSuperview];
+    [host.contentView addSubview:view positioned:NSWindowAbove relativeTo:nil];
+    [view.openGLContext update];
+    return true;
+}
+void surface_place(uintptr_t ptr,int x,int y,int w,int h,int radius){
     VireloSurface *view=(__bridge VireloSurface *)(void *)ptr;
     if(w<2||h<2){view.hidden=YES;return;}
     NSView *parent=view.superview;
     NSRect box=[parent convertRectFromBacking:NSMakeRect(x,y,w,h)];
     if(!parent.isFlipped) box.origin.y=NSHeight(parent.bounds)-NSMaxY(box);
     view.frame=box;
+    view.layer.cornerRadius=radius/view.window.backingScaleFactor;
+    view.layer.masksToBounds=radius>0;
     view.hidden=NO;
     [view.openGLContext update];
     [view setNeedsDisplay:YES];
