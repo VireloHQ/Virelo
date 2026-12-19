@@ -37,6 +37,10 @@ impl Runtime {
         #[cfg(target_os = "macos")]
         {
             if cfg!(debug_assertions) {
+                let bundled = self.dir.join("bundle/mpv/libmpv.2.dylib");
+                if bundled.is_file() {
+                    return bundled;
+                }
                 for dir in ["/opt/homebrew/lib", "/usr/local/lib"] {
                     let path = PathBuf::from(dir).join("libmpv.2.dylib");
                     if path.is_file() {

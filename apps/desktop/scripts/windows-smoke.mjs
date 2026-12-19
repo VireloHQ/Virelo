@@ -3,8 +3,7 @@
 import { chromium } from 'playwright';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:net';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -50,21 +49,15 @@ ffmpeg(
   'srt',
   media
 );
-const socket = createServer();
-socket.listen(0, '127.0.0.1');
-await once(socket, 'listening');
-const port = socket.address().port;
-socket.close();
-await once(socket, 'close');
 const start = performance.now();
 const env = {
   ...process.env,
   VIRELO_TEST_PROFILE: join(root, 'profile'),
   WEBVIEW2_USER_DATA_FOLDER: join(root, 'webview'),
-  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --mute-audio --lang=en-US'
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=0 --mute-audio --lang=en-US'
 };
 const child = spawn(exe, [media], { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env });
-console.log({ root, port, pid: child.pid });
+console.log({ root, pid: child.pid });
 child.stderr.on('data', d => console.log(String(d).slice(0, 400)));
 child.stdout.on('data', d => console.log(String(d).slice(0, 400)));
 const exit = once(child, 'exit');
@@ -72,17 +65,11 @@ let browser, page;
 try {
   for (let i = 0; i < 350; i++) {
     assert.equal(child.exitCode, null, 'desktop exited before attaching');
-    const address = 'http://127.0.0.1:' + port;
-    const info = await fetch(address + '/json/list')
-      .then(r => r.json())
-      .catch(() => []);
-    if (i % 50 === 49)
-      console.log(
-        'WebView startup',
-        info.map(t => [t.type, t.url.slice(0, 110)])
-      );
-    if (info.some(t => t.type === 'page' && t.url.includes('tauri.localhost'))) {
-      browser = await chromium.connectOverCDP(address);
+    const endpoint = await readFile(join(env.WEBVIEW2_USER_DATA_FOLDER, 'EBWebView', 'DevToolsActivePort'), 'utf8').catch(() => '');
+    const [port, path] = endpoint.trim().split(/\r?\n/);
+    if (i % 50 === 49) console.log('Waiting for WebView2 endpoint', { port });
+    if (/^\d+$/.test(port) && path?.startsWith('/devtools/browser/')) {
+      browser = await chromium.connectOverCDP('ws://127.0.0.1:' + port + path);
       const context = browser.contexts()[0];
       page = context.pages()[0] ?? (await context.waitForEvent('page', { timeout: 10000 }));
       console.log('Attached', page.url().slice(0, 120));

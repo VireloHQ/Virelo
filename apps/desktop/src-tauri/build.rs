@@ -9,6 +9,8 @@ fn main() {
                 build.includes(config.include_paths);
             }
             build.file("native/linux.c");
+        } else if std::path::Path::new("../.runtime/mpv-0.42.0/include/mpv/client.h").exists() {
+            build.include("../.runtime/mpv-0.42.0/include");
         } else {
             // macOS loads libmpv dynamically. Only its headers are needed here.
             // Querying the link flags also requires all private .pc files.
@@ -18,8 +20,10 @@ fn main() {
                 .expect("Install Homebrew and mpv");
             assert!(prefix.status.success(), "Cannot locate Homebrew mpv");
             let prefix = String::from_utf8(prefix.stdout).unwrap();
+            build.include(std::path::Path::new(prefix.trim()).join("include"));
+        }
+        if platform == "macos" {
             build
-                .include(std::path::Path::new(prefix.trim()).join("include"))
                 .file("native/mac.m")
                 .flag("-fobjc-arc")
                 .flag("-Wno-deprecated-declarations");

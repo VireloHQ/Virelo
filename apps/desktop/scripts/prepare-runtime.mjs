@@ -94,7 +94,37 @@ async function prepareUnix() {
   run('tar', ['-xf', tar, '-C', build, dir + '/bin/node']);
   await copyFile(join(build, dir, 'bin/node'), join(bin, 'node'));
   await chmod(join(bin, 'node'), 0o755);
-  if (mac) {
+  if (target === 'darwin-x64') {
+    // Homebrew no longer publishes Intel bottles for the full mpv dependency tree.
+    const headers = await download(
+      'https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0',
+      'bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd'
+    );
+    run('tar', ['-xf', headers, '-C', build, 'mpv-0.42.0/include/mpv']);
+    const libs = await download(
+      'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.7.3/libmpv-libs_v0.7.3_macos-amd64-video-full.tar.gz',
+      'a80df4079e8a15db2237993bd4787fdd87ecb1e3c36de5dd832f4e4385f77704'
+    );
+    run('tar', ['-xf', libs, '-C', mpv, '--strip-components', '1']);
+    await rename(join(mpv, 'libmpv.dylib'), join(mpv, 'libmpv.2.dylib'));
+    for (const name of await readdir(mpv)) {
+      const path = join(mpv, name);
+      await chmod(path, 0o755);
+      const deps = run('otool', ['-L', path]).split('\n').slice(2);
+      for (const line of deps) {
+        const dep = line.trim().split(' (')[0];
+        if (!dep.startsWith('@rpath/')) continue;
+        await access(join(mpv, basename(dep)));
+        run('install_name_tool', ['-change', dep, '@loader_path/' + basename(dep), path]);
+      }
+      run('codesign', ['--force', '--sign', '-', path]);
+    }
+    const tools = await download(
+      'https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_mac64-gpl.tar.xz',
+      'd394180f1155f84857544a48a99869f5741ccc50c5a1f73d2797429a2b326448'
+    );
+    run('tar', ['-xf', tools, '-C', bin, 'ffmpeg', 'ffprobe']);
+  } else if (mac) {
     const prefix = name => run('brew', ['--prefix', name]).trim();
     const lib = join(mpv, 'libmpv.2.dylib');
     await copyFile(join(prefix('mpv'), 'lib/libmpv.2.dylib'), lib);
