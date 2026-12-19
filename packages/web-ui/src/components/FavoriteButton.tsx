@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Heart } from '@phosphor-icons/react';
 import { useFavorite } from '@edition/hooks/useFavorite';
 import type { MediaItem } from '@edition/types';
+import { TooltipButton } from './TooltipButton';
 
 const sparks = Array.from({ length: 8 }, (_, index) => index * 45);
 
@@ -21,10 +22,11 @@ export function FavoriteButton({ item, iconOnly = false, short = false }: {
   };
   useEffect(() => () => { clickEffect.current?.cancel(); cancelSparks(); }, [item.id]);
   useEffect(() => { if (!favorite || error) cancelSparks(); }, [favorite, error]);
-  const label = favorite ? 'Remove from favorites' : 'Add to favorites';
+  const label = favorite ? t("Remove from favorites") : t("Add to favorites");
   return <>
-    <button type="button" className={`favorite-button${favorite ? ' saved liked' : ''}${short ? ' short-favorite' : ''}`}
-      aria-label={label} title={label} aria-pressed={favorite} aria-busy={pending} disabled={pending}
+    <TooltipButton type="button" className={`favorite-button${favorite ? ' saved liked' : ''}${short ? ' short-favorite' : ''}`}
+      aria-label={label} tooltip={label} tooltipPlacement={iconOnly || short ? 'top' : 'bottom'}
+      aria-pressed={favorite} aria-busy={pending} disabled={pending}
       onClick={event => {
         if (pending) return;
         const icon = iconRef.current;
@@ -68,7 +70,7 @@ export function FavoriteButton({ item, iconOnly = false, short = false }: {
         </span>
       </span>
       {!iconOnly && <span>{favorite ? t("Saved") : t("Favorites")}</span>}
-    </button>
+    </TooltipButton>
     {error && <span className="favorite-error" role="alert">{t(error)}</span>}
   </>;
 }

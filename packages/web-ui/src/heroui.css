@@ -11,6 +11,7 @@
 @import "@heroui/styles/components/checkbox.css" layer(components);
 @import "@heroui/styles/components/modal.css" layer(components);
 @import "@heroui/styles/components/popover.css" layer(components);
+@import "@heroui/styles/components/tooltip.css" layer(components);
 @import "@heroui/styles/components/close-button.css" layer(components);
 @import "@heroui/styles/components/empty-state.css" layer(components);
 @import "@heroui/styles/components/skeleton.css" layer(components);
