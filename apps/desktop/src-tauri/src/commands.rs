@@ -284,6 +284,12 @@ pub async fn compact_frame(app: State<'_, App>, session: u64) -> Result<tauri::i
     Ok(tauri::ipc::Response::new(data))
 }
 #[tauri::command]
+pub fn video_pointer(win: WebviewWindow) -> Option<(f64, f64)> {
+    let pos = win.cursor_position().ok()?;
+    let origin = win.inner_position().ok()?;
+    Some((pos.x - origin.x as f64, pos.y - origin.y as f64))
+}
+#[tauri::command]
 pub fn place(app: State<'_, App>, win: WebviewWindow, rect: Rect) -> Result<()> {
     if app.pip.active() {
         return Ok(());

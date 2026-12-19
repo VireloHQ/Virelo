@@ -201,6 +201,7 @@ fn main() {
             control,
             stop,
             place,
+            video_pointer,
             compact_frame,
             pip::picture_in_picture,
             pip::pip_action,

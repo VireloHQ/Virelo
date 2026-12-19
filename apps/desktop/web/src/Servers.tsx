@@ -82,15 +82,7 @@ function invitation(value: string) {
   return parsed.origin + path + '#share=' + parsed.room + video;
 }
 
-export function Full({
-  connection,
-  playing,
-  connect
-}: {
-  connection?: Connection;
-  playing: boolean;
-  connect: () => void;
-}) {
+export function Full({ connection, playing }: { connection?: Connection; playing: boolean }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   async function open(source: 'local' | 'server') {
@@ -150,12 +142,6 @@ export function Full({
         <button className="btn primary" disabled={disabled} onClick={() => void open('local')}>
           <Desktop />
           {msg(working ? 'Connecting…' : 'Open full library')}
-        </button>
-      </div>
-      <div className="form-section">
-        <button className="btn" disabled={disabled} onClick={connect}>
-          <Plug />
-          {msg('Connect to server')}
         </button>
       </div>
     </section>

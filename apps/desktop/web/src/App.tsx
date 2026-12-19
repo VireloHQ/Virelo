@@ -17,7 +17,6 @@ import {
   List,
   ListBullets,
   MonitorPlay,
-  ListPlus,
   MagnifyingGlass,
   MinusCircle,
   Play,
@@ -35,7 +34,7 @@ import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
 import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
 import { Art, Grid, Start, Resume, CollectionHeader, Empty, Shelf } from './Library';
-import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import type { MouseEvent } from 'react';
 import { type Connection } from './Servers';
@@ -75,7 +74,7 @@ const entries = [
   ['tv', 'Live TV', Broadcast]
 ] as const;
 type DialogState = {
-  kind: 'new' | 'rename' | 'pick' | 'delete' | 'forget' | 'history';
+  kind: 'details' | 'new' | 'rename' | 'pick' | 'delete' | 'forget' | 'history';
   ids?: number[];
   video?: Video;
   folder?: Folder;
@@ -615,6 +614,7 @@ export function App() {
     dialog &&
     msg(
       {
+        details: 'Video information',
         new: 'New playlist',
         rename: 'Rename',
         pick: 'Add to playlist',
@@ -817,7 +817,7 @@ export function App() {
                   src={tvUrl(locale, look)}
                 />
               ) : page === 'tv' ? null : page === 'full' ? (
-                <Full connection={connection} playing={!!showing} connect={() => connect('')} />
+                <Full connection={connection} playing={!!showing} />
               ) : page === 'connect' ? (
                 <Connect address={address} onDone={enter} />
               ) : page === 'server' ? (
@@ -1039,6 +1039,11 @@ export function App() {
             key={showing.key}
             items={showing.items}
             shorts={showing.shorts}
+            addToPlaylist={
+              !showing.viewer && showing.remote === remote
+                ? video => setDialog({ kind: 'pick', video })
+                : undefined
+            }
             sidebarToggle={!showing.viewer ? sidebarToggle : null}
             playlistName={showing.sourcePlaylist === active?.id ? active?.name : undefined}
             onSaveQueue={
@@ -1080,21 +1085,45 @@ export function App() {
         </Suspense>
       )}
       {context && (
-        <PlayerActionMenu
-          label={context.video.title}
+        <MediaActionMenu
+          item={{
+            ...context.video,
+            progress_position: context.video.position,
+            progress_completed: Number(context.video.position >= context.video.duration * 0.92)
+          }}
           position={context.position}
           returnFocus={context.anchor}
           onClose={() => setContext(undefined)}
-          actions={[
-            {
-              label: msg(
-                context.video.position > 0 && context.video.position < context.video.duration * 0.92
-                  ? 'Resume'
-                  : 'Play'
-              ),
-              icon: <Play />,
-              action: () => show(context.items, context.index)
-            },
+          favorite={context.video.liked}
+          onFavorite={() => onLike(context.video)}
+          onPlay={() => show(context.items, context.index)}
+          onDetails={() => setDialog({ kind: 'details', video: context.video })}
+          playlist={(id, _, close) => (
+            <div id={id} className="actions-list desktop-playlist-picker">
+              {lists.map(l => (
+                <button
+                  key={l.id}
+                  onClick={() => {
+                    close();
+                    edit('add', l, undefined, [context.video.id]);
+                  }}
+                >
+                  <ListBullets />
+                  {l.name}
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  close();
+                  setDialog({ kind: 'new', video: context.video });
+                }}
+              >
+                <Plus />
+                {msg('New playlist')}
+              </button>
+            </div>
+          )}
+          extra={[
             {
               label: msg('Play from beginning'),
               icon: <PlayCircle />,
@@ -1104,17 +1133,6 @@ export function App() {
               label: msg('Play as Shorts'),
               icon: <FilmStrip />,
               action: () => playShorts(context.items, context.index)
-            },
-            {
-              label: msg('Favorites'),
-              icon: <Heart />,
-              checked: context.video.liked,
-              action: () => onLike(context.video)
-            },
-            {
-              label: msg('Add to playlist'),
-              icon: <ListPlus />,
-              action: () => setDialog({ kind: 'pick', video: context.video })
             },
             ...(active
               ? [
@@ -1149,6 +1167,17 @@ export function App() {
                 <small>{[time(action.duration), readableSize(action.size)].join(' · ')}</small>
               </div>
             </div>
+          )}
+          {dialog.kind === 'details' && action && (
+            <>
+              <p className="path">
+                {action.filename} · {action.width} × {action.height}
+              </p>
+              <button className="btn primary" onClick={() => show([action], 0)}>
+                <Play />
+                {msg('Play')}
+              </button>
+            </>
           )}
           {dialog.kind === 'pick' && (
             <div className="actions-list">

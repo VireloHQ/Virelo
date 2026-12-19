@@ -48,7 +48,16 @@ unsafe extern "system" fn surface_input(
     let event = match msg {
         WM_NCHITTEST => return HTCLIENT as isize,
         WM_LBUTTONUP => "toggle",
-        WM_RBUTTONUP => "settings",
+        WM_RBUTTONUP => {
+            if let Some(win) = INPUT.get() {
+                let _ = win.emit_to(
+                    "main",
+                    "surface-context",
+                    [(l as i16) as i32, ((l >> 16) as i16) as i32],
+                );
+            }
+            return 0;
+        }
         WM_MOUSEWHEEL if ((w >> 16) as i16) > 0 => "louder",
         WM_MOUSEWHEEL if ((w >> 16) as i16) < 0 => "quieter",
         WM_MOUSEMOVE => {

@@ -38,7 +38,7 @@ export async function auditLibrary(page, root, media) {
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
   await local.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to playlist' }).click();
-  await page.locator('dialog .actions-list button').last().click();
+  await page.locator('.context-playlist-panel').getByRole('button', { name: 'New playlist' }).click();
   await page.locator('dialog input').fill('Saturday');
   await page.locator('dialog input').press('Enter');
   await page.locator('dialog').waitFor({ state: 'hidden' });
@@ -267,7 +267,12 @@ export async function auditController(page, root) {
     await page.locator('.resume-feature').waitFor();
     console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
     await button('Full Virelo').click();
-    await page.locator('.content').getByRole('button', { name: 'Connect to server' }).click();
+    await button('Open full library').waitFor();
+    assert.equal(
+      await page.locator('.content').getByRole('button', { name: 'Connect to server' }).count(),
+      0
+    );
+    await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
     const destination = page
       .locator('.connect-view .destination')
       .filter({ hasText: new URL(state.current.url).host });

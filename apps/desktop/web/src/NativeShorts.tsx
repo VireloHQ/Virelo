@@ -60,7 +60,7 @@ export function NativeShorts({
   error: string;
   retry: () => void;
   toggle: () => void;
-  onContext: () => void;
+  onContext: (x: number, y: number) => void;
 }) {
   const tracks = (kind: string) =>
     details.tracks
@@ -117,7 +117,7 @@ export function NativeShorts({
               aria-label={msg(state.paused ? 'Play' : 'Pause')}
               onContextMenu={event => {
                 event.preventDefault();
-                onContext();
+                onContext(event.clientX, event.clientY);
               }}
             >
               {!viewer && !ready && !error && <Art item={item} remote={remote} />}

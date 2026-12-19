@@ -121,6 +121,27 @@ try {
   await delay(350);
   timing.seekMs = Number(await theater.getAttribute('data-latency'));
   console.log('Paused seek', await seek.inputValue(), timing);
+  const picture = page.locator('.screen .video-surface');
+  const bounds = await picture.boundingBox();
+  await picture.click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Video actions' });
+  await menu.waitFor();
+  const position = await menu.boundingBox();
+  const pointer = bounds.x + bounds.width / 2;
+  assert.ok(Math.min(Math.abs(position.x - pointer), Math.abs(position.x + position.width - pointer)) < 24);
+  await menu.getByText('Settings', { exact: true }).click();
+  await page
+    .locator('.context-settings-menu:not([hidden])')
+    .getByText('Playback speed', { exact: true })
+    .waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  await page.keyboard.press('Shift+F10');
+  await menu.getByText('Rewind 10 seconds', { exact: true }).click();
+  await page.waitForFunction(() => Math.abs(Number(document.querySelector('.player-seek')?.value) - 5) < 0.5);
+  await page.keyboard.press('5');
+  console.log('PASS video context menu, pointer alignment, settings, keyboard and rewind');
   await page.keyboard.press('c');
   await page.locator('.player-panel .choice').first().click();
   await page.getByRole('option').nth(1).click();
