@@ -290,11 +290,16 @@ pub fn video_pointer(win: WebviewWindow) -> Option<(f64, f64)> {
     Some((pos.x - origin.x as f64, pos.y - origin.y as f64))
 }
 #[tauri::command]
-pub fn place(app: State<'_, App>, win: WebviewWindow, rect: Rect) -> Result<()> {
+pub fn place(
+    app: State<'_, App>,
+    win: WebviewWindow,
+    rect: Rect,
+    cutouts: Option<Vec<Rect>>,
+) -> Result<()> {
     if app.pip.active() {
         return Ok(());
     }
-    app.player.place(&win, rect)
+    app.player.place(&win, rect, cutouts.unwrap_or_default())
 }
 #[tauri::command]
 pub fn fullscreen(win: WebviewWindow, active: bool) -> Result<()> {

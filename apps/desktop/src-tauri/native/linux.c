@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <dlfcn.h>
+#include <math.h>
+#include "surface.h"
 
 typedef struct {
     GtkWidget *area, *layer, *host; GdkRectangle box;
@@ -182,28 +184,51 @@ bool surface_reparent(uintptr_t ptr,void *window) {
     g_signal_connect_after(content,"size-allocate",G_CALLBACK(layout),s);
     return true;
 }
-void surface_place(uintptr_t ptr, int x, int y, int w, int h,int radius) {
-    Surface *s = (Surface *)ptr;
-    if (w < 2 || h < 2) {gtk_widget_hide(s->host);return;}
-    int scale = gtk_widget_get_scale_factor(s->layer);
-    s->box=(GdkRectangle){x/scale,y/scale,w/scale,h/scale};
-    gtk_widget_queue_resize(s->layer);
-    gtk_widget_show_all(s->host);
-    gtk_widget_size_allocate(s->host,&s->box);
-    int r=MIN(radius/scale,MIN(s->box.width,s->box.height)/2);
-    if(r>0) {
-        cairo_region_t *shape=cairo_region_create_rectangle(&(cairo_rectangle_int_t){0,0,s->box.width,s->box.height});
-        for(int y=0;y<r;y++){
-            int trim=r;
-            while(trim>0 && (r-trim+1)*(r-trim+1)+(r-y)*(r-y)<=r*r) --trim;
-            for(int edge=0;edge<4;edge++){
-                cairo_rectangle_int_t corner={edge&1?s->box.width-trim:0,edge&2?s->box.height-1-y:y,trim,1};
-                cairo_region_subtract_rectangle(shape,&corner);
-            }
+static cairo_region_t *rounded_region(cairo_rectangle_int_t box, int radius) {
+    cairo_region_t *shape = cairo_region_create_rectangle(&box);
+    int r = MIN(radius, MIN(box.width, box.height) / 2);
+    for (int y = 0; y < r; y++) {
+        int trim = r;
+        while (trim > 0 && (r-trim+1)*(r-trim+1)+(r-y)*(r-y) <= r*r) --trim;
+        for (int edge = 0; edge < 4; edge++) {
+            cairo_rectangle_int_t corner = {
+                box.x + (edge & 1 ? box.width - trim : 0),
+                box.y + (edge & 2 ? box.height - 1 - y : y),
+                trim, 1
+            };
+            cairo_region_subtract_rectangle(shape, &corner);
         }
-        gtk_widget_shape_combine_region(s->host,shape);
-        cairo_region_destroy(shape);
-    } else gtk_widget_shape_combine_region(s->host,NULL);
+    }
+    return shape;
+}
+void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, size_t count) {
+    Surface *s = (Surface *)ptr;
+    if (rect.width < 2 || rect.height < 2) {gtk_widget_hide(s->host);return;}
+    int scale = gtk_widget_get_scale_factor(s->layer);
+    GdkRectangle box = {rect.x / scale, rect.y / scale, rect.width / scale, rect.height / scale};
+    if (!gtk_widget_get_visible(s->host) || !gdk_rectangle_equal(&box, &s->box)) {
+        s->box = box;
+        gtk_widget_queue_resize(s->layer);
+        gtk_widget_show_all(s->host);
+        gtk_widget_size_allocate(s->host, &s->box);
+    }
+    cairo_region_t *shape = NULL;
+    if (rect.radius > 0 || count > 0) {
+        shape = rounded_region((cairo_rectangle_int_t){0, 0, box.width, box.height}, rect.radius / scale);
+        for (size_t i = 0; i < count; i++) {
+            SurfaceRect hole = cutouts[i];
+            int left = (int)floor((double)hole.x / scale), top = (int)floor((double)hole.y / scale);
+            int right = (int)ceil((double)(hole.x + hole.width) / scale);
+            int bottom = (int)ceil((double)(hole.y + hole.height) / scale);
+            cairo_region_t *region = rounded_region(
+                (cairo_rectangle_int_t){left, top, right - left, bottom - top}, hole.radius / scale);
+            cairo_region_subtract(shape, region);
+            cairo_region_destroy(region);
+        }
+    }
+    gtk_widget_shape_combine_region(s->host, shape);
+    gtk_widget_input_shape_combine_region(s->host, shape);
+    if (shape) cairo_region_destroy(shape);
     if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
     queue_frame(s);
 }

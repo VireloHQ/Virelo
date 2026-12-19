@@ -5,7 +5,6 @@ import { ShortsViewport } from '@virelo/web-ui/components/ShortsViewport.tsx';
 import { ShortsTransport } from '@virelo/web-ui/components/ShortsTransport.tsx';
 import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
 import { Art } from './Library';
-import { CompactFrame } from './CompactPlayer';
 import { msg } from './i18n';
 import type { Details, Playing, Video } from './model';
 
@@ -34,12 +33,8 @@ export function NativeShorts({
   error,
   retry,
   toggle,
-  onContext,
-  session,
-  overlay
+  onContext
 }: {
-  session: RefObject<number>;
-  overlay: boolean;
   items: Video[];
   index: number;
   navigation: RefObject<((i: number) => void) | null>;
@@ -125,7 +120,6 @@ export function NativeShorts({
               }}
             >
               {!viewer && !ready && !error && <Art item={item} remote={remote} />}
-              {ready && overlay && !pip && <CompactFrame session={session} item={item} state={state} />}
               {error && (
                 <button className="btn" onClick={retry}>
                   {msg('Try again')}

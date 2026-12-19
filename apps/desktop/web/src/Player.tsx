@@ -1,6 +1,7 @@
 import { Choice } from './Choice';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CompactPlayer, CompactFrame } from './CompactPlayer';
+import { CompactPlayer } from './CompactPlayer';
+import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
 import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
@@ -142,26 +143,6 @@ export function Player({
   );
   const [pip, setPip] = useState(false);
   const [popup, setPopup] = useState(false);
-  // Native video is a sibling of the WebView. Composite the current decoder's
-  // frames beneath popovers only while a menu needs to overlap the picture.
-  useLayoutEffect(() => {
-    if (mini) return;
-    const sync = () =>
-      setPopup(
-        Boolean(
-          document.querySelector(
-            '.playback-settings-menu:not([hidden]),.player-volume-popover,.player-action-menu'
-          )
-        )
-      );
-    const observer = new MutationObserver(sync);
-    observer.observe(document.body, { childList: true });
-    document
-      .querySelectorAll('.playback-settings-menu')
-      .forEach(menu => observer.observe(menu, { attributeFilter: ['hidden'] }));
-    sync();
-    return () => observer.disconnect();
-  }, [mini, item.id]);
   useEffect(() => {
     onPipChange(pip);
     return () => onPipChange(false);
@@ -519,7 +500,8 @@ export function Player({
     }
     switch (input) {
       case 'toggle':
-        if (actions) {
+        if (actions || popup) {
+          surface.current?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
           setActions(undefined);
           break;
         }
@@ -688,6 +670,9 @@ export function Player({
     },
     []
   );
+  useLayoutEffect(() => () => {
+    void invoke('place', { rect: zero });
+  }, []);
   useLayoutEffect(() => {
     const el = surface.current;
     if (!el || pip) return;
@@ -698,17 +683,17 @@ export function Player({
       else movePlaybackFrame(el, previous.rect);
     }
     let raf = 0;
+    let previousPlacement = '';
     let disposed = false;
     const size = () => {
       if (disposed) return;
       const r = el.getBoundingClientRect(),
         scale = devicePixelRatio;
       lastBounds.current = { mini, rect: r };
-      if (mini && miniOverlay) return;
       const viewport = el.closest('.shorts-scroller');
       const inTransit = viewport && Math.abs(r.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
-        error || covered || inTransit || overlay || (shorts && !ready)
+        error || covered || inTransit || (mini && miniOverlay) || (shorts && !ready)
           ? zero
           : {
               x: Math.round(r.x * scale),
@@ -723,7 +708,14 @@ export function Player({
                     ? Math.round(15 * scale)
                     : 0
             };
-      void invoke('place', { rect });
+      const { cutouts, menuOpen } = popovers?.measure(r, scale) ?? { cutouts: [], menuOpen: false };
+      setPopup(menuOpen);
+      const placement = { rect, cutouts };
+      const key = JSON.stringify(placement);
+      if (key !== previousPlacement) {
+        previousPlacement = key;
+        void invoke('place', placement);
+      }
       if (el.getAnimations().some(a => a.id === 'virelo-playback-mode' && a.playState === 'running'))
         raf = requestAnimationFrame(size);
     };
@@ -732,6 +724,7 @@ export function Player({
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(size);
     };
+    const popovers = mini ? undefined : watchVideoPopovers(resize);
     const observer = new ResizeObserver(resize);
     observer.observe(el);
     const scroller = el.closest('.shorts-scroller');
@@ -741,6 +734,7 @@ export function Player({
     size();
     return () => {
       disposed = true;
+      popovers?.disconnect();
       observer.disconnect();
       scroller?.removeEventListener('scroll', resize);
       lastBounds.current = {
@@ -751,9 +745,8 @@ export function Player({
       };
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
-      void invoke('place', { rect: zero });
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, overlay, full]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
@@ -978,8 +971,6 @@ export function Player({
             select={choose}
             shuffled={queue.shuffled}
             toggleShuffle={() => setQueue(current => toggleQueueShuffle(current))}
-            session={session}
-            overlay={overlay}
             remote={remote}
             viewer={!!viewer}
             playlist={playlistName}
@@ -1049,7 +1040,6 @@ export function Player({
             onDoubleClick={toggleFull}
             tabIndex={0}
           >
-            {ready && overlay && !pip && <CompactFrame session={session} item={item} state={state} />}
             {pip && (
               <button
                 className="btn"

@@ -3,7 +3,9 @@
 param(
   [Parameter(Mandatory=$true)][int]$PlayerId,
   [Parameter(Mandatory=$true)][string]$OutputPath,
-  [switch]$Pip
+  [switch]$Pip,
+  [int]$OccludedX = -1,
+  [int]$OccludedY = -1
 )
 $ErrorActionPreference = 'Stop'
 $player = Get-Process -Id $PlayerId
@@ -19,6 +21,12 @@ public class PlayerShot {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect area);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] public static extern int GetWindowRgn(IntPtr window, IntPtr region);
+    [DllImport("gdi32.dll")] public static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("gdi32.dll")] public static extern bool PtInRegion(IntPtr region, int x, int y);
+    [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr objectHandle);
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int x,y,w,h; }
 }
 '@
@@ -34,6 +42,21 @@ if ($Pip) {
 }
 $rect = [PlayerShot+Rect]::new()
 if (![PlayerShot]::GetClientRect($window, [ref]$rect)) { throw 'No client area' }
+if (!$Pip -and $OccludedX -ge 0 -and $OccludedY -ge 0) {
+  $native = [PlayerShot]::FindWindowEx($window, [IntPtr]::Zero, 'Static', $null)
+  if ($native -eq [IntPtr]::Zero -or ![PlayerShot]::IsWindowVisible($native)) {
+    throw 'The native video was hidden to display the popover'
+  }
+  $region = [PlayerShot]::CreateRectRgn(0, 0, 0, 0)
+  try {
+    if ([PlayerShot]::GetWindowRgn($native, $region) -lt 2 -or [PlayerShot]::PtInRegion($region, $OccludedX, $OccludedY)) {
+      throw 'The native player covers the popover'
+    }
+    if (![PlayerShot]::PtInRegion($region, 30, 30)) { throw 'The popover masked the surrounding video' }
+  } finally {
+    [void][PlayerShot]::DeleteObject($region)
+  }
+}
 $image = [System.Drawing.Bitmap]::new($rect.w, $rect.h)
 try {
   $graphics = [System.Drawing.Graphics]::FromImage($image)

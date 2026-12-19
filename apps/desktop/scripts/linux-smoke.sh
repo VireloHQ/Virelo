@@ -23,11 +23,15 @@ sleep 1
 # Verify a video (saturated pixels) and a populated header (bright text)
 # independently. A successful decoder can still be hidden behind the WebView.
 ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/frame.rgb"
+# Open the custom menu with a native right click, over the moving picture.
+xdotool key Escape mousemove --window "$window" 400 240 click 3
+sleep 1
+ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/menu.rgb"
 width=$(xdotool getwindowgeometry --shell "$window" | sed -n 's/^WIDTH=//p')
-node --input-type=module - "$dir/frame.rgb" "$width" <<'JS'
+node --input-type=module - "$dir/frame.rgb" "$dir/menu.rgb" "$width" <<'JS'
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const pixels=readFileSync(process.argv[2]),width=Number(process.argv[3]);
+const pixels=readFileSync(process.argv[2]),menu=readFileSync(process.argv[3]),width=Number(process.argv[4]);
 let bright=0,colored=0;
 for(let i=0;i<pixels.length;i+=3){
   const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
@@ -37,4 +41,14 @@ for(let i=0;i<pixels.length;i+=3){
 assert(bright>30,'header controls visible');
 assert(colored>5000,'native picture visible');
 console.log('PASS native video and controls are visible');
+let popover=0,surrounding=0;
+for(let y=150;y<470;y++)for(let x=80;x<540;x++){
+  const i=(y*width+x)*3;
+  const [r,g,b]=menu.subarray(i,i+3);
+  if(x>=430&&y>=250&&y<340&&r===24&&g===24&&b===28)popover++;
+  if(x<300&&Math.max(r,g,b)-Math.min(r,g,b)>140)surrounding++;
+}
+assert(popover>1000,'the context menu is visible inside the native video bounds');
+assert(surrounding>1000,'video next to the context menu still renders');
+console.log('PASS the context menu and native video render together');
 JS

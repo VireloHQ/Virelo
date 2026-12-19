@@ -109,6 +109,42 @@ try {
   );
   const seek = page.locator('.player-seek');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 0.25);
+  const picture = page.locator('.screen .video-surface');
+  async function assertNativePopover(popup, name) {
+    await popup.and(page.locator('[data-over-native-video]')).waitFor();
+    const [video, box] = await Promise.all([picture.boundingBox(), popup.boundingBox()]);
+    const scale = await page.evaluate(() => devicePixelRatio);
+    const x = ((Math.max(video.x, box.x) + Math.min(video.x + video.width, box.x + box.width)) / 2 - video.x) * scale;
+    const y = ((Math.max(video.y, box.y) + Math.min(video.y + video.height, box.y + box.height)) / 2 - video.y) * scale;
+    let lastError;
+    for (let i = 0; i < 3; i++) {
+      try {
+        execFileSync('pwsh', [
+          '-NoProfile', '-File', join(desktop, 'scripts/check-native-frame.ps1'),
+          '-PlayerId', String(child.pid), '-OutputPath', join(root, name + '.png'),
+          '-OccludedX', String(Math.round(x)), '-OccludedY', String(Math.round(y))
+        ], { windowsHide: true, timeout: 25000, stdio: 'pipe' });
+        assert.equal(await picture.locator('canvas').count(), 0, name + ' keeps native playback');
+        return;
+      } catch (error) {
+        lastError = error;
+        await delay(150);
+      }
+    }
+    if (lastError.stderr) console.error(String(lastError.stderr));
+    throw lastError;
+  }
+  await page.getByRole('button', { name: 'Volume', exact: true }).click();
+  const volume = page.locator('.player-volume-popover');
+  const slider = volume.getByRole('slider', { name: 'Volume' });
+  await slider.waitFor();
+  const beforeAdjust = Number(await seek.inputValue());
+  await slider.press('ArrowDown');
+  await assertNativePopover(volume, 'native-volume');
+  await page.waitForFunction(start => Number(document.querySelector('.player-seek')?.value) > start + 0.5, beforeAdjust);
+  await slider.press('Escape');
+  await volume.waitFor({ state: 'detached' });
+  await picture.focus();
   await page.keyboard.press('Space');
   await delay(350);
   const paused = await seek.inputValue();
@@ -121,7 +157,6 @@ try {
   await delay(350);
   timing.seekMs = Number(await theater.getAttribute('data-latency'));
   console.log('Paused seek', await seek.inputValue(), timing);
-  const picture = page.locator('.screen .video-surface');
   const bounds = await picture.boundingBox();
   await picture.click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Video actions' });
@@ -129,6 +164,7 @@ try {
   const position = await menu.boundingBox();
   const pointer = bounds.x + bounds.width / 2;
   assert.ok(Math.min(Math.abs(position.x - pointer), Math.abs(position.x + position.width - pointer)) < 24);
+  await assertNativePopover(menu, 'native-context');
   await menu.getByText('Settings', { exact: true }).click();
   await page
     .locator('.context-settings-menu:not([hidden])')

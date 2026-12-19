@@ -28,6 +28,7 @@ fn main() {
                 .flag("-fobjc-arc")
                 .flag("-Wno-deprecated-declarations");
             println!("cargo:rustc-link-lib=framework=Cocoa");
+            println!("cargo:rustc-link-lib=framework=CoreGraphics");
             println!("cargo:rustc-link-lib=framework=QuartzCore");
             println!("cargo:rustc-link-lib=framework=OpenGL");
             println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Resources/runtime/mpv");

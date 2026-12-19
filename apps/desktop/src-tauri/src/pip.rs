@@ -22,13 +22,16 @@ pub fn resize(win: &WebviewWindow) {
     if let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) {
         let inset = (4. * scale).round() as i32;
         let bar = (38. * scale).round() as i32;
-        app.player.surface.place(Rect {
-            x: inset,
-            y: bar,
-            width: size.width as i32 - inset * 2,
-            height: size.height as i32 - bar - inset,
-            radius: (9. * scale) as i32,
-        });
+        app.player.surface.place(
+            Rect {
+                x: inset,
+                y: bar,
+                width: size.width as i32 - inset * 2,
+                height: size.height as i32 - bar - inset,
+                radius: (9. * scale) as i32,
+            },
+            Vec::new(),
+        );
     }
 }
 

@@ -46,7 +46,7 @@
   border-radius:9px 9px 0 0;
 }
 .theater[hidden] {display:none!important;}
-.theater .video-surface canvas, .theater.mini .video-stage canvas {
+.theater.mini .video-stage canvas {
   display:block;
   width:100%;
   height:100%;
@@ -54,6 +54,16 @@
   inset:0;
   object-fit:contain;
 }
+/* The WebView has no video pixels behind these popovers. Their opaque
+   backgrounds match the bounds exposed by the native surface. */
+:is(.player-volume-popover,.playback-settings-menu,.context-popover,.context-playlist-panel,.player-action-menu-panel)[data-over-native-video] {
+  background: #18181c;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  transition-property: opacity;
+}
+:is(.context-popover,.playback-settings-menu)[data-over-native-video]::after { display: none; }
 .theater.mini .miniplayer-controls {position:relative}
 .theater.mini .miniplayer-meta {min-width:0;}
 .theater.mini .player-seek {accent-color:var(--accent);}

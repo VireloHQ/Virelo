@@ -9,6 +9,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include "renderer.h"
+#include "surface.h"
 
 @interface VireloSurface : NSOpenGLView {
 @public
@@ -17,11 +18,19 @@
     atomic_bool pending;
     NSTrackingArea *tracking;
     NSTimeInterval lastMotion;
+    NSArray<NSValue *> *inputCutouts;
 }
 @end
 @implementation VireloSurface
 - (BOOL)isOpaque {return YES;}
 - (BOOL)acceptsFirstResponder {return NO;}
+- (NSView *)hitTest:(NSPoint)point {
+    NSPoint local = [self convertPoint:point fromView:self.superview];
+    for (NSValue *value in inputCutouts) {
+        if (NSPointInRect(local, value.rectValue)) return nil;
+    }
+    return [super hitTest:point];
+}
 - (void)mouseDown:(NSEvent *)event {input(event.clickCount==2 ? "fullscreen" : "toggle");}
 - (void)rightMouseDown:(NSEvent *)event {input("settings");}
 - (void)scrollWheel:(NSEvent *)event {
@@ -41,7 +50,9 @@
     NSSize size = [self convertRectToBacking:self.bounds].size;
     if (!context) {glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);}
     else{
-        mpv_opengl_fbo fbo={0,(int)size.width,(int)size.height,0};
+        GLint buffer;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &buffer);
+        mpv_opengl_fbo fbo={buffer,(int)size.width,(int)size.height,0};
         int flip=1, wait=0;
         mpv_render_param params[]={{MPV_RENDER_PARAM_OPENGL_FBO,&fbo},
             {MPV_RENDER_PARAM_FLIP_Y,&flip},{MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME,&wait},{0}};
@@ -67,6 +78,7 @@ uintptr_t surface_new(void *window, void (*callback)(const char *)){
     NSOpenGLPixelFormat *format=[[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
     VireloSurface *view=[[VireloSurface alloc] initWithFrame:NSMakeRect(0,0,1,1) pixelFormat:format];
     if (!view) return 0;
+    view.wantsLayer=YES;
     view.wantsBestResolutionOpenGLSurface=YES;
     view.hidden=YES;
     view->input=callback;
@@ -83,18 +95,67 @@ bool surface_reparent(uintptr_t ptr,void *window) {
     [view.openGLContext update];
     return true;
 }
-void surface_place(uintptr_t ptr,int x,int y,int w,int h,int radius){
+static void apply_cutouts(VireloSurface *view, SurfaceRect rect, const SurfaceRect *cutouts, size_t count) {
+    view->inputCutouts = nil;
+    if (count == 0) {
+        view.layer.mask = nil;
+        return;
+    }
+    // Only the alpha mask is rasterized, and only when the menu geometry
+    // changes. The OpenGL video remains on the native drawable.
+    CGContextRef mask = CGBitmapContextCreate(NULL, rect.width, rect.height, 8, 0, NULL, kCGImageAlphaOnly);
+    if (!mask) {
+        view.layer.mask = nil;
+        return;
+    }
+    CGContextFillRect(mask, CGRectMake(0, 0, rect.width, rect.height));
+    CGContextSetBlendMode(mask, kCGBlendModeClear);
+    CGFloat scale = view.window.backingScaleFactor;
+    NSMutableArray<NSValue *> *input = [NSMutableArray arrayWithCapacity:count];
+    for (size_t i = 0; i < count; ++i) {
+        SurfaceRect hole = cutouts[i];
+        CGRect box = CGRectMake(hole.x, rect.height - hole.y - hole.height, hole.width, hole.height);
+        CGFloat radius = MIN(hole.radius, MIN(hole.width, hole.height) / 2.0);
+        CGPathRef path = CGPathCreateWithRoundedRect(box, radius, radius, NULL);
+        CGContextAddPath(mask, path);
+        CGContextFillPath(mask);
+        CGPathRelease(path);
+        CGFloat y = view.isFlipped ? hole.y : CGRectGetMinY(box);
+        [input addObject:[NSValue valueWithRect:NSMakeRect(hole.x / scale, y / scale,
+            hole.width / scale, hole.height / scale)]];
+    }
+    CGImageRef image = CGBitmapContextCreateImage(mask);
+    CGContextRelease(mask);
+    if (!image) {
+        view.layer.mask = nil;
+        return;
+    }
+    CALayer *layer = [CALayer layer];
+    layer.frame = view.layer.bounds;
+    layer.contents = (__bridge id)image;
+    CGImageRelease(image);
+    view.layer.mask = layer;
+    view->inputCutouts = input;
+}
+void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, size_t count){
     VireloSurface *view=(__bridge VireloSurface *)(void *)ptr;
-    if(w<2||h<2){view.hidden=YES;return;}
+    if(rect.width<2||rect.height<2){view.hidden=YES;return;}
     NSView *parent=view.superview;
-    NSRect box=[parent convertRectFromBacking:NSMakeRect(x,y,w,h)];
+    NSRect box=[parent convertRectFromBacking:NSMakeRect(rect.x,rect.y,rect.width,rect.height)];
     if(!parent.isFlipped) box.origin.y=NSHeight(parent.bounds)-NSMaxY(box);
-    view.frame=box;
-    view.layer.cornerRadius=radius/view.window.backingScaleFactor;
-    view.layer.masksToBounds=radius>0;
+    BOOL resized = !NSEqualRects(view.frame, box) || view.hidden;
+    if (resized) view.frame=box;
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    view.layer.cornerRadius=rect.radius/view.window.backingScaleFactor;
+    view.layer.masksToBounds=rect.radius>0;
+    apply_cutouts(view, rect, cutouts, count);
+    [CATransaction commit];
     view.hidden=NO;
-    [view.openGLContext update];
-    [view setNeedsDisplay:YES];
+    if (resized) {
+        [view.openGLContext update];
+        [view setNeedsDisplay:YES];
+    }
 }
 bool surface_attach(uintptr_t ptr,uintptr_t mpv,const uintptr_t *functions) {
     load_renderer(functions);

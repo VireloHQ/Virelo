@@ -358,9 +358,10 @@ impl Player {
     pub fn send(&self, action: Action) -> Result<()> {
         self.channel.send(action).map_err(|_| "engine-init".into())
     }
-    pub fn place(&self, win: &WebviewWindow, rect: Rect) -> Result<()> {
+    pub fn place(&self, win: &WebviewWindow, rect: Rect, cutouts: Vec<Rect>) -> Result<()> {
         let size = win.inner_size().map_err(|_| "surface")?;
-        self.surface.place(rect.constrain(size.width, size.height));
+        let rect = rect.constrain(size.width, size.height);
+        self.surface.place(rect, rect.cutouts(cutouts));
         Ok(())
     }
 }

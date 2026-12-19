@@ -1,10 +1,11 @@
 //! The player occupies a reserved rectangle in the client area. The webview
-//! handles controls. The mini overlay alone requests a bounded RGBA preview.
+//! handles controls. Popovers subtract their shape from the native surface.
 use crate::Result;
 use std::ffi::c_void;
 use tauri::WebviewWindow;
 
-#[derive(serde::Deserialize, Clone, Copy)]
+#[repr(C)]
+#[derive(serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,
@@ -26,10 +27,47 @@ impl Rect {
             radius: self.radius.clamp(0, 128),
         }
     }
+
+    pub fn cutouts(self, candidates: Vec<Self>) -> Vec<Self> {
+        // Keep the original corners at the video edge and bound offscreen
+        // coordinates before handing them to the platform drawing APIs.
+        candidates
+            .into_iter()
+            .take(16)
+            .filter(|r| {
+                r.width > 0
+                    && r.height > 0
+                    && r.x < self.width
+                    && r.y < self.height
+                    && r.x.saturating_add(r.width) > 0
+                    && r.y.saturating_add(r.height) > 0
+            })
+            .map(|r| {
+                let x = r.x.max(-4096);
+                let y = r.y.max(-4096);
+                Self {
+                    x,
+                    y,
+                    width: r
+                        .x
+                        .saturating_add(r.width)
+                        .min(self.width.saturating_add(4096))
+                        - x,
+                    height: r
+                        .y
+                        .saturating_add(r.height)
+                        .min(self.height.saturating_add(4096))
+                        - y,
+                    radius: r.radius.clamp(0, 128),
+                }
+            })
+            .collect()
+    }
 }
 #[cfg(windows)]
 pub struct Surface {
     pub id: u32,
+    bounds: std::sync::Mutex<Option<Rect>>,
 }
 // In embedded mode mpv may return HTTRANSPARENT, leaving the parent
 // surface as the mouse target. Handle only messages delivered to that HWND.
@@ -111,7 +149,10 @@ impl Surface {
             return Err("surface".into());
         }
         // libmpv wid expects the unsigned low 32 bits of the HWND.
-        Ok(Self { id: handle as u32 })
+        Ok(Self {
+            id: handle as u32,
+            bounds: std::sync::Mutex::new(None),
+        })
     }
     pub fn reparent(&self, win: &WebviewWindow) -> Result<()> {
         use windows_sys::Win32::UI::WindowsAndMessaging::{SetParent, ShowWindow, SW_HIDE};
@@ -123,38 +164,71 @@ impl Surface {
                 return Err("surface".into());
             }
         }
+        if let Ok(mut bounds) = self.bounds.lock() {
+            *bounds = None;
+        }
         Ok(())
     }
-    pub fn place(&self, r: Rect) {
+    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let hwnd = self.id as usize as *mut c_void;
+        let moved = self
+            .bounds
+            .lock()
+            .map(|mut bounds| bounds.replace(r) != Some(r))
+            .unwrap_or(true);
         unsafe {
             if r.width < 2 || r.height < 2 {
-                ShowWindow(hwnd, SW_HIDE);
+                if moved {
+                    ShowWindow(hwnd, SW_HIDE);
+                }
             } else {
                 // CSS cannot clip the native child HWND. Windows owns the
                 // region after a successful call, including on replacement.
                 use windows_sys::Win32::Graphics::Gdi::{
-                    CreateRoundRectRgn, DeleteObject, SetWindowRgn,
+                    CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn,
+                    RGN_DIFF,
                 };
                 let d = (r.radius * 2).min(r.width).min(r.height);
                 let region = if d > 0 {
                     CreateRoundRectRgn(0, 0, r.width + 1, r.height + 1, d, d)
+                } else if !cutouts.is_empty() {
+                    CreateRectRgn(0, 0, r.width, r.height)
                 } else {
                     std::ptr::null_mut()
                 };
+                if !region.is_null() {
+                    for cutout in cutouts {
+                        let diameter = (cutout.radius * 2).min(cutout.width).min(cutout.height);
+                        let right = cutout.x + cutout.width;
+                        let bottom = cutout.y + cutout.height;
+                        let hole = if diameter > 0 {
+                            CreateRoundRectRgn(
+                                cutout.x, cutout.y, right, bottom, diameter, diameter,
+                            )
+                        } else {
+                            CreateRectRgn(cutout.x, cutout.y, right, bottom)
+                        };
+                        if !hole.is_null() {
+                            CombineRgn(region, region, hole, RGN_DIFF);
+                            DeleteObject(hole);
+                        }
+                    }
+                }
                 if SetWindowRgn(hwnd, region, 1) == 0 && !region.is_null() {
                     DeleteObject(region);
                 }
-                SetWindowPos(
-                    hwnd,
-                    HWND_TOP,
-                    r.x,
-                    r.y,
-                    r.width,
-                    r.height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
+                if moved {
+                    SetWindowPos(
+                        hwnd,
+                        HWND_TOP,
+                        r.x,
+                        r.y,
+                        r.width,
+                        r.height,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                }
             }
         }
     }
@@ -172,7 +246,7 @@ pub struct Surface {
 #[cfg(not(windows))]
 extern "C" {
     fn surface_new(window: *mut c_void, callback: extern "C" fn(*const std::ffi::c_char)) -> usize;
-    fn surface_place(id: usize, x: i32, y: i32, w: i32, h: i32, radius: i32);
+    fn surface_place(id: usize, rect: Rect, cutouts: *const Rect, count: usize);
     fn surface_reparent(id: usize, window: *mut c_void) -> bool;
     fn surface_attach(id: usize, mpv: usize, functions: *const usize) -> bool;
     fn surface_detach(id: usize);
@@ -205,10 +279,10 @@ impl Surface {
             win: win.clone(),
         })
     }
-    pub fn place(&self, r: Rect) {
+    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) {
         let id = self.id;
         let _ = self.win.run_on_main_thread(move || unsafe {
-            surface_place(id, r.x, r.y, r.width, r.height, r.radius)
+            surface_place(id, r, cutouts.as_ptr(), cutouts.len())
         });
     }
     pub fn reparent(&self, win: &WebviewWindow) -> Result<()> {
