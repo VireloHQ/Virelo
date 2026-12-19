@@ -22,7 +22,7 @@ pub fn resize(win: &WebviewWindow) {
     if let (Ok(size), Ok(scale)) = (win.inner_size(), win.scale_factor()) {
         let inset = (4. * scale).round() as i32;
         let bar = (38. * scale).round() as i32;
-        app.player.surface.place(
+        let _ = app.player.surface.place(
             Rect {
                 x: inset,
                 y: bar,

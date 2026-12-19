@@ -264,6 +264,10 @@
   --muted-2: var(--muted);
   --surface-3: #29292f;
 }
+.theater[data-pip=false] > .playback-queue[data-layout='vertical']:not([data-video-clear='vertical']),
+.theater[data-pip=false] > .playback-queue[data-layout='horizontal']:not([data-video-clear='horizontal']) {
+  visibility: hidden;
+}
 .theater > .playback-queue[data-layout='vertical'] {
   width: clamp(315px, 29vw, 420px);
   border-left: 1px solid var(--line);

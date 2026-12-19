@@ -266,8 +266,51 @@ try {
   await page.locator('.shell[data-collapsed=false]').waitFor();
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await page.locator('.shell[data-collapsed=true]').waitFor();
-  await page.getByRole('button', { name: 'Show queue', exact: true }).click();
-  await page.locator('.playback-queue').waitFor();
+  const queue = page.locator('.theater > .playback-queue');
+  async function checkQueuePlacement(open, layout) {
+    // Slow down the compositor response to reproduce the native video covering
+    // controls before the WebView receives confirmation of the new bounds.
+    const gate = await page.evaluateHandle(() => {
+      const url = window.__TAURI_INTERNALS__.convertFileSrc('place', 'ipc');
+      const fetch = window.fetch;
+      let count = 0;
+      let unblock;
+      const wait = new Promise(resolve => { unblock = resolve; });
+      window.fetch = (...args) => {
+        if (args[0] !== url) return fetch(...args);
+        count++;
+        return wait.then(() => fetch(...args));
+      };
+      return {
+        get count() { return count; },
+        release() { window.fetch = fetch; unblock(); }
+      };
+    });
+    try {
+      await open();
+      await queue.and(page.locator('[data-layout="' + layout + '"]')).waitFor({ state: 'attached' });
+      await page.waitForFunction(gate => gate.count > 0, gate);
+      await delay(300);
+      assert.equal(await queue.isVisible(), false, 'the queue waits for the native video to move');
+    } finally {
+      await gate.evaluate(gate => gate.release());
+      await gate.dispose();
+    }
+    await queue.waitFor();
+    const box = await queue.boundingBox();
+    const scale = await page.evaluate(() => devicePixelRatio);
+    const bounds = [box.x, box.y, box.x + box.width, box.y + box.height]
+      .map(value => Math.round(value * scale)).join(',');
+    execFileSync('pwsh', [
+      '-NoProfile', '-File', join(desktop, 'scripts/check-native-frame.ps1'),
+      '-PlayerId', String(child.pid), '-OutputPath', join(root, 'queue-' + layout + '.png'),
+      '-QueueBounds', bounds
+    ], { windowsHide: true, timeout: 25000, stdio: 'inherit' });
+  }
+  await checkQueuePlacement(() => page.getByRole('button', { name: 'Show queue', exact: true }).click(), 'vertical');
+  await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use horizontal queue' }).click(), 'horizontal');
+  await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use vertical queue' }).click(), 'vertical');
+  console.log('PASS native video stays clear of both queue layouts even when placement is delayed');
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
   await page.getByRole('button', { name: 'Picture in Picture', exact: true }).click();
   const pip = await pipWindow;

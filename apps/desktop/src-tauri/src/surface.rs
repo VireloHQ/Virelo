@@ -169,14 +169,12 @@ impl Surface {
         }
         Ok(())
     }
-    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) {
+    // Called on the GUI thread, including when the PiP window is resized.
+    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) -> Result<()> {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let hwnd = self.id as usize as *mut c_void;
-        let moved = self
-            .bounds
-            .lock()
-            .map(|mut bounds| bounds.replace(r) != Some(r))
-            .unwrap_or(true);
+        let previous = self.bounds.lock().map_err(|_| "surface")?.take();
+        let moved = previous != Some(r);
         unsafe {
             if r.width < 2 || r.height < 2 {
                 if moved {
@@ -218,8 +216,8 @@ impl Surface {
                 if SetWindowRgn(hwnd, region, 1) == 0 && !region.is_null() {
                     DeleteObject(region);
                 }
-                if moved {
-                    SetWindowPos(
+                if moved
+                    && SetWindowPos(
                         hwnd,
                         HWND_TOP,
                         r.x,
@@ -227,10 +225,14 @@ impl Surface {
                         r.width,
                         r.height,
                         SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                    );
+                    ) == 0
+                {
+                    return Err("surface".into());
                 }
             }
         }
+        *self.bounds.lock().map_err(|_| "surface")? = Some(r);
+        Ok(())
     }
     pub fn attach(&self, _: *mut c_void, _: &libloading::Library) -> Result<()> {
         Ok(())
@@ -279,11 +281,10 @@ impl Surface {
             win: win.clone(),
         })
     }
-    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) {
-        let id = self.id;
-        let _ = self.win.run_on_main_thread(move || unsafe {
-            surface_place(id, r, cutouts.as_ptr(), cutouts.len())
-        });
+    // Called on the GUI thread, including when the PiP window is resized.
+    pub fn place(&self, r: Rect, cutouts: Vec<Rect>) -> Result<()> {
+        unsafe { surface_place(self.id, r, cutouts.as_ptr(), cutouts.len()) };
+        Ok(())
     }
     pub fn reparent(&self, win: &WebviewWindow) -> Result<()> {
         #[cfg(target_os = "linux")]

@@ -5,6 +5,7 @@ import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
 import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
+import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
 import {
   ArrowLeft,
   ListPlus,
@@ -92,6 +93,17 @@ const empty: Details = {
   container: ''
 };
 const zero = { x: 0, y: 0, width: 0, height: 0 };
+type VideoRect = typeof zero & { radius?: number };
+let placingVideo = Promise.resolve();
+function placeVideo(rect: VideoRect, cutouts: VideoRect[], isCurrent = () => true) {
+  const placed = placingVideo.then(async () => {
+    if (!isCurrent()) return false;
+    await invoke('place', { rect, cutouts });
+    return true;
+  });
+  placingVideo = placed.then(() => {}, () => {});
+  return placed;
+}
 let nextSession = 0;
 function trackName(track: Track) {
   return [
@@ -236,6 +248,7 @@ export function Player({
   const showQueue = !mini && !pane && (full ? fullscreenQueue : queueOpen);
   const theater = useRef<HTMLDivElement>(null);
   const [movingQueue, setMovingQueue] = useState(false);
+  const queueLayout = useQueueLayout(state => state.layout);
   const queueMotion = useRef<Animation | null>(null);
   const renderQueue = showQueue || (movingQueue && !mini && !pane);
   useLayoutEffect(() => {
@@ -248,20 +261,18 @@ export function Player({
       return;
     }
     panel.inert = !showQueue;
-    // Animate the occupied space so the native surface resizes with the queue.
+    // Keep the panel's layout space reserved until its exit completes.
     if (queueMotion.current) {
       queueMotion.current.reverse();
       return;
     }
     const vertical = panel.dataset.layout === 'vertical';
-    const bounds = panel.getBoundingClientRect();
     const style = getComputedStyle(panel);
     const slide = panel.animate(
       [
-        { marginRight: '0px', marginBottom: '0px', opacity: 1 },
+        { clipPath: 'inset(0 0 0 0)', opacity: 1 },
         {
-          marginRight: vertical ? -bounds.width + 'px' : '0px',
-          marginBottom: vertical ? '0px' : -bounds.height + 'px',
+          clipPath: vertical ? 'inset(0 0 0 100%)' : 'inset(100% 0 0 0)',
           opacity: 0
         }
       ],
@@ -273,6 +284,10 @@ export function Player({
       }
     );
     queueMotion.current = slide;
+    if (showQueue && panel.dataset.videoClear !== panel.dataset.layout) {
+      slide.pause();
+      slide.currentTime = 0;
+    }
     slide.onfinish = () => {
       if (queueMotion.current !== slide) return;
       queueMotion.current = null;
@@ -671,8 +686,9 @@ export function Player({
     []
   );
   useLayoutEffect(() => () => {
-    void invoke('place', { rect: zero });
+    void placeVideo(zero, []).catch(() => {});
   }, []);
+  const lastNativeRect = useRef<VideoRect>(zero);
   useLayoutEffect(() => {
     const el = surface.current;
     if (!el || pip) return;
@@ -684,22 +700,35 @@ export function Player({
     }
     let raf = 0;
     let previousPlacement = '';
+    let placementRevision = 0;
     let disposed = false;
+    const panel = dock.querySelector<HTMLElement>(':scope > .playback-queue');
+    function clearOfQueue(rect: VideoRect) {
+      if (!panel || !rect.width || !rect.height) return true;
+      const bounds = panel.getBoundingClientRect();
+      const scale = devicePixelRatio;
+      return rect.x + rect.width <= Math.round(bounds.left * scale) ||
+        rect.y + rect.height <= Math.round(bounds.top * scale) ||
+        rect.x >= Math.round(bounds.right * scale) ||
+        rect.y >= Math.round(bounds.bottom * scale);
+    }
     const size = () => {
       if (disposed) return;
       const r = el.getBoundingClientRect(),
         scale = devicePixelRatio;
       lastBounds.current = { mini, rect: r };
+      const x = Math.round(r.left * scale);
+      const y = Math.round(r.top * scale);
       const viewport = el.closest('.shorts-scroller');
       const inTransit = viewport && Math.abs(r.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
         error || covered || inTransit || (mini && miniOverlay) || (shorts && !ready)
           ? zero
           : {
-              x: Math.round(r.x * scale),
-              y: Math.round(r.y * scale),
-              width: Math.round(r.width * scale),
-              height: Math.round((r.height - (mini ? 5 : 0)) * scale),
+              x,
+              y,
+              width: Math.round(r.right * scale) - x,
+              height: Math.round((r.bottom - (mini ? 5 : 0)) * scale) - y,
               radius: mini
                 ? Math.round(9 * scale)
                 : shorts
@@ -712,9 +741,21 @@ export function Player({
       setPopup(menuOpen);
       const placement = { rect, cutouts };
       const key = JSON.stringify(placement);
+      if (panel && !clearOfQueue(lastNativeRect.current)) delete panel.dataset.videoClear;
       if (key !== previousPlacement) {
         previousPlacement = key;
-        void invoke('place', placement);
+        const revision = ++placementRevision;
+        const current = () => !disposed && revision === placementRevision;
+        void placeVideo(rect, cutouts, current).then(applied => {
+          if (!applied) return;
+          lastNativeRect.current = rect;
+          if (current() && panel && clearOfQueue(rect)) {
+            panel.dataset.videoClear = panel.dataset.layout;
+            if (queueMotion.current?.playState === 'paused') queueMotion.current.play();
+          }
+        }).catch(() => {
+          if (current()) previousPlacement = '';
+        });
       }
       if (el.getAnimations().some(a => a.id === 'virelo-playback-mode' && a.playState === 'running'))
         raf = requestAnimationFrame(size);
@@ -725,8 +766,10 @@ export function Player({
       raf = requestAnimationFrame(size);
     };
     const popovers = mini ? undefined : watchVideoPopovers(resize);
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(size);
     observer.observe(el);
+    observer.observe(dock);
+    if (panel) observer.observe(panel);
     const scroller = el.closest('.shorts-scroller');
     scroller?.addEventListener('scroll', resize);
     el.getAnimations().forEach(a => void a.finished.then(resize, () => {}));
@@ -746,7 +789,7 @@ export function Player({
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;

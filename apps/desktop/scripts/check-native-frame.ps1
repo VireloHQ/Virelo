@@ -5,7 +5,8 @@ param(
   [Parameter(Mandatory=$true)][string]$OutputPath,
   [switch]$Pip,
   [int]$OccludedX = -1,
-  [int]$OccludedY = -1
+  [int]$OccludedY = -1,
+  [string]$QueueBounds
 )
 $ErrorActionPreference = 'Stop'
 $player = Get-Process -Id $PlayerId
@@ -21,6 +22,9 @@ public class PlayerShot {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect area);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect area);
+    [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point origin);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] public static extern int GetWindowRgn(IntPtr window, IntPtr region);
@@ -28,9 +32,11 @@ public class PlayerShot {
     [DllImport("gdi32.dll")] public static extern bool PtInRegion(IntPtr region, int x, int y);
     [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr objectHandle);
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int x,y,w,h; }
+    [StructLayout(LayoutKind.Sequential)] public struct Point { public int x,y; }
 }
 '@
 $window = $player.MainWindowHandle
+[void][PlayerShot]::SetThreadDpiAwarenessContext([IntPtr](-4))
 if ($Pip) {
   $window = [IntPtr]::Zero
   do {
@@ -42,6 +48,25 @@ if ($Pip) {
 }
 $rect = [PlayerShot+Rect]::new()
 if (![PlayerShot]::GetClientRect($window, [ref]$rect)) { throw 'No client area' }
+$headerTop = 0
+$headerLeft = 0
+$headerRight = $rect.w
+if ($QueueBounds) {
+  $native = [PlayerShot]::FindWindowEx($window, [IntPtr]::Zero, 'Static', $null)
+  $video = [PlayerShot+Rect]::new()
+  $origin = [PlayerShot+Point]::new()
+  if (![PlayerShot]::IsWindowVisible($native) -or
+      ![PlayerShot]::GetWindowRect($native, [ref]$video) -or
+      ![PlayerShot]::ClientToScreen($window, [ref]$origin)) { throw 'No visible native video' }
+  $left, $top, $right, $bottom = $QueueBounds.Split(',') | ForEach-Object { [int]$_ }
+  $headerTop = $top
+  $headerLeft = $left
+  $headerRight = $right
+  if ($video.x -lt ($origin.x + $right) -and $video.w -gt ($origin.x + $left) -and
+      $video.y -lt ($origin.y + $bottom) -and $video.h -gt ($origin.y + $top)) {
+    throw 'The native video overlaps the queue'
+  }
+}
 if (!$Pip -and $OccludedX -ge 0 -and $OccludedY -ge 0) {
   $native = [PlayerShot]::FindWindowEx($window, [IntPtr]::Zero, 'Static', $null)
   if ($native -eq [IntPtr]::Zero -or ![PlayerShot]::IsWindowVisible($native)) {
@@ -73,7 +98,8 @@ try {
   for ($y = 0; $y -lt $rect.h; $y+=4) {
     for ($x = 0; $x -lt $rect.w; $x+=4) {
       $pixel = $image.GetPixel($x, $y)
-      if ($y -lt 80 -and $pixel.R -gt 170 -and $pixel.G -gt 170 -and $pixel.B -gt 170) { $bright++ }
+      if ($y -ge $headerTop -and $y -lt ($headerTop + 80) -and $x -ge $headerLeft -and
+          $x -lt $headerRight -and $pixel.R -gt 170 -and $pixel.G -gt 170 -and $pixel.B -gt 170) { $bright++ }
       if ([Math]::Abs(([int]$pixel.R) - ([int]$pixel.B)) -gt 135) { $saturated++ }
     }
   }

@@ -290,16 +290,23 @@ pub fn video_pointer(win: WebviewWindow) -> Option<(f64, f64)> {
     Some((pos.x - origin.x as f64, pos.y - origin.y as f64))
 }
 #[tauri::command]
-pub fn place(
-    app: State<'_, App>,
-    win: WebviewWindow,
-    rect: Rect,
-    cutouts: Option<Vec<Rect>>,
-) -> Result<()> {
-    if app.pip.active() {
-        return Ok(());
-    }
-    app.player.place(&win, rect, cutouts.unwrap_or_default())
+pub async fn place(win: WebviewWindow, rect: Rect, cutouts: Option<Vec<Rect>>) -> Result<()> {
+    // The caller reveals adjacent controls after the native bounds are applied.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let target = win.clone();
+    win.run_on_main_thread(move || {
+        let app = target.state::<App>();
+        let result = if app.pip.active() {
+            Ok(())
+        } else {
+            app.player.place(&target, rect, cutouts.unwrap_or_default())
+        };
+        let _ = tx.send(result);
+    })
+    .map_err(|_| "surface")?;
+    tauri::async_runtime::spawn_blocking(move || rx.recv().map_err(|_| "surface")?)
+        .await
+        .map_err(|_| "surface")?
 }
 #[tauri::command]
 pub fn fullscreen(win: WebviewWindow, active: bool) -> Result<()> {

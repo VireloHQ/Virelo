@@ -361,7 +361,6 @@ impl Player {
     pub fn place(&self, win: &WebviewWindow, rect: Rect, cutouts: Vec<Rect>) -> Result<()> {
         let size = win.inner_size().map_err(|_| "surface")?;
         let rect = rect.constrain(size.width, size.height);
-        self.surface.place(rect, rect.cutouts(cutouts));
-        Ok(())
+        self.surface.place(rect, rect.cutouts(cutouts))
     }
 }
