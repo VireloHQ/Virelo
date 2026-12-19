@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowsClockwise,
@@ -485,7 +486,7 @@ export function App() {
                     <button
                       className="icon"
                       onClick={add}
-                      title={msg('Add folder')}
+                      data-tip={msg('Add folder')}
                       aria-label={msg('Add folder')}
                     >
                       <Plus />
@@ -497,7 +498,7 @@ export function App() {
                     <button
                       aria-current={folder === f.id ? 'page' : undefined}
                       key={f.id}
-                      title={f.name}
+                      aria-label={f.name}
                       onClick={() => go('library', f.id)}
                     >
                       <FolderOpen />
@@ -547,10 +548,11 @@ export function App() {
         </aside>
         <div className="workspace">
           <div className="top">
-            <label className="search-bar">
+            <div className="search-bar">
               <MagnifyingGlass />
               <input
                 ref={input}
+                aria-label={msg('Search videos')}
                 type="search"
                 placeholder={msg('Search videos')}
                 value={search}
@@ -560,14 +562,26 @@ export function App() {
                 }}
               />
               {!search && <kbd>{navigator.userAgent.includes('Macintosh') ? '⌘ F' : 'Ctrl F'}</kbd>}
-            </label>
+              {search && (
+                <button
+                  className="icon"
+                  aria-label={msg('Clear search')}
+                  onClick={() => {
+                    setSearch('');
+                    input.current?.focus();
+                  }}
+                >
+                  <X />
+                </button>
+              )}
+            </div>
             {scan !== undefined && (
               <span className="scan">
                 {msg('Scanning…')} {scan}
               </span>
             )}
             {remote && (
-              <span className="server-name" title={connection?.address}>
+              <span className="server-name" data-tip={connection?.address}>
                 {connection?.address}
               </span>
             )}
@@ -576,7 +590,12 @@ export function App() {
               {msg('Open file')}
             </button>
             {!remote && (
-              <button className="icon" onClick={add} aria-label={msg('Add folder')} title={msg('Add folder')}>
+              <button
+                className="icon"
+                onClick={add}
+                aria-label={msg('Add folder')}
+                data-tip={msg('Add folder')}
+              >
                 <FolderPlus />
               </button>
             )}
@@ -585,7 +604,7 @@ export function App() {
                 className="icon"
                 onClick={saveServerFolder}
                 aria-label={msg('Add server folder')}
-                title={msg('Add server folder')}
+                data-tip={msg('Add server folder')}
               >
                 <FolderPlus />
               </button>
@@ -687,17 +706,19 @@ export function App() {
                   />
                   <div className="toolbar">
                     {!playlist && page !== 'history' && (
-                      <select aria-label={msg('Sort')} value={sort} onChange={e => setSort(e.target.value)}>
-                        {['newest', 'oldest', 'name', 'duration'].map((key, i) => (
-                          <option key={key} value={key}>
-                            {msg(['Newest', 'Oldest', 'Title', 'Longest'][i])}
-                          </option>
-                        ))}
-                      </select>
+                      <Choice
+                        label={msg('Sort')}
+                        value={sort}
+                        onChange={setSort}
+                        options={['newest', 'oldest', 'name', 'duration'].map((v, i) => [
+                          v,
+                          msg(['Newest', 'Oldest', 'Title', 'Longest'][i])
+                        ])}
+                      />
                     )}
                     <button
                       className="icon"
-                      title={msg(remote ? 'Refresh' : 'Scan now')}
+                      aria-label={msg(remote ? 'Refresh' : 'Scan now')}
                       onClick={() => {
                         refreshAll();
                         if (!remote) void invoke('rescan').catch(fail);

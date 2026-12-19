@@ -125,7 +125,7 @@
   justify-content: start;
   gap: 9px;
 }
-.panel-body select {
+.panel-body .choice {
   font-size: 14px;
 }
 .panel-body .btn {

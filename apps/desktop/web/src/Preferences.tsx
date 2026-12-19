@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { languages, setLocale, type Locale, msg, useLocale } from './i18n';
 import { ArrowSquareOut, ArrowsClockwise, FilmStrip, FolderPlus, Trash } from '@phosphor-icons/react';
 import { type Folder } from './model';
@@ -53,31 +54,26 @@ export function Preferences({ folders, add, remove, clear, error, appearance, se
         <div className="fields">
           <label>
             {msg('Language')}
-            <select value={locale} onChange={e => void setLocale(e.target.value as Locale)}>
-              {languages.map(l => (
-                <option value={l.value} key={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+            <Choice
+              label={msg('Language')}
+              value={locale}
+              onChange={v => void setLocale(v as Locale)}
+              options={languages.map(l => [l.value, l.label])}
+            />
           </label>
           <label>
             {msg('Player style')}
-            <select
+            <Choice
+              label={msg('Player style')}
               value={appearance.controllerStyle}
-              onChange={e =>
-                setAppearance({
-                  ...appearance,
-                  controllerStyle: e.target.value as Appearance['controllerStyle']
-                })
+              onChange={v =>
+                setAppearance({ ...appearance, controllerStyle: v as Appearance['controllerStyle'] })
               }
-            >
-              {CONTROLLER_STYLES.map((style, i) => (
-                <option key={style} value={style}>
-                  {msg(['Classic', 'Streamline', 'Theater', 'Center stage'][i])}
-                </option>
-              ))}
-            </select>
+              options={CONTROLLER_STYLES.map((v, i) => [
+                v,
+                msg(['Classic', 'Streamline', 'Theater', 'Center stage'][i])
+              ])}
+            />
           </label>
         </div>
         <div className="row swatches">
@@ -109,7 +105,7 @@ export function Preferences({ folders, add, remove, clear, error, appearance, se
               <small className="path">{f.path}</small>
               {f.missing && <small>{msg('Folder unavailable')}</small>}
             </span>
-            <button className="icon" title={msg('Remove')} onClick={() => remove(f)}>
+            <button className="icon" aria-label={msg('Remove')} onClick={() => remove(f)}>
               <Trash />
             </button>
           </div>

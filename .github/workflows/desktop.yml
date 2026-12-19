@@ -49,9 +49,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libmpv-dev libepoxy-dev librsvg2-dev libxdo-dev ffmpeg xvfb xauth xdotool
-      - name: Install Mac build and playback dependencies
-        if: matrix.target == 'macos-arm64'
-        run: brew install mpv ffmpeg dylibbundler
       - run: rustup show active-toolchain
       - run: npm ci
       - run: npm run setup:runtime -w apps/desktop

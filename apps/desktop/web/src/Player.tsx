@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -376,7 +377,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
         e.altKey ||
         e.metaKey ||
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLSelectElement
+        (e.target instanceof Element && e.target.closest('.choice[aria-expanded=true]'))
       )
         return;
       if (
@@ -436,6 +437,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
       </span>
       <input
         type="range"
+        style={{ '--range-fill': ((value - min) / (max - min)) * 100 + '%' } as React.CSSProperties}
         min={min}
         max={max}
         step={increment}
@@ -468,10 +470,10 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
     >
       <main className="screen">
         <header>
-          <button className="icon" onClick={onBack} title={msg('Back')} aria-label={msg('Back')}>
+          <button className="icon" onClick={onBack} data-tip={msg('Back')} aria-label={msg('Back')}>
             <ArrowLeft />
           </button>
-          <strong title={item.title}>{item.title}</strong>
+          <strong data-tip={item.title}>{item.title}</strong>
           <div className="feedback" role="status">
             {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
           </div>
@@ -479,7 +481,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
             <button
               className={'icon heart' + (liked ? ' active' : '')}
               aria-pressed={liked}
-              title={msg('Favorites')}
+              aria-label={msg('Favorites')}
               onClick={onToggleLike}
             >
               <Heart weight={liked ? 'fill' : 'regular'} />
@@ -488,15 +490,15 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
           <button
             className={'icon' + (pin ? ' active' : '')}
             aria-pressed={pin}
-            title={msg('Always on top')}
+            aria-label={msg('Always on top')}
             onClick={() => void invoke('always_on_top', { active: !pin }).then(() => setPin(!pin))}
           >
             {pin ? <PushPinSlash /> : <PushPin />}
           </button>
-          <button className="icon" title={msg('Video information')} onClick={() => toggle('info')}>
+          <button className="icon" aria-label={msg('Video information')} onClick={() => toggle('info')}>
             <Info />
           </button>
-          <button className="icon" title={msg('Queue')} onClick={() => toggle('queue')}>
+          <button className="icon" aria-label={msg('Queue')} onClick={() => toggle('queue')}>
             <ListNumbers />
           </button>
         </header>
@@ -516,7 +518,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
             <button className="icon" aria-label={msg(state.paused ? 'Play' : 'Pause')} onClick={togglePlay}>
               {state.paused ? <Play weight="fill" /> : <Pause weight="fill" />}
             </button>
-            <button className="dock-title" title={item.title} onClick={() => onMini(false)}>
+            <button className="dock-title" aria-label={item.title} onClick={() => onMini(false)}>
               {item.title}
             </button>
             <button className="icon" aria-label={msg('Restore player')} onClick={() => onMini(false)}>
@@ -565,11 +567,12 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               onNext={() => advance(1)}
               volumeControl={
                 <div className="player-volume inline-volume">
-                  <button aria-label={msg('Mute')} title={msg('Mute')} onClick={mute}>
+                  <button aria-label={msg('Mute')} data-tip={msg('Mute')} onClick={mute}>
                     {state.muted || state.volume === 0 ? <SpeakerSlash /> : <SpeakerHigh />}
                   </button>
                   <input
                     type="range"
+                    style={{ '--range-fill': (state.muted ? 0 : state.volume) + '%' } as React.CSSProperties}
                     aria-label={msg('Volume')}
                     min={0}
                     max={100}
@@ -580,7 +583,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               }
               favorite={
                 <button
-                  title={msg('Audio and subtitles')}
+                  data-tip={msg('Audio and subtitles')}
                   aria-label={msg('Audio and subtitles')}
                   onClick={() => toggle('tracks')}
                 >
@@ -589,11 +592,11 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               }
               settings={
                 <>
-                  <button title={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
+                  <button data-tip={msg('Miniplayer')} aria-label={msg('Miniplayer')} onClick={minimize}>
                     <PictureInPicture />
                   </button>
                   <button
-                    title={msg('Playback settings')}
+                    data-tip={msg('Playback settings')}
                     aria-label={msg('Playback settings')}
                     onClick={() => toggle('playback')}
                   >
@@ -625,7 +628,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
                     <>
                       <button
                         className="icon"
-                        title={msg('Move up')}
+                        aria-label={msg('Move up')}
                         disabled={i === 0}
                         onClick={() => setQueue(moveQueueItem(queue, id, i - 1))}
                       >
@@ -633,7 +636,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
                       </button>
                       <button
                         className="icon"
-                        title={msg('Move down')}
+                        aria-label={msg('Move down')}
                         disabled={i === queue.ids.length - 1}
                         onClick={() => setQueue(moveQueueItem(queue, id, i + 1))}
                       >
@@ -641,7 +644,7 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
                       </button>
                       <button
                         className="icon"
-                        title={msg('Remove from queue')}
+                        aria-label={msg('Remove from queue')}
                         onClick={() => setQueue(removeQueueItem(queue, id))}
                       >
                         <X />
@@ -654,30 +657,26 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               <>
                 <label>
                   {msg('Audio')}
-                  <select
-                    disabled={!audio.length}
+                  <Choice
+                    label={msg('Audio')}
                     value={state.audio}
-                    onChange={e => action('audio', Number(e.target.value))}
-                  >
-                    {!audio.length && <option>{msg('None')}</option>}
-                    {audio.map(t => (
-                      <option value={t.id} key={t.id}>
-                        {trackName(t)}
-                      </option>
-                    ))}
-                  </select>
+                    disabled={!audio.length}
+                    onChange={v => action('audio', Number(v))}
+                    options={audio.length ? audio.map(t => [t.id, trackName(t)]) : [[0, msg('None')]]}
+                  />
                 </label>
                 {ratio('audioDelay', 'Audio delay', audioDelay, setAudioDelay, -5, 5, 0.05, 's')}
                 <label>
                   {msg('Subtitles')}
-                  <select value={state.subtitle} onChange={e => action('subtitle', Number(e.target.value))}>
-                    <option value={0}>{msg('Off')}</option>
-                    {captions.map(t => (
-                      <option value={t.id} key={t.id}>
-                        {trackName(t)}
-                      </option>
-                    ))}
-                  </select>
+                  <Choice
+                    label={msg('Subtitles')}
+                    value={state.subtitle}
+                    onChange={v => action('subtitle', Number(v))}
+                    options={[
+                      [0, msg('Off')],
+                      ...captions.map((t): [number, string] => [t.id, trackName(t)])
+                    ]}
+                  />
                 </label>
                 <button
                   className="btn"
@@ -697,46 +696,39 @@ export function Player({ items, start, onBack, onLike, remote, fromStart, mini, 
               <>
                 <label>
                   {msg('Playback speed')}
-                  <select value={speed} onChange={e => rate(Number(e.target.value))}>
-                    {Array.from({ length: 16 }, (_, i) => (i + 1) * 0.25).map(n => (
-                      <option key={n} value={n}>
-                        {n}×
-                      </option>
-                    ))}
-                  </select>
+                  <Choice
+                    label={msg('Playback speed')}
+                    value={speed}
+                    onChange={v => rate(Number(v))}
+                    options={Array.from({ length: 16 }, (_, i) => [(i + 1) * 0.25, (i + 1) * 0.25 + '×'])}
+                  />
                 </label>
                 <label>
                   {msg('Aspect ratio')}
-                  <select
+                  <Choice
+                    label={msg('Aspect ratio')}
                     value={aspect}
-                    onChange={e => {
-                      setAspect(e.target.value);
-                      action('aspect', e.target.value);
+                    onChange={v => {
+                      setAspect(v);
+                      action('aspect', v);
                     }}
-                  >
-                    {['-1', '16:9', '4:3', '1:1', '2.35:1'].map(n => (
-                      <option key={n} value={n}>
-                        {n === '-1' ? msg('Original') : n}
-                      </option>
-                    ))}
-                  </select>
+                    options={['-1', '16:9', '4:3', '1:1', '2.35:1'].map(v => [
+                      v,
+                      v === '-1' ? msg('Original') : v
+                    ])}
+                  />
                 </label>
                 <label>
                   {msg('Rotation')}
-                  <select
+                  <Choice
+                    label={msg('Rotation')}
                     value={rotation}
-                    onChange={e => {
-                      const n = Number(e.target.value);
-                      setRotation(n);
-                      action('rotate', n);
+                    onChange={v => {
+                      setRotation(Number(v));
+                      action('rotate', Number(v));
                     }}
-                  >
-                    {[0, 90, 180, 270].map(n => (
-                      <option key={n} value={n}>
-                        {n}°
-                      </option>
-                    ))}
-                  </select>
+                    options={[0, 90, 180, 270].map(n => [n, n + '°'])}
+                  />
                 </label>
                 {ratio('zoom', 'Zoom', zoom, setZoom, -1, 2, 0.05, '')}
                 {(['brightness', 'contrast', 'saturation'] as const).map(key => (

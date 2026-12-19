@@ -38,7 +38,7 @@ macro_rules! bindings {
         impl Api {
             fn load(path:&Path)->Result<Self> {
                 // In installed builds the path is app-owned on Windows and macOS.
-                let lib=unsafe{Library::new(path)}.map_err(|_|"engine-missing")?;
+                let lib=unsafe{Library::new(path)}.map_err(|error| { if cfg!(debug_assertions){ eprintln!("Cannot load libmpv: {error}"); } "engine-missing" })?;
                 Ok(Self{$($name:unsafe{*lib.get(concat!(stringify!($name),"\0").as_bytes()).map_err(|_|"engine-version")?},)+ _lib:lib})
             }
         }
@@ -197,9 +197,19 @@ impl Engine {
     fn option(&self, k: &str, v: &str) -> Result<()> {
         let key = CString::new(k).unwrap();
         let value = CString::new(v).unwrap();
-        if unsafe { (self.api.mpv_set_option_string)(self.handle, key.as_ptr(), value.as_ptr()) }
-            < 0
+        let status =
+            unsafe { (self.api.mpv_set_option_string)(self.handle, key.as_ptr(), value.as_ptr()) };
+        // The macOS binary omits scripting entirely. Ignore only missing
+        // switches for those compiled-out features, never a rejected value.
+        const OPTION_NOT_FOUND: i32 = -5;
+        if cfg!(target_os = "macos")
+            && status == OPTION_NOT_FOUND
+            && v == "no"
+            && matches!(k, "load-scripts" | "ytdl" | "osc")
         {
+            return Ok(());
+        }
+        if status < 0 {
             eprintln!("Virelo cannot configure the video engine option {k}");
             return Err("engine-version".into());
         }

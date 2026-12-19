@@ -5,9 +5,12 @@ import '@fontsource-variable/inter';
 import './styles.css';
 import { App } from './App';
 
+import { Hints } from './Hints';
+import './controls.css';
 initializeLocale();
 createRoot(document.getElementById('root')!).render(
   <LocaleRoot>
     <App />
+    <Hints />
   </LocaleRoot>
 );

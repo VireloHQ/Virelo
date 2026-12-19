@@ -1,3 +1,4 @@
+import { Choice } from './Choice';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
@@ -237,7 +238,7 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
               </button>
               <button
                 className="icon"
-                title={msg('Remove')}
+                aria-label={msg('Remove')}
                 onClick={() => store(saved.filter(x => x !== s))}
               >
                 <Trash />
@@ -351,7 +352,12 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
     <section className="settings-view server-view">
       <div className="heading">
         <h1>{msg('Local server')}</h1>
-        <button className="icon" disabled={working} title={msg('Refresh')} onClick={() => void run('status')}>
+        <button
+          className="icon"
+          disabled={working}
+          aria-label={msg('Refresh')}
+          onClick={() => void run('status')}
+        >
           <ArrowsClockwise />
         </button>
       </div>
@@ -397,7 +403,11 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
               </div>
               {current ? (
                 <div className="actions">
-                  <button className="icon" title={msg('Open in browser')} onClick={() => void run('browser')}>
+                  <button
+                    className="icon"
+                    aria-label={msg('Open in browser')}
+                    onClick={() => void run('browser')}
+                  >
                     <ArrowSquareOut />
                   </button>
                   <button className="btn primary" onClick={() => connect(current.url)}>
@@ -433,21 +443,23 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
             <div className="fields">
               <label>
                 {msg('Access')}
-                <select value={bind} disabled={!!data?.attached} onChange={e => setBind(e.target.value)}>
-                  <option value="127.0.0.1">{msg('This PC only')} · IPv4</option>
-                  <option value="::1">{msg('This PC only')} · IPv6</option>
-                  {live && (
-                    <>
-                      <option value="0.0.0.0">{msg('Share on network')} · IPv4</option>
-                      <option value="::">{msg('Share on network')} · IPv6</option>
-                      {current.interfaces.map(nic => (
-                        <option key={nic.address} value={nic.address}>
-                          {nic.name} · {nic.address}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </select>
+                <Choice
+                  label={msg('Access')}
+                  value={bind}
+                  disabled={!!data?.attached}
+                  onChange={setBind}
+                  options={[
+                    ['127.0.0.1', msg('This PC only') + ' · IPv4'],
+                    ['::1', msg('This PC only') + ' · IPv6'],
+                    ...(current
+                      ? ([
+                          ['0.0.0.0', msg('Share on network') + ' · IPv4'],
+                          ['::', msg('Share on network') + ' · IPv6'],
+                          ...current.interfaces.map(n => [n.address, n.name + ' · ' + n.address])
+                        ] as [string, string][])
+                      : [])
+                  ]}
+                />
               </label>
               <label>
                 {msg('Port')}
@@ -543,15 +555,16 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
               value={filter}
               onChange={e => setFilter(e.target.value)}
             />
-            <select
-              aria-label={msg('Log level')}
+            <Choice
+              label={msg('Log level')}
               value={level}
-              onChange={e => setLevel(Number(e.target.value))}
-            >
-              <option value={0}>{msg('All levels')}</option>
-              <option value={40}>{msg('Warnings')}</option>
-              <option value={50}>{msg('Errors')}</option>
-            </select>
+              onChange={v => setLevel(Number(v))}
+              options={[
+                [0, msg('All levels')],
+                [40, msg('Warnings')],
+                [50, msg('Errors')]
+              ]}
+            />
             <button className="btn" onClick={() => setPaused(!paused)}>
               {msg(paused ? 'Resume' : 'Pause')}
             </button>

@@ -65,7 +65,18 @@ let browser, page;
 try {
   for (let i = 0; i < 350; i++) {
     assert.equal(child.exitCode, null, 'desktop exited before attaching');
-    const endpoint = await readFile(join(env.WEBVIEW2_USER_DATA_FOLDER, 'EBWebView', 'DevToolsActivePort'), 'utf8').catch(() => '');
+    let endpoint = await readFile(
+      join(env.WEBVIEW2_USER_DATA_FOLDER, 'EBWebView', 'DevToolsActivePort'),
+      'utf8'
+    ).catch(() => '');
+    if (!endpoint && process.env.GITHUB_ACTIONS === 'true') {
+      // Hosted WebView2 can use Tauri's data directory instead of the
+      // WEBVIEW2_USER_DATA_FOLDER supplied by the smoke harness.
+      endpoint = await readFile(
+        join(process.env.LOCALAPPDATA, 'dev.virelo.desktop', 'EBWebView', 'DevToolsActivePort'),
+        'utf8'
+      ).catch(() => '');
+    }
     const [port, path] = endpoint.trim().split(/\r?\n/);
     if (i % 50 === 49) console.log('Waiting for WebView2 endpoint', { port });
     if (/^\d+$/.test(port) && path?.startsWith('/devtools/browser/')) {
@@ -111,12 +122,15 @@ try {
   timing.seekMs = Number(await theater.getAttribute('data-latency'));
   console.log('Paused seek', await seek.inputValue(), timing);
   await page.keyboard.press('c');
-  await page.locator('.player-panel select').first().selectOption({ index: 1 });
-  await page.locator('.player-panel select').last().selectOption({ index: 1 });
+  await page.locator('.player-panel .choice').first().click();
+  await page.getByRole('option').nth(1).click();
+  await page.locator('.player-panel .choice').last().click();
+  await page.getByRole('option').nth(1).click();
   await delay(450);
-  assert.equal(await page.locator('.player-panel select').first().inputValue(), '2');
-  assert.equal(await page.locator('.player-panel select').last().inputValue(), '1');
+  assert.equal(await page.locator('.player-panel .choice').first().getAttribute('data-value'), '2');
+  assert.equal(await page.locator('.player-panel .choice').last().getAttribute('data-value'), '1');
   await page.keyboard.press('i');
+  await page.locator('.player-panel dl').waitFor();
   await page.screenshot({ path: join(root, 'player.png') });
   execFileSync(
     'pwsh',

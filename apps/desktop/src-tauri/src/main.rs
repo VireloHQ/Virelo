@@ -141,8 +141,18 @@ fn main() {
             remote::disconnect,
             remote::check_session
         ]);
+    let context = tauri::generate_context!();
+    #[cfg(all(windows, debug_assertions))]
+    let context = {
+        let mut context = context;
+        if std::env::var_os("VIRELO_TEST_PROFILE").is_some() {
+            context.config_mut().app.windows[0].additional_browser_args =
+                Some("--remote-debugging-port=0 --mute-audio --lang=en-US".into());
+        }
+        context
+    };
     builder
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("start Virelo")
         .run(|app, event| match event {
             RunEvent::WebviewEvent {

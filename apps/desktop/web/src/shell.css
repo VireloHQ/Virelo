@@ -222,10 +222,10 @@ kbd {
 .heading .icon {
   font-size: 19px;
 }
-.toolbar select {
+.toolbar .choice {
   max-width: 220px;
 }
-select,
+.choice,
 .form-section input:not([type='checkbox']),
 .dialog input {
   color: var(--text);
@@ -238,10 +238,7 @@ select,
   font-size: 14px;
   font-weight: 430;
 }
-select {
-  cursor: pointer;
-  padding-right: 25px;
-}
+
 .toggle {
   display: flex;
   align-items: center;

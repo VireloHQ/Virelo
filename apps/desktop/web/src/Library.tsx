@@ -110,7 +110,7 @@ export function Grid({ items, remote, onPlay, onMenu, onLike, list }: GridProps)
                 )}
               </div>
               <div className="video-copy">
-                <strong title={item.title}>{item.title}</strong>
+                <strong data-tip={item.title}>{item.title}</strong>
                 <small>
                   {[
                     item.folder,
@@ -199,7 +199,7 @@ export function Resume({
           </button>
           <button
             className="icon"
-            title={msg('Add to playlist')}
+            data-tip={msg('Add to playlist')}
             aria-label={msg('Add to playlist')}
             onClick={add}
           >
@@ -279,7 +279,7 @@ export function CollectionHeader({
         <button
           className="icon"
           onClick={onDelete}
-          title={msg('Delete playlist')}
+          data-tip={msg('Delete playlist')}
           aria-label={msg('Delete playlist')}
         >
           <Trash />

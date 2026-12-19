@@ -47,13 +47,23 @@ export async function auditLibrary(page, root, media) {
   await page.waitForFunction(() => document.querySelector('.resume-feature img')?.naturalWidth > 0);
   await page.screenshot({ path: join(root, 'resume.png') });
   await page.locator('.side-bottom button').last().click();
+  assert.equal(await page.locator('select').count(), 0);
+  await page.locator('.prefs .choice').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await page.getByRole('listbox').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('listbox').waitFor({ state: 'detached' });
   for (const language of ['ja', 'zh-CN', 'ru', 'ko']) {
-    await page.locator('.prefs select').first().selectOption(language);
+    await page.locator('.prefs .choice').first().click();
+    if (language === 'zh-CN')
+      await page.screenshot({ path: join(root, 'language-menu.png'), animations: 'disabled' });
+    await page.locator('.choice-menu [data-value="' + language + '"]').click();
     await page.waitForFunction(locale => document.documentElement.lang === locale, language);
     assert.ok(await page.locator('.prefs').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     await page.screenshot({ path: join(root, 'settings-' + language + '.png') });
   }
-  await page.locator('.prefs select').first().selectOption('en');
+  await page.locator('.prefs .choice').first().click();
+  await page.locator('.choice-menu [data-value="' + 'en' + '"]').click();
   await page.waitForFunction(() => document.documentElement.lang === 'en');
   console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
 }

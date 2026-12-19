@@ -8,7 +8,6 @@ import {
   writeFile,
   copyFile,
   cp,
-  readdir,
   chmod,
   rename,
   rm,
@@ -94,7 +93,8 @@ async function prepareUnix() {
   run('tar', ['-xf', tar, '-C', build, dir + '/bin/node']);
   await copyFile(join(build, dir, 'bin/node'), join(bin, 'node'));
   await chmod(join(bin, 'node'), 0o755);
-  if (target === 'darwin-x64') {
+  if (mac) {
+    const intel = process.arch === 'x64';
     // Homebrew no longer publishes Intel bottles for the full mpv dependency tree.
     const headers = await download(
       'https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0',
@@ -102,8 +102,12 @@ async function prepareUnix() {
     );
     run('tar', ['-xf', headers, '-C', build, 'mpv-0.42.0/include/mpv']);
     const libs = await download(
-      'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.7.3/libmpv-libs_v0.7.3_macos-amd64-video-full.tar.gz',
-      'a80df4079e8a15db2237993bd4787fdd87ecb1e3c36de5dd832f4e4385f77704'
+      'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.7.3/libmpv-libs_v0.7.3_macos-' +
+        (intel ? 'amd64' : 'arm64') +
+        '-video-full.tar.gz',
+      intel
+        ? 'a80df4079e8a15db2237993bd4787fdd87ecb1e3c36de5dd832f4e4385f77704'
+        : '9bb168ec908b4801f4231f411e3278a0aea644a2b03ce375c880d2813ab7f949'
     );
     run('tar', ['-xf', libs, '-C', mpv, '--strip-components', '1']);
     await rename(join(mpv, 'libmpv.dylib'), join(mpv, 'libmpv.2.dylib'));
@@ -120,39 +124,14 @@ async function prepareUnix() {
       run('codesign', ['--force', '--sign', '-', path]);
     }
     const tools = await download(
-      'https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_mac64-gpl.tar.xz',
-      'd394180f1155f84857544a48a99869f5741ccc50c5a1f73d2797429a2b326448'
+      'https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v8.1.3-2/jellyfin-ffmpeg_8.1.3-2_portable_mac' +
+        (intel ? '64' : 'arm64') +
+        '-gpl.tar.xz',
+      intel
+        ? 'd394180f1155f84857544a48a99869f5741ccc50c5a1f73d2797429a2b326448'
+        : 'd898cc819e7c4e9219d6410ddbdaada0838f14bec6ff89e283639915394cb43f'
     );
     run('tar', ['-xf', tools, '-C', bin, 'ffmpeg', 'ffprobe']);
-  } else if (mac) {
-    const prefix = name => run('brew', ['--prefix', name]).trim();
-    const lib = join(mpv, 'libmpv.2.dylib');
-    await copyFile(join(prefix('mpv'), 'lib/libmpv.2.dylib'), lib);
-    const targets = [lib];
-    for (const tool of ['ffmpeg', 'ffprobe']) {
-      await copyFile(join(prefix('ffmpeg'), 'bin', tool), join(bin, tool));
-      targets.push(join(bin, tool));
-    }
-    for (const file of targets) await chmod(file, 0o755);
-    run('dylibbundler', [
-      '-of',
-      '-b',
-      ...targets.flatMap(f => ['-x', f]),
-      '-d',
-      mpv,
-      '-p',
-      '@loader_path/../mpv/'
-    ]);
-    for (const file of [...(await readdir(mpv)).map(f => join(mpv, f)), ...targets.slice(1)]) {
-      const dependencies = run('otool', ['-L', file]).split('\n').slice(1);
-      assert(
-        !dependencies.some(
-          line => /^\s*\/(opt|usr\/local)\//.test(line) && !line.includes('libmpv.2.dylib (')
-        ),
-        'unbundled library in ' + file
-      );
-      run('codesign', ['--force', '--sign', '-', file]);
-    }
   }
 }
 async function stageServer() {
