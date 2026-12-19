@@ -12,6 +12,7 @@
   .account-entry.account-connection { gap:16px; padding:16px 24px; }
 }
 .account-entry-form { width:min(100%,420px); }
+.account-entry-form .button.avatar-edit { inline-size:100%; justify-content:flex-start; border-radius:12px; }
 .account-entry-form h1 { font-size:32px; font-weight:700; letter-spacing:-.035em; line-height:1.15; margin-bottom:16px; }
 .account-entry-form p { color:var(--text-muted); line-height:1.6; }
 @media(max-width:600px) {
