@@ -1,4 +1,5 @@
 import { Switch } from '@heroui/react';
+import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import { Keyboard, Check, Play, MonitorPlay } from '@phosphor-icons/react';
 import './preferences.css';
@@ -13,6 +14,7 @@ import { type Folder } from './model';
 import { invoke } from './bridge';
 import './servers.css';
 import { CONTROLLER_STYLES, type Appearance } from '../../../server/src/appearance';
+import aboutIcon from '../../../server/web/public/virelo-icon-180.png';
 
 const platform = navigator.userAgent.includes('Windows')
   ? 'windows'
@@ -83,7 +85,8 @@ export function Preferences({
     settingsItems.shorts,
     { ...settingsItems.libraries, label: msg('Local folders') },
     { id: 'system', label: msg('Default video player'), icon: MonitorPlay, description: '' },
-    { id: 'keys', label: msg('Keyboard shortcuts'), icon: Keyboard, description: '' }
+    { id: 'keys', label: msg('Keyboard shortcuts'), icon: Keyboard, description: '' },
+    settingsItems.about
   ].map(s => ({ ...s, group: undefined, description: '' }));
   const [section, setSection] = useState('appearance');
   const [hex, setHex] = useState(appearance.accentColor);
@@ -112,8 +115,16 @@ export function Preferences({
           }}
         />
         <div className="settings-content">
-          <section id={'settings-panel-' + section} className="settings-section">
-            <h2>{msg(sections.find(s => s.id === section)!.label)}</h2>
+          <section id={section === 'about' ? undefined : 'settings-panel-' + section} className="settings-section">
+            {section !== 'about' && <h2>{msg(sections.find(s => s.id === section)!.label)}</h2>}
+            {section === 'about' && (
+              <AboutSettings
+                iconSrc={aboutIcon}
+                onOpenLink={link => void invoke('open_about_link', { link }).catch(error)}
+              >
+                Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg
+              </AboutSettings>
+            )}
             {section === 'appearance' && (
               <>
                 <div className="pref-line">
@@ -365,7 +376,6 @@ export function Preferences({
           </section>
         </div>
       </div>
-      <small className="pref-about">Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg</small>
     </section>
   );
 }

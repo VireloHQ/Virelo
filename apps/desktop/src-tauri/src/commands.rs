@@ -324,6 +324,32 @@ pub fn locale(app: State<'_, App>, code: String) {
 }
 
 #[tauri::command]
+pub fn open_about_link(win: WebviewWindow, app: State<'_, App>, link: String) -> Result<()> {
+    use tauri_plugin_opener::OpenerExt;
+    if win.label() != "main" {
+        return Err("access-denied".into());
+    }
+    let url = match link.as_str() {
+        "source" => "https://github.com/VireloHQ/Virelo",
+        "support" => "https://buymeacoffee.com/riyoway",
+        "license" => {
+            let mut path = app.runtime.dir.clone();
+            if cfg!(debug_assertions) {
+                path.push("bundle");
+            }
+            path.push("licenses/Virelo-AGPL-3.0.txt");
+            return win
+                .opener()
+                .open_path(path.to_string_lossy(), None::<&str>)
+                .map_err(|_| "invalid-action".into());
+        }
+        _ => return Err("invalid-action".into()),
+    };
+    win.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|_| "invalid-action".into())
+}
+#[tauri::command]
 pub fn reveal(win: WebviewWindow, app: State<'_, App>, id: i64) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
     win.opener()

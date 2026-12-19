@@ -32,7 +32,9 @@
   top: 0;
   max-height: calc(100dvh - 120px);
   overflow: auto;
+  scrollbar-width: none;
 }
+.prefs .settings-sidebar::-webkit-scrollbar { display: none; }
 .prefs .settings-nav-item {
   text-align: left;
   justify-content: flex-start;
@@ -81,6 +83,7 @@
   letter-spacing: -0.02em;
   margin: 6px 0 18px;
 }
+.prefs #settings-panel-about { font-size: 16px; }
 .prefs .pref-line {
   display: flex;
   align-items: center;
@@ -148,13 +151,6 @@
   font: 500 12px var(--font-body);
   border-radius: 6px;
   padding: 4px 9px;
-}
-.prefs .pref-about {
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-  margin-top: 36px;
-  color: var(--muted);
-  font-size: 12px;
 }
 .prefs .form-section {
   padding: 0;

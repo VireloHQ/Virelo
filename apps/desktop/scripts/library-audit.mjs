@@ -81,6 +81,20 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.prefs .choice').first().click();
   await page.locator('.choice-menu [data-value="' + 'en' + '"]').click();
   await page.waitForFunction(() => document.documentElement.lang === 'en');
+  assert.equal(await page.getByText(/Virelo Desktop · AGPL/).count(), 0);
+  await page.locator('.prefs').getByRole('button', { name: 'About', exact: true }).click();
+  const about = page.locator('#settings-panel-about');
+  await about.getByRole('heading', { name: 'About', exact: true }).waitFor();
+  assert.equal(await about.getByRole('link', { name: 'Source code' }).getAttribute('href'), 'https://github.com/VireloHQ/Virelo');
+  assert.equal(await about.getByRole('link', { name: 'AGPL-3.0-only' }).getAttribute('href'), '/LICENSE.txt');
+  assert.equal(await about.getByRole('link', { name: 'Support Virelo' }).getAttribute('href'), 'https://buymeacoffee.com/riyoway');
+  await about.getByText('Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg', { exact: true }).waitFor();
+  await page.waitForFunction(() => document.querySelector('.settings-about-intro img')?.naturalWidth > 0);
+  assert.ok(await about.locator('.settings-about-name').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 28));
+  assert.equal(await page.evaluate(() =>
+    window.__TAURI_INTERNALS__.invoke('open_about_link', { link: 'unlisted' }).catch(error => error)
+  ), 'invalid-action');
+  await page.screenshot({ path: join(root, 'about.png') });
   const sidebarPreference = page.getByRole('switch', { name: 'Hide sidebar when playback starts' });
   await page.locator('.prefs').getByRole('button', { name: 'Playback', exact: true }).click();
   assert.equal(await sidebarPreference.isChecked(), true);

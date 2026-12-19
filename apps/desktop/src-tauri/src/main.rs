@@ -212,6 +212,7 @@ fn main() {
             host::manage_server,
             host::save_server_folder,
             open_defaults,
+            open_about_link,
             reveal,
             remote::probe,
             remote::connect,
