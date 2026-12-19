@@ -260,6 +260,7 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
   const [lifetime, setLifetime] = useState(false),
     [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<'overview' | 'logs' | 'profile'>('overview');
+  const [logError, setLogError] = useState('');
   const [logs, setLogs] = useState<Line[]>([]),
     [paused, setPaused] = useState(false),
     [filter, setFilter] = useState(''),
@@ -298,6 +299,7 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
       });
       if (!mounted.current) return;
       if (result.entries) {
+        setLogError('');
         setLogs(result.entries);
         return;
       }
@@ -307,14 +309,17 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
         return;
       }
       setData(result);
+      if (action === 'status') setError(previous => (previous === 'server-runtime' ? '' : previous));
       if (!quiet || current?.identity !== result.current?.identity) {
+        setLogError('');
         setBind(result.current?.host ?? '127.0.0.1');
         setPort(String(result.configured?.port ?? result.current?.port ?? 0));
         setLogs([]);
       }
       if (action === 'configure') setSaved(true);
     } catch (e) {
-      if (e !== 'cancelled' && e !== 'busy') setError(String(e));
+      if (action === 'logs') setLogError(String(e));
+      else if (e !== 'cancelled' && (e !== 'busy' || !data)) setError(String(e));
     } finally {
       busy.current = false;
       setWorking(false);
@@ -377,7 +382,7 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
           </button>
         ))}
       </div>
-      {error && <p role="alert">{msg(error)}</p>}
+      {error && (tab !== 'logs' || error !== logError) && <p role="alert">{msg(error)}</p>}
       {tab === 'overview' && (
         <>
           <div className="server-state">
@@ -393,7 +398,9 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
                           : 'This PC only'
                         : data
                           ? 'Server stopped'
-                          : 'Checking server…'
+                          : error
+                            ? 'Server status unavailable'
+                            : 'Checking server…'
                     )}
                   </h2>
                   <small>
@@ -401,7 +408,12 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
                   </small>
                 </div>
               </div>
-              {current ? (
+              {!data && error ? (
+                <button className="btn primary" disabled={working} onClick={() => void run('status')}>
+                  <ArrowsClockwise />
+                  {msg('Retry')}
+                </button>
+              ) : current ? (
                 <div className="actions">
                   <button
                     className="icon"
@@ -570,11 +582,12 @@ export function Manage({ connect }: { connect: (address: string) => void }) {
             </button>
           </div>
           <div className="logs" tabIndex={0} ref={tail}>
+            {logError && <p role="alert">{msg(logError)}</p>}
             {logs.length
               ? logs
                   .filter(row => row.level >= level && row.text.toLowerCase().includes(filter.toLowerCase()))
                   .map((r, i) => <div key={i}>{r.text}</div>)
-              : msg('No log entries')}
+              : !logError && msg('No log entries')}
           </div>
         </div>
       )}

@@ -33,6 +33,13 @@ $node = Join-Path $destination 'runtime/bin/node.exe'
 $cli = Join-Path $destination 'runtime/server/dist/cli.js'
 $profile = Join-Path $destination 'test-profile'
 $manager = Join-Path $destination 'runtime/desktop/manager.mjs'
+$env:VIRELO_TEST_RUNTIME = Join-Path $destination 'runtime'
+try {
+  cargo test --locked --manifest-path (Join-Path $desktop 'src-tauri/Cargo.toml') packaged_server_status -- --ignored
+  if ($LASTEXITCODE -ne 0) { throw 'Packaged Rust server adapter failed' }
+} finally {
+  Remove-Item Env:VIRELO_TEST_RUNTIME
+}
 foreach ($tool in @('ffmpeg','ffprobe')) {
   & (Join-Path $destination "runtime/bin/$tool.exe") -version | Select-Object -First 1
   if ($LASTEXITCODE -ne 0) { throw "$tool did not start" }

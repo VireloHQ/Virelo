@@ -40,9 +40,18 @@ pub struct Request {
     username: Option<String>,
     attached: Option<bool>,
 }
+// Node's entry point resolver fails on Windows verbatim paths returned by
+// Tauri for packaged resources and by canonical() for selected profiles.
+fn node_path(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    return PathBuf::from(visible(path));
+    #[cfg(not(windows))]
+    path.to_owned()
+}
+
 fn runner(runtime: &Runtime, entry: &str) -> std::process::Command {
-    let node = runtime.tool("node");
-    let script = if cfg!(debug_assertions) {
+    let node = node_path(&runtime.tool("node"));
+    let script = if cfg!(all(debug_assertions, not(test))) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../")
             .join(entry)
@@ -50,7 +59,7 @@ fn runner(runtime: &Runtime, entry: &str) -> std::process::Command {
         runtime.dir.join(entry)
     };
     let mut cmd = child(&node);
-    let tools = runtime.dir.join("bin");
+    let tools = node_path(&runtime.dir.join("bin"));
     let old = std::env::var_os("PATH").unwrap_or_default();
     if let Ok(paths) = std::env::join_paths(
         std::iter::once(tools).chain(std::env::split_paths(&old).filter(|s| s.is_absolute())),
@@ -67,9 +76,9 @@ fn runner(runtime: &Runtime, entry: &str) -> std::process::Command {
     ] {
         cmd.env_remove(key);
     }
-    cmd.env("FFMPEG_PATH", runtime.tool("ffmpeg"))
-        .env("FFPROBE_PATH", runtime.tool("ffprobe"));
-    cmd.current_dir(runtime.profile.clone()).arg(script);
+    cmd.env("FFMPEG_PATH", node_path(&runtime.tool("ffmpeg")))
+        .env("FFPROBE_PATH", node_path(&runtime.tool("ffprobe")));
+    cmd.current_dir(&runtime.profile).arg(node_path(&script));
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -77,11 +86,11 @@ fn runner(runtime: &Runtime, entry: &str) -> std::process::Command {
 }
 fn call(runtime: &Runtime, data: &Path, message: Value) -> Result<Value> {
     let mut proc = runner(runtime, "desktop/manager.mjs")
-        .arg(data)
+        .arg(node_path(data))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .map_err(|_| "tools-missing")?;
+        .map_err(|_| "server-runtime")?;
     let send = proc
         .stdin
         .take()
@@ -103,6 +112,7 @@ fn call(runtime: &Runtime, data: &Path, message: Value) -> Result<Value> {
     loop {
         match proc.try_wait() {
             Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err("server-runtime".into()),
             Ok(None) if start.elapsed() < Duration::from_secs(65) => {
                 std::thread::sleep(Duration::from_millis(20))
             }
@@ -118,7 +128,7 @@ fn call(runtime: &Runtime, data: &Path, message: Value) -> Result<Value> {
         .ok()
         .and_then(|r| r.ok())
         .ok_or("server-action-failed")?;
-    let mut output: Value = serde_json::from_slice(&bytes).map_err(|_| "server-action-failed")?;
+    let mut output: Value = serde_json::from_slice(&bytes).map_err(|_| "server-runtime")?;
     if output["ok"] != true {
         return Err(output["code"]
             .as_str()
@@ -127,6 +137,32 @@ fn call(runtime: &Runtime, data: &Path, message: Value) -> Result<Value> {
     }
     Ok(output["result"].take())
 }
+
+#[cfg(all(test, windows))]
+#[test]
+#[ignore = "requires the runtime extracted by verify-windows.ps1"]
+fn packaged_server_status() {
+    let temp = tempfile::tempdir().unwrap();
+    let runtime = Runtime {
+        dir: PathBuf::from(std::env::var_os("VIRELO_TEST_RUNTIME").unwrap())
+            .canonicalize()
+            .unwrap(),
+        profile: temp.path().to_owned(),
+    };
+    let data = temp.path().join("Server");
+    let status = call(&runtime, &data, json!({"action":"status"})).unwrap();
+    assert!(status["version"].is_string());
+    assert_eq!(status["current"], Value::Null);
+    std::fs::create_dir(&data).unwrap();
+    let data = data.canonicalize().unwrap();
+    let logs = call(&runtime, &data, json!({"action":"logs"})).unwrap();
+    assert_eq!(logs["entries"], json!([]));
+    std::fs::create_dir_all(data.join(".control")).unwrap();
+    std::fs::write(data.join(".control/server.log"), "test entry\n").unwrap();
+    let logs = call(&runtime, &data, json!({"action":"logs"})).unwrap();
+    assert_eq!(logs["entries"][0]["text"], "test entry");
+}
+
 fn message(app: &App, key: &str) -> &'static str {
     let lang = app.locale.lock().map(|l| l.clone()).unwrap_or_default();
     let all=match key{
@@ -288,13 +324,13 @@ fn operation(win: WebviewWindow, app: &App, request: Request) -> Result<Value> {
                 .map_err(|_| "profile")?;
             let proc = runner(runtime, "server/dist/cli.js")
                 .args(["--foreground", "--no-open", "--no-tui", "--data"])
-                .arg(&data)
+                .arg(node_path(&data))
                 .arg(format!("--host={bind}"))
                 .arg(format!("--port={port}"))
                 .stderr(log.try_clone().map_err(|_| "profile")?)
                 .stdout(log)
                 .spawn()
-                .map_err(|_| "tools-missing")?;
+                .map_err(|_| "server-runtime")?;
             let pid = proc.id();
             host.attached = Some(proc);
             let begin = Instant::now();

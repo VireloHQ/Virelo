@@ -43,6 +43,7 @@ const errors: Record<string, string> = {
   'port-in-use': 'That port is in use. Choose another port.',
   'no-admin': 'This administrator was not found.',
   'server-action-failed': 'Unable to manage this server. Check its profile and logs.',
+  'server-runtime': 'The server manager could not start. Check that the desktop installation is complete.',
   'externally-managed': 'Unable to manage this server. Check its profile and logs.',
   'defaults-unavailable': 'Choose Open With in your file manager.',
   browser: 'Choose Open With in your file manager.',
