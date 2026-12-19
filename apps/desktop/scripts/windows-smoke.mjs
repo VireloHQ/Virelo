@@ -154,10 +154,22 @@ try {
   await page.locator('.sidebar nav button').nth(1).click();
   await page.locator('.dock-title').click();
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
+  const original = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const fullscreen = page.locator('.player-tools > button').filter({ has: page.locator('svg') }).nth(1);
+  const enterLabel = await fullscreen.getAttribute('aria-label');
+  assert(enterLabel);
   await page.keyboard.press('f');
-  await page.waitForFunction(() => innerWidth === screen.width);
+  await page.waitForFunction(
+    ({ trigger, label }) => trigger.getAttribute('aria-label') !== label &&
+      innerWidth === screen.width && innerHeight === screen.height,
+    { trigger: await fullscreen.elementHandle(), label: enterLabel }
+  );
   await page.keyboard.press('Escape');
-  await page.waitForFunction(() => innerWidth < screen.width);
+  await page.waitForFunction(
+    ({ trigger, label, width, height }) => trigger.getAttribute('aria-label') === label &&
+      innerWidth === width && innerHeight === height,
+    { trigger: await fullscreen.elementHandle(), label: enterLabel, ...original }
+  );
   if (process.env.VIRELO_TEST_HOLD) await delay(Number(process.env.VIRELO_TEST_HOLD));
   await page.keyboard.press('Escape');
   await theater.waitFor({ state: 'detached' });
