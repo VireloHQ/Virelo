@@ -30,7 +30,7 @@ interface CinemetaPreview {
   id: string;
   name?: string;
   releaseInfo?: string;
-  year?: string;
+  year?: string | number;
 }
 
 interface CinemetaVideo {
@@ -104,25 +104,40 @@ function normalizeTitle(value: string) {
   return value.normalize('NFKD').toLocaleLowerCase('en-US').replace(/[\p{P}\p{S}\s]+/gu, ' ').trim();
 }
 
-function firstYear(value?: string | null) {
-  const match = value?.match(/(?:19|20)\d{2}/);
+function firstYear(value?: string | number | null) {
+  const match = String(value ?? '').match(/(?:19|20)\d{2}/);
   return match ? Number(match[0]) : null;
 }
 
-function chooseCinemetaMatch(results: CinemetaPreview[], query: string, expectedYear: number | null) {
-  const normalizedQuery = normalizeTitle(query);
-  return results
-    .map((item, index) => {
-      const normalizedName = normalizeTitle(item.name || '');
-      const resultYear = firstYear(item.releaseInfo || item.year);
-      let score = Math.max(0, 30 - index);
-      if (normalizedName === normalizedQuery) score += 100;
-      else if (normalizedName.startsWith(normalizedQuery) || normalizedQuery.startsWith(normalizedName)) score += 45;
-      else if (normalizedName.includes(normalizedQuery) || normalizedQuery.includes(normalizedName)) score += 20;
-      if (expectedYear && resultYear) score += Math.max(-20, 35 - Math.abs(expectedYear - resultYear) * 12);
-      return { item, score };
-    })
-    .sort((a, b) => b.score - a.score)[0]?.item;
+interface TitleCandidate {
+  id: string | number;
+  name?: string;
+  title?: string;
+  original_name?: string;
+  original_title?: string;
+}
+
+// Search ranking and year alone cannot identify a work. Resolve remakes
+// only when the year distinguishes them, before fetching details or artwork.
+function chooseMatch<T extends TitleCandidate>(results: T[], query: string, media: MediaRecord, yearOf: (item: T) => number | null) {
+  const key = normalizeTitle(query);
+  if (!key) return;
+  const matches = new Map<T['id'], T>();
+  const dated = new Map<T['id'], T>();
+  for (const item of results) {
+    if (!item?.id) continue;
+    const names = [item.name, item.title, item.original_name, item.original_title];
+    if (!names.some(name => typeof name === 'string' && normalizeTitle(name) === key)) continue;
+    const year = yearOf(item);
+    if (media.year && year) {
+      if (media.year === year) dated.set(item.id, item);
+      // An episode may have aired years after the series premiere.
+      else if (media.kind !== 'series') continue;
+    }
+    matches.set(item.id, item);
+  }
+  const candidates = dated.size ? dated : matches;
+  return candidates.size === 1 ? candidates.values().next().value : undefined;
 }
 
 async function refreshCinemetaMetadata(db: VireloDB, dataDir: string, media: MediaRecord, assertCurrent:()=>void, onArtworkFailure?:()=>void) {
@@ -131,7 +146,7 @@ async function refreshCinemetaMetadata(db: VireloDB, dataDir: string, media: Med
   const searchUrl = `${CINEMETA_API}/catalog/${type}/top/search=${encodeURIComponent(query)}.json`;
   const search = await fetchJson<{ metas?: CinemetaPreview[] }>(searchUrl);
   assertCurrent();
-  const match = chooseCinemetaMatch(search.metas || [], query, media.year);
+  const match = chooseMatch(search.metas || [], query, media, item => firstYear(item.releaseInfo || item.year));
   if (!match?.id) throw new Error('No metadata match found.');
 
   const detail = await fetchJson<{ meta?: CinemetaMeta }>(`${CINEMETA_API}/meta/${type}/${encodeURIComponent(match.id)}.json`);
@@ -181,9 +196,10 @@ async function refreshTmdbMetadata(db: VireloDB, dataDir: string, media: MediaRe
   const query = media.kind === 'series' && media.series_title ? media.series_title : media.title;
   const params = new URLSearchParams({ api_key: apiKey, query, language: settings.metadataLanguage, include_adult: 'false' });
   if (media.year) params.set(type === 'movie' ? 'year' : 'first_air_date_year', String(media.year));
-  const searchJson = await fetchJson<{ results?: Array<{ id: number }> }>(`${TMDB_API}/search/${type}?${params.toString()}`);
+  type TmdbPreview = TitleCandidate & { id: number; release_date?: string; first_air_date?: string };
+  const searchJson = await fetchJson<{ results?: TmdbPreview[] }>(`${TMDB_API}/search/${type}?${params.toString()}`);
   assertCurrent();
-  const match = searchJson.results?.[0];
+  const match = chooseMatch(searchJson.results || [], query, media, item => firstYear(item.release_date || item.first_air_date));
   if (!match) throw new Error('No TMDB match found.');
 
   const details = await fetchJson<any>(`${TMDB_API}/${type}/${match.id}?api_key=${encodeURIComponent(apiKey)}&language=${encodeURIComponent(settings.metadataLanguage)}`);

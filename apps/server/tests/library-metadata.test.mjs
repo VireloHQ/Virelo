@@ -82,8 +82,11 @@ test('only an administrator can opt out a library, clearing just its external ma
     const requests=[];
     globalThis.fetch=async url=>{
       requests.push(String(url));
-      return String(url).includes('/catalog/') ? Response.json({metas:[{id:'found',name:'Rematched title'}]})
-        : Response.json({meta:{name:'Rematched title'}});
+      if (String(url).includes('/catalog/')) {
+        const name=decodeURIComponent(String(url).split('search=')[1].slice(0,-5));
+        return Response.json({metas:[{id:'found',name}]});
+      }
+      return Response.json({meta:{name:'Rematched title'}});
     };
     const added=insert(db,family,'New clip.mp4');
     db.updateSettings({externalMetadataEnabled:true});
@@ -99,6 +102,47 @@ test('only an administrator can opt out a library, clearing just its external ma
   } finally {
     globalThis.fetch=originalFetch;
     await app.close();
+    await rm(root,{recursive:true,force:true});
+  }
+});
+
+test('unrelated, ambiguous and wrong-year results leave title and artwork untouched', async () => {
+  const root=await fixture(), data=join(root,'data'), db=new VireloDB(data);
+  const originalFetch=globalThis.fetch;
+  try {
+    const library=db.addLibrary(join(root,'Movies'),'Movies');
+    const movie=insert(db,library,'Sintel (2010).mp4',join(data,'preview.jpg'));
+    let requests=0;
+    for(const provider of ['cinemeta','tmdb']) {
+      db.updateSettings({tmdbApiKey:provider==='tmdb'?'test-key':''});
+      const candidates=[
+        {id:1,name:'Other movie',year:2010,release_date:'2010-01-01'},
+        {id:2,name:'Sintel 2'}, {id:3,name:'Sintel',year:1990,release_date:'1990-01-01'}
+      ];
+      globalThis.fetch=async()=>{
+        requests++;
+        return Response.json({metas:candidates,results:candidates});
+      };
+      const before=db.getMedia(movie.id);
+      await assert.rejects(refreshMetadata(db,data,movie.id), /match found/);
+      candidates.push({id:4,name:'Sintel'},{id:5,name:'Sintel'});
+      await assert.rejects(refreshMetadata(db,data,movie.id), /match found/);
+      assert.deepEqual(db.getMedia(movie.id),before);
+    }
+    assert.equal(requests,4,'no detail or artwork requests');
+    globalThis.fetch=async url=>{
+      if(String(url).includes('/search/')) return Response.json({results:[
+        {id:1,title:'Other'}, {id:2,title:'Localized',original_title:'SINTEL',release_date:'2010-01-01'}
+      ]});
+      assert.equal(new URL(url).pathname,'/3/movie/2');
+      return Response.json({id:2,title:'Localized'});
+    };
+    const updated=await refreshMetadata(db,data,movie.id);
+    assert.equal(updated.external_id,'tmdb:movie:2');
+    assert.equal(updated.title,'Localized');
+  } finally {
+    globalThis.fetch=originalFetch;
+    db.close();
     await rm(root,{recursive:true,force:true});
   }
 });
