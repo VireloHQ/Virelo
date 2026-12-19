@@ -79,6 +79,7 @@ jobs:
         with:
           name: linux-rendering
           path: apps/desktop/.audit/linux-rendering/*.png
+          include-hidden-files: true
       - name: Exercise the macOS player
         if: runner.os == 'macOS'
         working-directory: apps/desktop
