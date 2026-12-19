@@ -1,0 +1,166 @@
+import { languages, setLocale, type Locale, msg, useLocale } from './i18n';
+import { ArrowSquareOut, ArrowsClockwise, FilmStrip, FolderPlus, Trash } from '@phosphor-icons/react';
+import { type Folder } from './model';
+import { invoke } from './bridge';
+import './servers.css';
+import { CONTROLLER_STYLES, type Appearance } from '../../../server/src/appearance';
+
+const platform = navigator.userAgent.includes('Windows')
+  ? 'windows'
+  : navigator.userAgent.includes('Macintosh')
+    ? 'mac'
+    : 'linux';
+type Props = {
+  folders: Folder[];
+  add: () => void;
+  remove: (folder: Folder) => void;
+  clear: () => void;
+  error: (e: unknown) => void;
+  appearance: Appearance;
+  setAppearance: (value: Appearance) => void;
+};
+export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance }: Props) {
+  const locale = useLocale();
+  return (
+    <section className="settings-view prefs">
+      <h1>{msg('Settings')}</h1>
+      <div className="form-section">
+        <h2>{msg('Default video player')}</h2>
+        <p>
+          {msg(
+            platform === 'windows'
+              ? 'Choose Virelo for the video formats you want to open. Windows keeps control of the choice.'
+              : platform === 'mac'
+                ? 'Choose a video in Finder. Open Get Info, select Virelo under Open with, then choose Change All.'
+                : 'Select Virelo as your video player in Default Applications, or use Open With in your file manager.'
+          )}
+        </p>
+        <button className="btn" onClick={() => void invoke('open_defaults').catch(error)}>
+          <FilmStrip />
+          {msg(platform === 'mac' ? 'Select video in Finder' : 'Open default app settings')}
+          <ArrowSquareOut />
+        </button>
+        {platform === 'windows' && (
+          <small>
+            {msg(
+              'The installer keeps existing Explorer thumbnail and preview handlers. For missing previews, check File Explorer options and installed codecs.'
+            )}
+          </small>
+        )}
+      </div>
+      <div className="form-section">
+        <h2>{msg('Appearance')}</h2>
+        <div className="fields">
+          <label>
+            {msg('Language')}
+            <select value={locale} onChange={e => void setLocale(e.target.value as Locale)}>
+              {languages.map(l => (
+                <option value={l.value} key={l.value}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {msg('Player style')}
+            <select
+              value={appearance.controllerStyle}
+              onChange={e =>
+                setAppearance({
+                  ...appearance,
+                  controllerStyle: e.target.value as Appearance['controllerStyle']
+                })
+              }
+            >
+              {CONTROLLER_STYLES.map((style, i) => (
+                <option key={style} value={style}>
+                  {msg(['Classic', 'Streamline', 'Theater', 'Center stage'][i])}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="row swatches">
+          <span>{msg('Accent color')}</span>
+          <div className="actions">
+            {['#c3a6ff', '#9cbcff', '#9adfcd', '#ffc297', '#f2a9c5', '#ececf0'].map(color => (
+              <button
+                key={color}
+                aria-label={color}
+                aria-pressed={appearance.accentColor === color}
+                style={{ backgroundColor: color }}
+                onClick={() => setAppearance({ ...appearance, accentColor: color })}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="form-section">
+        <h2>{msg('Local folders')}</h2>
+        <p>
+          {msg(
+            'Only folders you add here are remembered. Opening individual files does not share them or add them to the library.'
+          )}
+        </p>
+        {folders.map(f => (
+          <div key={f.id} className="row">
+            <span>
+              <strong>{f.name}</strong>
+              <small className="path">{f.path}</small>
+              {f.missing && <small>{msg('Folder unavailable')}</small>}
+            </span>
+            <button className="icon" title={msg('Remove')} onClick={() => remove(f)}>
+              <Trash />
+            </button>
+          </div>
+        ))}
+        <div className="actions">
+          <button className="btn" onClick={add}>
+            <FolderPlus />
+            {msg('Add folder')}
+          </button>
+          <button
+            className="btn"
+            onClick={() => void invoke('rescan').catch(error)}
+            disabled={!folders.length}
+          >
+            <ArrowsClockwise />
+            {msg('Scan now')}
+          </button>
+          <button className="link" onClick={clear}>
+            {msg('Clear watch history')}
+          </button>
+        </div>
+      </div>
+      <div className="form-section">
+        <h2>{msg('Keyboard shortcuts')}</h2>
+        {[
+          ['Open file', 'Ctrl / ⌘ + O'],
+          ['Add folder', 'Ctrl / ⌘ + Shift + O'],
+          ['Search', 'Ctrl / ⌘ + F'],
+          ['Play / Pause', 'Space · K'],
+          ['Seek', '← / → · J / L · 0–9'],
+          ['Volume', '↑ / ↓ · M'],
+          ['Fullscreen', 'F · Enter'],
+          ['Miniplayer', 'D'],
+          ['Previous / Next', 'P / N'],
+          ['Frame by frame', ', / .'],
+          ['Playback speed', '[ / ]'],
+          ['Audio and subtitles', 'C'],
+          ['Queue', 'Q'],
+          ['Video information', 'I'],
+          ['Back', 'Esc']
+        ].map(([label, key]) => (
+          <div className="shortcut" key={key}>
+            <span>{msg(label)}</span>
+            <kbd>{key}</kbd>
+          </div>
+        ))}
+      </div>
+      <div className="form-section">
+        <h2>Virelo Desktop</h2>
+        <small>AGPL-3.0-only · Tauri · libmpv · FFmpeg</small>
+      </div>
+    </section>
+  );
+}

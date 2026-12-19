@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Virelo reads the videos and subtitles you select in Documents.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Virelo reads the videos and subtitles you select in Downloads.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Virelo reads the videos and subtitles you select on your Desktop.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Virelo reads videos and subtitles you select on external drives.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Virelo reads folders you select on network drives.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Virelo connects to your selected media server and shares libraries on the local network when you enable sharing.</string>
+</dict>
+</plist>

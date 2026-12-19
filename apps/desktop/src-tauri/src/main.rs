@@ -1,0 +1,167 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod artwork;
+mod commands;
+mod host;
+mod library;
+mod mpv;
+mod player;
+mod remote;
+mod runtime;
+mod stream;
+mod surface;
+#[cfg(test)]
+mod tests;
+
+use commands::*;
+use std::{path::PathBuf, sync::Mutex};
+use tauri::{DragDropEvent, Manager, RunEvent, WebviewEvent};
+
+type Result<T> = std::result::Result<T, String>;
+struct App {
+    connections: remote::Connections,
+    host: Mutex<host::Host>,
+    library: library::Library,
+    player: player::Player,
+    runtime: runtime::Runtime,
+    inbox: Mutex<Vec<PathBuf>>,
+    locale: Mutex<String>,
+}
+fn language(app: &App, key: &str) -> &'static str {
+    let lang = app.locale.lock().map(|l| l.clone()).unwrap_or_default();
+    match (lang.as_str(), key) {
+        ("ja", "folder") => "このフォルダとサブフォルダの動画をローカルライブラリに追加",
+        ("ko", "folder") => "이 폴더와 하위 폴더의 동영상을 로컬 라이브러리에 추가",
+        ("ru", "folder") => "Добавить видео из этой папки и вложенных папок в локальную медиатеку",
+        ("zh-CN", "folder") => "将此文件夹和子文件夹中的视频添加到本地媒体库",
+        _ => "Add videos from this folder and subfolders to your local library",
+    }
+}
+fn arguments(args: impl Iterator<Item = String>, cwd: PathBuf) -> Vec<PathBuf> {
+    args.filter(|s| !s.starts_with('-') && !s.contains("://"))
+        .map(|s| cwd.join(s))
+        .take(1000)
+        .collect()
+}
+
+fn main() {
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+            take_paths(app, arguments(args.into_iter().skip(1), cwd.into()));
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
+                .on_navigation(|_, url| {
+                    let trusted = if cfg!(windows) {
+                        url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
+                    } else {
+                        url.scheme() == "tauri" && url.host_str() == Some("localhost")
+                    };
+                    (trusted
+                        && url.port().is_none()
+                        && url.username().is_empty()
+                        && url.password().is_none())
+                        || (cfg!(all(debug_assertions, not(feature = "custom-protocol")))
+                            && url.origin().ascii_serialization() == "http://127.0.0.1:1420")
+                })
+                .build(),
+        )
+        .register_asynchronous_uri_scheme_protocol("thumbnail", |context, request, reply| {
+            if context.webview_label() == "main" && request.method() == "GET" {
+                if let Some(service) = context.app_handle().try_state::<artwork::Artwork>() {
+                    return service.request(request.uri().path(), reply);
+                }
+            }
+            reply.respond(
+                tauri::http::Response::builder()
+                    .status(403)
+                    .body(Vec::<u8>::new())
+                    .unwrap(),
+            );
+        })
+        .setup(|app| {
+            let win = app
+                .get_webview_window("main")
+                .ok_or("main window missing")?;
+            let runtime = runtime::Runtime::resolve(app)?;
+            let library = library::Library::open(&runtime.profile)?;
+            let paths = arguments(std::env::args().skip(1), std::env::current_dir()?);
+            let player = player::Player::new(
+                win.clone(),
+                runtime.mpv(),
+                paths
+                    .iter()
+                    .any(|p| library::allowed(p, library::EXTENSIONS)),
+            )?;
+            app.manage(App {
+                connections: remote::Connections::default(),
+                host: Mutex::default(),
+                library,
+                player,
+                runtime,
+                inbox: Mutex::new(paths),
+                locale: Mutex::new("en".into()),
+            });
+            app.manage(artwork::Artwork::new(app.handle().clone()));
+            win.show()?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            incoming,
+            pick_files,
+            pick_library,
+            rescan,
+            remove_folder,
+            catalog,
+            sources,
+            subfolders,
+            favorite,
+            playlist,
+            progress,
+            clear_history,
+            play,
+            pick_subtitle,
+            control,
+            stop,
+            place,
+            fullscreen,
+            always_on_top,
+            locale,
+            host::manage_server,
+            host::save_server_folder,
+            open_defaults,
+            reveal,
+            remote::probe,
+            remote::connect,
+            remote::disconnect,
+            remote::check_session
+        ]);
+    builder
+        .build(tauri::generate_context!())
+        .expect("start Virelo")
+        .run(|app, event| match event {
+            RunEvent::WebviewEvent {
+                event: WebviewEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
+                ..
+            } => take_paths(app, paths),
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => take_paths(
+                app,
+                urls.iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .collect(),
+            ),
+            RunEvent::Exit => {
+                let _ = app.state::<App>().player.send(player::Action::Shutdown);
+                if let Ok(mut host) = app.state::<App>().host.lock() {
+                    host.shutdown();
+                }
+            }
+            _ => {}
+        });
+}

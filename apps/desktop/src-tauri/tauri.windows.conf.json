@@ -1,0 +1,14 @@
+{
+  "bundle":{
+    "targets":["nsis"],
+    "fileAssociations":[],
+    "windows":{
+      "webviewInstallMode":{"type":"downloadBootstrapper","silent":true},
+      "nsis":{
+        "installMode":"currentUser",
+        "installerHooks":"native/associations.nsh",
+        "languages":["English","Japanese","SimpChinese","Korean","Russian"]
+      }
+    }
+  }
+}

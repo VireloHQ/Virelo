@@ -1,0 +1,226 @@
+.theater {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: black;
+  z-index: 20;
+}
+.screen {
+  display: grid;
+  grid-template-rows: 56px minmax(0, 1fr) auto;
+  min-width: 0;
+  flex: 1;
+}
+.screen > header,
+.player-panel > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
+  background: #151518;
+  font-size: 19px;
+}
+.screen header strong {
+  min-width: 40px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 550;
+  margin-left: 6px;
+}
+.screen .feedback {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.video-surface {
+  background: #000;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.video-surface p {
+  color: var(--muted);
+  margin: 8px 0 24px;
+}
+.screen .player {
+  min-width: 0;
+}
+.screen .player.player:not(.short-player) .player-controls {
+  background: #151518;
+  padding: 9px 22px 13px;
+  border: none;
+  backdrop-filter: none;
+}
+.screen .player .player-timeline {
+  height: 24px;
+}
+.player .player-seek {
+  min-width: 1px;
+  width: 100%;
+  cursor: pointer;
+}
+.player input[type='range'],
+.player-panel input {
+  accent-color: var(--color-brand);
+}
+.player .inline-volume {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.inline-volume input {
+  width: clamp(48px, 6vw, 96px);
+}
+.hidden-transport .screen {
+  grid-template-rows: 0 1fr 0;
+  cursor: none;
+}
+.hidden-transport .screen > :not(.video-surface) {
+  visibility: hidden;
+  overflow: hidden;
+}
+.player-panel {
+  width: clamp(285px, 26vw, 388px);
+  background: #17171a;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+}
+.player-panel > header {
+  height: 56px;
+  justify-content: space-between;
+  padding-left: 21px;
+  flex: none;
+}
+.player-panel h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.panel-body {
+  padding: 12px 20px 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.panel-body label,
+.panel-body dl > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.panel-body .check,
+.adjust > span,
+.panel-body dl > div {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.player-panel .check {
+  justify-content: start;
+  gap: 9px;
+}
+.panel-body select {
+  font-size: 14px;
+}
+.panel-body .btn {
+  flex: none;
+}
+.adjust output,
+.panel-body dt,
+.chapter span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.panel-body dl > div {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.panel-body dd {
+  text-align: right;
+}
+.panel-body h3 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.chapter {
+  display: flex;
+  text-align: left;
+  margin: 6px 0;
+}
+.queue-line {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin: -5px -10px;
+  padding: 8px;
+  border-radius: 8px;
+}
+.queue-line[data-current='true'] {
+  color: var(--accent);
+  background: #ffffff0c;
+}
+.queue-line button:first-child {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  justify-content: start;
+}
+.queue-line b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.queue-line button span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.queue-line .icon {
+  width: 23px;
+  height: 28px;
+}
+.theater.mini {
+  inset: auto 18px 18px auto;
+  width: clamp(284px, 28vw, 420px);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #414047;
+  box-shadow: 0 12px 42px #0009;
+}
+.mini .screen {
+  display: block;
+}
+.mini .screen > header {
+  display: none;
+}
+.mini .video-surface {
+  aspect-ratio: 16/9;
+}
+.dock-bar {
+  background: #1d1d21;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  gap: 2px;
+}
+.dock-bar .icon {
+  font-size: 17px;
+}
+.dock-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-size: 13px;
+}
+.shell[data-mini='true'] .content {
+  padding-bottom: 300px;
+}

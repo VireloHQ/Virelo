@@ -1,0 +1,12 @@
+.runtime/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/libmpv-2.dll
+.audit/
+src-tauri/icons/android/
+src-tauri/icons/ios/
+src-tauri/icons/Square*.png
+src-tauri/icons/StoreLogo.png
+src-tauri/icons/icon.png
+src-tauri/icons/64x64.png
+src-tauri/rustc-ice-*.txt

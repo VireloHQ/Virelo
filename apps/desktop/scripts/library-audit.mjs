@@ -1,0 +1,219 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir, link, stat } from 'node:fs/promises';
+import { join, toNamespacedPath } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { createVireloServer } from '../../server/dist/server.js';
+import { execFileSync } from 'node:child_process';
+import { manage } from '../manager.mjs';
+
+export async function auditLibrary(page, root, media) {
+  const dir = join(root, 'library');
+  await mkdir(join(dir, 'Season 1'), { recursive: true });
+  await link(media, join(dir, 'Season 1', 'Local sample.mkv'));
+  const db = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
+  try {
+    db.prepare('INSERT INTO folders(path,label) VALUES(?,?)').run(toNamespacedPath(dir), 'Test clips');
+  } finally {
+    db.close();
+  }
+  await page.locator('.sidebar nav button').nth(1).click();
+  await page.locator('.toolbar>.icon').click();
+  const local = page.getByRole('button', { name: 'Local sample', exact: true });
+  await local.waitFor();
+  await page.waitForFunction(() => document.querySelector('.open-video img')?.naturalWidth > 0);
+  await page.screenshot({ path: join(root, 'library.png') });
+  await page.locator('.sidebar-middle nav button').first().click();
+  await page.locator('.directories>div button').first().click();
+  await page.locator('.directories nav').waitFor();
+  await local.waitFor();
+  await page.locator('.card-tools .heart').click({ force: true });
+  await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
+  await local.click({ button: 'right' });
+  await page.locator('dialog .actions-list button').nth(1).click();
+  await page.locator('dialog .actions-list button').last().click();
+  await page.locator('dialog input').fill('Saturday');
+  await page.locator('dialog input').press('Enter');
+  await page.locator('dialog').waitFor({ state: 'hidden' });
+  await page.locator('.sidebar nav button').nth(3).click();
+  await page.locator('.playlists button').first().click();
+  await local.click();
+  await page.locator('[data-player-ready=true]').waitFor();
+  await page.keyboard.press('5');
+  await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
+  await page.keyboard.press('Escape');
+  await page.locator('.sidebar nav button').first().click();
+  await page.locator('.resume-feature img').waitFor();
+  await page.waitForFunction(() => document.querySelector('.resume-feature img')?.naturalWidth > 0);
+  await page.screenshot({ path: join(root, 'resume.png') });
+  await page.locator('.side-bottom button').last().click();
+  for (const language of ['ja', 'zh-CN', 'ru', 'ko']) {
+    await page.locator('.prefs select').first().selectOption(language);
+    await page.waitForFunction(locale => document.documentElement.lang === locale, language);
+    assert.ok(await page.locator('.prefs').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await page.screenshot({ path: join(root, 'settings-' + language + '.png') });
+  }
+  await page.locator('.prefs select').first().selectOption('en');
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
+  console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
+}
+
+export async function auditServer(page, root, media) {
+  const server = await createVireloServer({
+    dataDir: join(root, 'remote'),
+    host: '127.0.0.1',
+    port: 0,
+    mediaPaths: []
+  });
+  const { app, db } = server;
+  const secret = randomUUID();
+  db.updateSettings({ libraryWatchEnabled: false, externalMetadataEnabled: false });
+  const ids = [];
+  const thumb = join(root, 'remote', 'thumbnails', 'test.jpg');
+  await mkdir(join(root, 'remote', 'thumbnails'), { recursive: true });
+  execFileSync(
+    'ffmpeg',
+    ['-v', 'error', '-nostdin', '-i', media, '-frames:v', '1', '-vf', 'scale=320:-2', thumb],
+    { windowsHide: true }
+  );
+  for (const title of ['Available', 'Restricted']) {
+    const dir = join(root, 'remote-' + title);
+    await mkdir(join(dir, 'Week 1'), { recursive: true });
+    const file = join(dir, 'Week 1', 'video.mkv');
+    await link(media, file);
+    const folder = db.addLibrary(dir, title);
+    ids.push(folder.id);
+    db.upsertMedia({
+      library_id: folder.id,
+      path: file,
+      filename: 'video.mkv',
+      title,
+      sort_title: title,
+      kind: 'video',
+      series_title: null,
+      season: null,
+      episode: null,
+      year: null,
+      duration: 30,
+      width: 1280,
+      height: 720,
+      video_codec: 'h264',
+      audio_codec: 'aac',
+      container: 'mkv',
+      folder: 'Week 1',
+      size: (await stat(file)).size,
+      mtime: 1,
+      thumbnail_path: thumb,
+      poster_path: null,
+      backdrop_path: null,
+      overview: null,
+      genres: null,
+      external_id: null
+    });
+  }
+  const send = (method, url, payload, cookie) =>
+    app.inject({
+      method,
+      url,
+      payload,
+      remoteAddress: '127.0.0.1',
+      headers: { 'x-virelo-request': '1', ...(cookie ? { cookie } : {}) }
+    });
+  try {
+    const setup = await send('POST', '/api/auth/setup', { username: 'owner', password: secret });
+    assert.equal(setup.statusCode, 200);
+    const cookie = setup.headers['set-cookie'].split(';')[0];
+    const account = await send(
+      'POST',
+      '/api/accounts',
+      {
+        username: 'viewer',
+        password: secret,
+        libraryIds: [ids[0]],
+        permissions: { play: true, download: false, transcode: false }
+      },
+      cookie
+    );
+    assert.equal(account.statusCode, 201);
+    const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+    await page.locator('.side-bottom button').first().click();
+    await page.locator('.connect-view input').first().fill(origin);
+    await page.locator('.connect-view form .primary').click();
+    await page.locator('[name=username]').fill('viewer');
+    await page.locator('[name=password]').fill(secret);
+    await page.locator('.connect-view form .primary').click();
+
+    await page.locator('.open-video').first().waitFor();
+    await page.waitForFunction(() => document.querySelector('.open-video img')?.naturalWidth > 0);
+    assert.equal(await page.locator('.open-video').count(), 1);
+    assert.doesNotMatch(await page.locator('body').innerText(), /Restricted|Local sample/);
+    assert(!(await page.evaluate(pass => JSON.stringify({ ...localStorage }).includes(pass), secret)));
+    await page.locator('.sidebar-middle nav button').first().click();
+    await page.locator('.directories>div button').first().click();
+    await page.locator('.directories nav').waitFor();
+    assert.equal(await page.locator('.open-video').count(), 1);
+    await page.locator('.open-video').first().click();
+    await page.locator('[data-player-ready=true]').waitFor();
+    await page.keyboard.press('5');
+    await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
+    assert.equal(
+      (await send('PATCH', '/api/accounts/' + account.json().id, { enabled: false }, cookie)).statusCode,
+      200
+    );
+    await page.locator('.theater').waitFor({ state: 'detached' });
+    await page.locator('.resume-feature').waitFor();
+    assert.doesNotMatch(await page.locator('.content').innerText(), /Available|Restricted/);
+    const denied = await send(
+      'POST',
+      '/api/accounts',
+      { username: 'browse', password: secret, libraryIds: [ids[0]], permissions: { play: false } },
+      cookie
+    );
+    assert.equal(denied.statusCode, 201);
+    await page.locator('.side-bottom button').first().click();
+    await page.locator('.connect-view input').first().fill(origin);
+    await page.locator('.connect-view form .primary').click();
+    await page.locator('[name=username]').fill('browse');
+    await page.locator('[name=password]').fill(secret);
+    await page.locator('.connect-view form .primary').click();
+    await page.locator('.open-video').first().click();
+    await page.getByText('The server did not allow this action.', { exact: false }).waitFor();
+    assert.equal(await page.locator('.theater').count(), 0);
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await page.locator('.resume-feature').waitFor();
+    console.log('PASS server login, scoped library, native range playback, seek, revocation');
+  } finally {
+    await app.close();
+  }
+}
+
+export async function auditController(page, root) {
+  const data = join(root, 'profile', 'Server');
+  const button = name => page.getByRole('button', { name, exact: true }).first();
+  try {
+    await button('Local server').click();
+    const start = button('Start server');
+    await start.waitFor();
+    await start.click();
+    await button('Connect').waitFor({ timeout: 30000 });
+    const state = await manage(data, { action: 'status' });
+    assert.equal(state.current?.host, '127.0.0.1');
+    assert.equal(state.current?.libraries.length, 0);
+    assert.equal(state.current?.addresses.length, 0);
+    await page.screenshot({ path: join(root, 'local-server.png') });
+    await button('Connect').click();
+    await page.locator('[name=username]').fill('test-owner');
+    const password = randomUUID();
+    await page.locator('[name=password]').fill(password);
+    await page.locator('[name=repeat]').fill(password);
+    await page.locator('.connect-view form .primary').click();
+    await button('Disconnect').waitFor();
+    assert.doesNotMatch(await page.locator('.content').innerText(), /Local sample/);
+    await button('Disconnect').click();
+    await page.locator('.resume-feature').waitFor();
+    console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
+  } finally {
+    const { current } = await manage(data, { action: 'status' });
+    if (current) await manage(data, { action: 'stop', identity: current.identity });
+  }
+}
