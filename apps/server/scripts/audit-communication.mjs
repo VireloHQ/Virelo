@@ -304,11 +304,17 @@ try{
         canvas.width=canvas.height=size;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,size,size);
         const pixels=ctx.getImageData(0,0,size,size);
         if(size===image.naturalWidth){
-          const count=size/12-8,space=Math.round(count*.3)|1,start=((count-space)/2+4)*12,end=start+space*12;
-          const logoSize=Math.round(count*.26)*12,logoStart=(size-logoSize)/2,logoEnd=logoStart+logoSize;
-          for(let y=start+1;y<end-1;y++)for(let x=start+1;x<end-1;x++)if(x<logoStart-1||x>logoEnd+1||y<logoStart-1||y>logoEnd+1){
-            const at=(y*size+x)*4;if(pixels.data[at]<250||pixels.data[at+1]<250||pixels.data[at+2]<250)overlap++;
+          const count=size/12-8,center=(count-1)/2;
+          let cornerInk=0;
+          for(let row=0;row<count;row++)for(let col=0;col<count;col++){
+            const dx=col-center,dy=row-center;
+            const at=4*((row*12+54)*size+col*12+54);
+            const ink=pixels.data[at]<50 && pixels.data[at+1]<50 && pixels.data[at+2]<50;
+            if(!ink)continue;
+            if(Math.hypot(dx,dy)<count*.145)overlap++;
+            else if(Math.max(Math.abs(dx),Math.abs(dy))<=Math.floor((Math.round(count*.3)|1)/2))cornerInk++;
           }
+          if(!cornerInk)throw Error('QR modules should wrap around the logo, not leave a square cutout');
         }
         if(size===256)for(let i=0;i<pixels.data.length;i+=4)if(Math.max(...pixels.data.subarray(i,i+3))-Math.min(...pixels.data.subarray(i,i+3))>40)colored++;
         decoded.push(window.jsQR(pixels.data,size,size)?.data===expected);
