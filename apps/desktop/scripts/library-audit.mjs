@@ -54,8 +54,8 @@ export async function auditLibrary(page, root, media) {
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
   await page.keyboard.press('Escape');
   await page.locator('.sidebar nav button').first().click();
-  await page.locator('.resume-feature img').waitFor();
-  await page.waitForFunction(() => document.querySelector('.resume-feature img')?.naturalWidth > 0);
+  await page.locator('.continue-shelf img').waitFor();
+  await page.waitForFunction(() => document.querySelector('.continue-shelf img')?.naturalWidth > 0);
   await page.screenshot({ path: join(root, 'resume.png') });
   await page.locator('.side-bottom button').last().click();
   const folder = page.locator('.sidebar-middle').getByRole('button', { name: 'Test clips' });
@@ -81,9 +81,19 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.prefs .choice').first().click();
   await page.locator('.choice-menu [data-value="' + 'en' + '"]').click();
   await page.waitForFunction(() => document.documentElement.lang === 'en');
+  const sidebarPreference = page.getByRole('switch', { name: 'Hide sidebar when playback starts' });
+  await page.locator('.prefs').getByRole('button', { name: 'Playback', exact: true }).click();
+  assert.equal(await sidebarPreference.isChecked(), true);
+  await sidebarPreference.press('Space');
+  assert.equal(await sidebarPreference.isChecked(), false);
+  const nextClip = 'Second sample';
+  await link(media, join(dir, 'Season 1', nextClip + '.mkv'));
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Scan now', exact: true }).click();
+  await page.getByRole('button', { name: nextClip, exact: true }).waitFor();
   await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
   await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
+  await page.locator('.shell[data-collapsed=false] .sidebar').waitFor();
   await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 0.5);
   const picture = page.locator('.short-player .video-surface');
   await picture.click();
@@ -96,14 +106,79 @@ export async function auditLibrary(page, root, media) {
     .locator('.short-actions')
     .getByRole('button', { name: 'Picture in Picture', exact: true })
     .waitFor();
+  const title = page.locator('.short-info h2');
+  const initial = await title.textContent();
+  await page.getByRole('button', { name: 'Next short', exact: true }).click();
+  await page.waitForFunction(previous => document.querySelector('.short-info h2')?.textContent !== previous, initial);
+  await page.locator('.short-player[data-player-ready=true]').waitFor();
+  await page.keyboard.press('5');
+  await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 14);
+  await picture.click();
+  await page.locator('.short-player[data-paused=true]').waitFor();
+  const current = await title.textContent();
+  const progress = page.locator('.short-progress');
+  const position = Number(await progress.inputValue());
+  const shuffle = page.getByRole('button', { name: 'Shuffle', exact: true });
+  const activeSlot = page.locator('.short-slot[data-active=true]');
+  assert.equal(await shuffle.getAttribute('aria-pressed'), 'false');
+  await shuffle.click();
+  assert.equal(await shuffle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await activeSlot.evaluate(el => !!el.previousElementSibling), false);
+  assert.equal(await title.textContent(), current);
+  assert.equal(await page.locator('.short-player').getAttribute('data-paused'), 'true');
+  assert.ok(Math.abs(Number(await progress.inputValue()) - position) < 0.5);
+  await page.screenshot({ path: join(root, 'shorts-shuffle.png') });
+  await shuffle.click();
+  assert.equal(await shuffle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await activeSlot.evaluate(el => !!el.previousElementSibling), true);
+  assert.equal(await title.textContent(), current);
+  assert.ok(Math.abs(Number(await progress.inputValue()) - position) < 0.5);
   await page.keyboard.press('Escape');
   await page.locator('.theater').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Live TV', exact: true }).click();
   const tv = page.frameLocator('.tv-frame');
   await tv.getByRole('button', { name: 'Add playlist', exact: true }).click();
   await tv.getByText('Paste text', { exact: true }).waitFor();
+  const portrait = join(dir, 'Portrait 1.mkv');
+  execFileSync('ffmpeg', [
+    '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=5:d=8',
+    '-c:v', 'libx264', '-preset', 'ultrafast', portrait
+  ], { windowsHide: true });
+  for (let i = 2; i <= 6; i++) await link(portrait, join(dir, `Portrait ${i}.mkv`));
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Scan now', exact: true }).click();
+  await page.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
+  const libraryDb = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
+  try {
+    libraryDb.prepare("UPDATE videos SET position=2, duration=8, played=? WHERE title LIKE 'Portrait %'")
+      .run(Date.now());
+  } finally {
+    libraryDb.close();
+  }
   await page.locator('.sidebar nav').getByRole('button', { name: 'Home', exact: true }).click();
-  await page.locator('.resume-feature').waitFor();
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.setViewportSize({ ...size, width: 900 });
+  for (const name of ['Continue watching', 'Shorts']) {
+    const label = name + ' titles';
+    const row = page.getByRole('region', { name: label });
+    const waitForScroll = right => page.waitForFunction(({ label, right }) =>
+      [...document.querySelectorAll('.shelf-row')].some(row =>
+        row.getAttribute('aria-label') === label && (right ? row.scrollLeft > 10 : row.scrollLeft <= 2)),
+      { label, right });
+    await row.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
+    await row.hover();
+    await page.mouse.wheel(0, 270);
+    await waitForScroll(true);
+    await page.getByRole('button', { name: 'Scroll ' + name + ' left' }).click();
+    await waitForScroll(false);
+    await row.press('ArrowRight');
+    await waitForScroll(true);
+  }
+  await page.screenshot({ path: join(root, 'home-shelves.png'), animations: 'disabled' });
+  await page.setViewportSize(size);
+  assert.equal(await page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) })
+    .locator('.shelf-row').count(), 0);
+  console.log('PASS Continue watching and Shorts horizontal shelves, wheel, buttons and keyboard');
   console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
   console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
 }
@@ -215,7 +290,7 @@ export async function auditServer(page, root, media) {
       200
     );
     await page.locator('.theater').waitFor({ state: 'detached' });
-    await page.locator('.resume-feature').waitFor();
+    await page.locator('.continue-shelf').waitFor();
     assert.doesNotMatch(await page.locator('.content').innerText(), /Available|Restricted/);
     const denied = await send(
       'POST',
@@ -234,7 +309,7 @@ export async function auditServer(page, root, media) {
     await page.getByText('The server did not allow this action.', { exact: false }).waitFor();
     assert.equal(await page.locator('.theater').count(), 0);
     await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
-    await page.locator('.resume-feature').waitFor();
+    await page.locator('.continue-shelf').waitFor();
     console.log('PASS server login, scoped library, native range playback, seek, revocation');
   } finally {
     await app.close();
@@ -264,7 +339,7 @@ export async function auditController(page, root) {
     await button('Disconnect').waitFor();
     assert.doesNotMatch(await page.locator('.content').innerText(), /Local sample/);
     await button('Disconnect').click();
-    await page.locator('.resume-feature').waitFor();
+    await page.locator('.continue-shelf').waitFor();
     console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
     await button('Full Virelo').click();
     await button('Open full library').waitFor();
@@ -331,13 +406,15 @@ export async function auditController(page, root) {
         await api('settings', {
           externalMetadataEnabled: false,
           externalImagesEnabled: false,
-          libraryWatchEnabled: false
+          libraryWatchEnabled: false,
+          shortsIncludeLandscapes: true
         });
         await api('libraries', { path, label: 'Full mode' });
         await api('scan', {});
         for (let i = 0; i < 150; i++) {
-          const [item] = await api('media');
-          if (item) return item.id;
+          const media = await api('media');
+          const sample = media.find(item => item.filename === 'Local sample.mkv');
+          if (sample && media.length >= 2) return sample.id;
           await new Promise(done => setTimeout(done, 200));
         }
         throw new Error('No test video');
@@ -361,6 +438,16 @@ export async function auditController(page, root) {
       return (await response.json()).progress_position > 14;
     }, video);
     console.log('PASS native libmpv from the full library, seek, progress and back');
+    await full.goto(state.current.url + '/shorts?startId=' + video);
+    await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor({ timeout: 30000 });
+    const shuffle = page.getByRole('button', { name: 'Shuffle', exact: true });
+    await shuffle.click();
+    assert.equal(await shuffle.getAttribute('aria-pressed'), 'true');
+    await shuffle.click();
+    assert.equal(await shuffle.getAttribute('aria-pressed'), 'false');
+    await page.keyboard.press('Escape');
+    await page.locator('.theater').waitFor({ state: 'detached' });
+    console.log('PASS native Shorts shuffle in Full Virelo');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });
     for (const name of ['Sidebar', 'Header']) {
@@ -375,7 +462,7 @@ export async function auditController(page, root) {
     await full.getByRole('button', { name: 'Switch to desktop player' }).click();
     await closed;
     await button('Home').click();
-    await page.locator('.resume-feature').waitFor();
+    await page.locator('.continue-shelf').waitFor();
     console.log('PASS full Virelo, navigation layouts, metadata settings and return to player');
   } finally {
     const { current } = await manage(data, { action: 'status' });

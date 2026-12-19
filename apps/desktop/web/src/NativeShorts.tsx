@@ -14,6 +14,8 @@ export function NativeShorts({
   index,
   navigation,
   select,
+  shuffled,
+  toggleShuffle,
   remote,
   viewer,
   playlist,
@@ -42,6 +44,8 @@ export function NativeShorts({
   index: number;
   navigation: RefObject<((i: number) => void) | null>;
   select: (id: number) => void;
+  shuffled: boolean;
+  toggleShuffle: () => void;
   remote?: number;
   viewer: boolean;
   playlist?: string;
@@ -144,6 +148,8 @@ export function NativeShorts({
               onSeek={seek}
               commitSeek={commit}
               onNext={i < items.length - 1 ? () => goTo(i + 1) : undefined}
+              shuffled={shuffled}
+              onShuffle={items.length > 1 ? toggleShuffle : undefined}
               favorite={
                 item.id > 0 ? <FavoriteControl id={item.id} favorite={liked} toggle={like} short /> : null
               }

@@ -28,6 +28,8 @@ type Props = {
   error: (e: unknown) => void;
   appearance: Appearance;
   setAppearance: (value: Appearance) => void;
+  hideSidebarOnPlayback: boolean;
+  setHideSidebarOnPlayback: (enabled: boolean) => void;
 };
 function Toggle({
   label,
@@ -51,7 +53,18 @@ function Toggle({
     </div>
   );
 }
-export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance, full }: Props) {
+export function Preferences({
+  folders,
+  add,
+  remove,
+  clear,
+  error,
+  appearance,
+  setAppearance,
+  full,
+  hideSidebarOnPlayback,
+  setHideSidebarOnPlayback
+}: Props) {
   const locale = useLocale();
   const { layout, setLayout } = useQueueLayout();
   const [advance, setAdvance] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
@@ -196,6 +209,11 @@ export function Preferences({ folders, add, remove, clear, error, appearance, se
             )}
             {section === 'playback' && (
               <>
+                <Toggle
+                  label={msg('Hide sidebar when playback starts')}
+                  value={hideSidebarOnPlayback}
+                  change={setHideSidebarOnPlayback}
+                />
                 <div className="pref-line">
                   <span>{msg('Queue advance')}</span>
                   <Choice

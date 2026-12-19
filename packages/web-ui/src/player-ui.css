@@ -71,6 +71,7 @@
 .short-actions button:hover,.short-actions button.active { background:transparent; }
 .short-actions button:active { opacity:.75; }
 .short-actions button:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+.short-actions .short-shuffle[aria-pressed=true] { color:var(--progress-color); }
 .player.short-player .player-caption { bottom:40px; translate:0 0; max-width:76%; }
 .player.short-player:fullscreen .short-actions { right:12px; }
 @media (max-width:900px) {

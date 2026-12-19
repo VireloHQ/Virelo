@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import {
-  ClockCounterClockwise,
+  CaretLeft,
+  CaretRight,
   DotsThree,
   FilmStrip,
   FolderPlus,
   Heart,
-  ListPlus,
   Play,
   PlayCircle,
   Plus,
   Trash,
   Video
 } from '@phosphor-icons/react';
+import { t } from '@edition/i18n';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
+import { useRowWheel } from '@virelo/web-ui/hooks/useRowWheel.ts';
 import { currentPosition, time, type Filter, type Video as Item } from './model';
 import { msg } from './i18n';
 import icon from '../../src-tauri/icons/128x128.png';
@@ -238,49 +240,64 @@ export function Shelf({
     </section>
   );
 }
-export function Resume({
-  item,
-  remote,
-  play,
-  add
-}: {
-  item: Item;
-  remote?: number;
-  play: () => void;
-  add: () => void;
+export function VideoShelf({ title, action, portrait, ...grid }: GridProps & {
+  title: string;
+  action?: ReactNode;
+  portrait?: boolean;
 }) {
-  const pct = item.duration > 0 ? Math.round((item.position / item.duration) * 100) : 0;
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const scrollBy = useRowWheel(ref, grid.items.length);
+  const scroll = (direction: number) => {
+    if (ref.current) scrollBy(direction * Math.min(ref.current.clientWidth * 0.86, 1000));
+  };
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const update = () => {
+      const left = row.scrollLeft > 2;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+      setEdges(previous => previous.left === left && previous.right === right ? previous : { left, right });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    row.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      row.removeEventListener('scroll', update);
+    };
+  }, [grid.items.length]);
+
   return (
-    <section className="resume-feature">
-      <Art item={item} remote={remote} priority />
-      <div className="resume-copy">
-        <div>
-          <ClockCounterClockwise size={18} />
-          {msg('Continue watching')}
-        </div>
-        <h1>{item.title}</h1>
-        <div className="resume-line">
-          <div className="progress">
-            <div style={{ width: pct + '%' }} />
+    <Shelf title={title} action={
+      <div className="shelf-actions">
+        {action}
+        {(edges.left || edges.right) && (
+          <div className="shelf-scroll-buttons">
+            <button type="button" className="icon" disabled={!edges.left} onClick={() => scroll(-1)}
+              aria-label={t('Scroll {value0} left', { value0: title })}><CaretLeft /></button>
+            <button type="button" className="icon" disabled={!edges.right} onClick={() => scroll(1)}
+              aria-label={t('Scroll {value0} right', { value0: title })}><CaretRight /></button>
           </div>
-          {time(item.position)} / {time(item.duration)}
-        </div>
-        <div className="actions">
-          <button className="btn primary" onClick={play}>
-            <Play weight="fill" />
-            {msg('Resume')}
-          </button>
-          <button
-            className="icon"
-            data-tip={msg('Add to playlist')}
-            aria-label={msg('Add to playlist')}
-            onClick={add}
-          >
-            <ListPlus />
-          </button>
-        </div>
+        )}
       </div>
-    </section>
+    }>
+      <div
+        className={portrait ? 'shelf-row shorts-shelf' : 'shelf-row continue-shelf'}
+        ref={ref}
+        role="region"
+        aria-label={t('{value0} titles', { value0: title })}
+        tabIndex={0}
+        onKeyDown={event => {
+          if (event.target !== event.currentTarget || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          event.preventDefault();
+          scroll(event.key === 'ArrowRight' ? 1 : -1);
+        }}
+      >
+        <Grid {...grid} list={false} />
+      </div>
+    </Shelf>
   );
 }
 

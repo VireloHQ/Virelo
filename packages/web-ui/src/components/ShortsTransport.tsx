@@ -1,10 +1,11 @@
 import type {CSSProperties, ReactNode} from 'react';
 import {t, useLocale} from '@edition/i18n';
-import { ArrowDown, PictureInPicture, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { ArrowDown, PictureInPicture, Shuffle, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 
-export function ShortsTransport({current,duration,muted,pip,pipSupported,onSeek,onMute,onPip,onNext,children,commitSeek,favorite}:{
+export function ShortsTransport({current,duration,muted,pip,pipSupported,onSeek,onMute,onPip,onNext,shuffled,onShuffle,children,commitSeek,favorite}:{
   current:number; duration:number; muted:boolean; pip:boolean; pipSupported:boolean;
   onSeek:(position:number)=>void; onMute:()=>void; onPip:()=>void; onNext?:()=>void;
+  shuffled?:boolean; onShuffle?:()=>void;
   children:ReactNode; favorite:ReactNode; commitSeek:(position:number)=>void;
 }) {
   useLocale();
@@ -34,6 +35,10 @@ export function ShortsTransport({current,duration,muted,pip,pipSupported,onSeek,
       {children}
       {pipSupported && <button type="button" onClick={onPip} aria-label={pip ? t("Exit Picture in Picture") : t("Picture in Picture")} aria-pressed={pip}>
         <PictureInPicture weight={pip ? 'fill' : 'regular'} /><span>{t("PiP")}</span>
+      </button>}
+      {shuffled !== undefined && <button className="short-shuffle" type="button" disabled={!onShuffle}
+        onClick={onShuffle} aria-label={t("Shuffle")} aria-pressed={shuffled}>
+        <Shuffle weight={shuffled ? 'fill' : 'regular'} aria-hidden="true" /><span>{t("Shuffle")}</span>
       </button>}
       <button type="button" onClick={onNext} disabled={!onNext} aria-label={t("Next short")}><ArrowDown weight="bold" /><span>{t("Next")}</span></button>
     </div>

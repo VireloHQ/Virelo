@@ -33,7 +33,7 @@ import {
 import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
 import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
-import { Art, Grid, Start, Resume, CollectionHeader, Empty, Shelf } from './Library';
+import { Art, Grid, Start, CollectionHeader, Empty, Shelf, VideoShelf } from './Library';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import type { MouseEvent } from 'react';
@@ -81,6 +81,7 @@ type DialogState = {
 };
 type Showing = {
   shorts?: boolean;
+  shuffleShorts?: boolean;
   playAll?: boolean;
   sourcePlaylist?: number;
   key: number;
@@ -167,11 +168,21 @@ export function App() {
   const [showing, setShowing] = useState<Showing>();
   const activeLook = showing?.appearance ?? look;
   const [mini, setMini] = useState(false);
-  const [collapsed, setCollapsed] = useState(
+  const [librarySidebarCollapsed, setLibrarySidebarCollapsed] = useState(
     () =>
       (localStorage.getItem('virelo.desktop.sidebar') ?? (innerWidth < 1050 ? 'closed' : 'open')) === 'closed'
   );
   const [pip, setPip] = useState(false);
+  const [hideSidebarOnPlayback, setHideSidebarOnPlayback] = useState(
+    () => localStorage.getItem('virelo.desktop.hide-sidebar-on-playback') !== 'no'
+  );
+  const [playbackSidebar, setPlaybackSidebar] = useState<{ key: number; collapsed: boolean }>();
+  const playbackKey = showing && !showing.viewer && !mini && !pip ? showing.key : undefined;
+  const collapsed = playbackKey === undefined
+    ? librarySidebarCollapsed
+    : playbackSidebar?.key === playbackKey
+      ? playbackSidebar.collapsed
+      : hideSidebarOnPlayback || librarySidebarCollapsed;
   const sidebarToggle = (
     <button
       className="icon sidebar-toggle"
@@ -179,8 +190,12 @@ export function App() {
       aria-controls="desktop-sidebar"
       aria-label={msg(collapsed ? 'Show sidebar' : 'Hide sidebar')}
       onClick={() => {
-        localStorage.setItem('virelo.desktop.sidebar', collapsed ? 'open' : 'closed');
-        setCollapsed(!collapsed);
+        if (playbackKey !== undefined) {
+          setPlaybackSidebar({ key: playbackKey, collapsed: !collapsed });
+        } else {
+          localStorage.setItem('virelo.desktop.sidebar', collapsed ? 'open' : 'closed');
+          setLibrarySidebarCollapsed(!collapsed);
+        }
       }}
     >
       <SidebarSimple />
@@ -202,6 +217,7 @@ export function App() {
   const input = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     timed = useRef(0);
+  const portraitRefresh = useRef(0);
   const generation = useRef(0);
   const refreshAll = useCallback(() => setRefresh(n => n + 1), []);
   const inform = useCallback((text: string) => {
@@ -389,7 +405,8 @@ export function App() {
     source = remote,
     fromStart = false,
     playAll = false,
-    shorts = false
+    shorts = false,
+    shuffleShorts = false
   ) {
     if (!videos.length) return;
     if (source && !connection?.play) {
@@ -410,15 +427,17 @@ export function App() {
       fromStart,
       playAll,
       shorts,
+      shuffleShorts,
       sourcePlaylist
     });
   }
-  function playShorts(videos: Video[], index: number) {
+  function playShorts(videos: Video[], index: number, shuffle = false) {
     if (!videos.length) {
       inform('No Shorts yet');
       return;
     }
-    show(videos, index, remote, localStorage.getItem('virelo.desktop.resume-shorts') !== 'yes', false, true);
+    const fromStart = localStorage.getItem('virelo.desktop.resume-shorts') !== 'yes';
+    show(videos, index, remote, fromStart, false, true, shuffle);
   }
   async function shortsFeed() {
     const seq = generation.current;
@@ -433,7 +452,9 @@ export function App() {
         go('shorts');
         return;
       }
-      playShorts(source.items, 0);
+      const first = source.items[0].id;
+      const ordered = [...source.items].sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
+      playShorts(ordered, ordered.findIndex(video => video.id === first), true);
     } catch (e) {
       fail(e);
     }
@@ -484,7 +505,13 @@ export function App() {
   useEvent<[number, number, number, number]>('metadata', ([id, duration, width, height]) => {
     if (remote) return;
     setItems(old => old.map(v => (v.id === id ? { ...v, duration, width, height } : v)));
+    // Portrait eligibility may first become known while the Home cards load.
+    if (page === 'home' && !obscured && width > 0 && height >= width) {
+      window.clearTimeout(portraitRefresh.current);
+      portraitRefresh.current = window.setTimeout(refreshAll, 200);
+    }
   });
+  useEffect(() => () => window.clearTimeout(portraitRefresh.current), [page, obscured, remote]);
   useEffect(incoming, []);
   async function more(all = false, shorts = false) {
     const seq = generation.current;
@@ -832,6 +859,11 @@ export function App() {
                   error={fail}
                   appearance={look}
                   setAppearance={updateAppearance}
+                  hideSidebarOnPlayback={hideSidebarOnPlayback}
+                  setHideSidebarOnPlayback={enabled => {
+                    localStorage.setItem('virelo.desktop.hide-sidebar-on-playback', enabled ? 'yes' : 'no');
+                    setHideSidebarOnPlayback(enabled);
+                  }}
                 />
               ) : error ? (
                 <div className="state">
@@ -871,32 +903,22 @@ export function App() {
               ) : page === 'home' ? (
                 <>
                   {resume.length > 0 && (
-                    <Resume
-                      item={resume[0]}
-                      remote={remote}
-                      play={() => show(resume, 0)}
-                      add={() => setDialog({ kind: 'pick', video: resume[0] })}
-                    />
-                  )}
-                  {resume.length > 1 && (
-                    <Shelf title={msg('Continue watching')}>
-                      <Grid {...grid} items={resume.slice(1, 5)} />
-                    </Shelf>
+                    <VideoShelf {...grid} title={msg('Continue watching')} items={resume} />
                   )}
                   {portrait.length > 0 && (
-                    <Shelf
+                    <VideoShelf
+                      {...grid}
                       title={msg('Shorts')}
+                      items={portrait}
+                      onPlay={playShorts}
+                      portrait
                       action={
                         <button className="link" onClick={() => void shortsFeed()}>
                           {msg('Play as Shorts')}
                           <CaretRight />
                         </button>
                       }
-                    >
-                      <div className="shorts-shelf">
-                        <Grid {...grid} items={portrait} onPlay={playShorts} />
-                      </div>
-                    </Shelf>
+                    />
                   )}
                   <Shelf
                     title={msg('Recently added')}
@@ -1039,6 +1061,7 @@ export function App() {
             key={showing.key}
             items={showing.items}
             shorts={showing.shorts}
+            shuffleShorts={showing.shuffleShorts}
             addToPlaylist={
               !showing.viewer && showing.remote === remote
                 ? video => setDialog({ kind: 'pick', video })

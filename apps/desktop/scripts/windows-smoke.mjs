@@ -225,8 +225,11 @@ try {
   );
   await page.getByRole('button', { name: 'Hide queue', exact: true }).click();
   await page.locator('.playback-queue').waitFor({ state: 'detached' });
+  await page.locator('.shell[data-collapsed=true]').waitFor();
+  await theater.getByRole('button', { name: 'Show sidebar', exact: true }).click();
+  await page.locator('.shell[data-collapsed=false]').waitFor();
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
-  await page.getByRole('button', { name: 'Show sidebar', exact: true }).click();
+  await page.locator('.shell[data-collapsed=true]').waitFor();
   await page.getByRole('button', { name: 'Show queue', exact: true }).click();
   await page.locator('.playback-queue').waitFor();
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
@@ -255,6 +258,7 @@ try {
   if (process.env.VIRELO_TEST_HOLD) await delay(Number(process.env.VIRELO_TEST_HOLD));
   await page.keyboard.press('Escape');
   await theater.waitFor({ state: 'detached' });
+  await page.locator('.shell[data-collapsed=false]').waitFor();
   await page.locator('.sidebar nav button').first().click();
   await page.locator('.start').waitFor();
   await page.screenshot({ path: join(root, 'home.png') });

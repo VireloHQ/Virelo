@@ -50,6 +50,7 @@ type Props = {
   sidebarToggle?: ReactNode;
   playlistName?: string;
   shorts?: boolean;
+  shuffleShorts?: boolean;
   onSaveQueue?: (ids: number[]) => void;
   onSaveOrder?: (ids: number[]) => void;
   playAll?: boolean;
@@ -107,6 +108,7 @@ export function Player({
   sidebarToggle,
   playlistName,
   shorts = false,
+  shuffleShorts = false,
   onSaveQueue,
   onSaveOrder,
   playAll,
@@ -126,7 +128,8 @@ export function Player({
   const [queue, setQueue] = useState(() =>
     createQueue(
       items.map(v => v.id),
-      items[start].id
+      items[start].id,
+      shuffleShorts
     )
   );
   const index = queue.ids.indexOf(queue.selectedId),
@@ -973,6 +976,8 @@ export function Player({
             index={index}
             navigation={shortNavigation}
             select={choose}
+            shuffled={queue.shuffled}
+            toggleShuffle={() => setQueue(current => toggleQueueShuffle(current))}
             session={session}
             overlay={overlay}
             remote={remote}
