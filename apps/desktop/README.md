@@ -2,6 +2,15 @@
 
 Development preview for Windows, macOS and Linux. Open a file directly, drop one or more videos into the window, or use **Add folder** to build a private library. A server and account are optional for local playback.
 
+## Switch modes
+
+The desktop player opens first. Choose **Full Virelo → Open full library** for the server's complete interface. This uses the selected server profile. If it is stopped, Desktop starts it on loopback for the lifetime of the app. An already running server keeps its current binding and lifetime. Create the first administrator or sign in. Player folders and history remain separate. Add folders to the server only when you want accounts with access to see them.
+
+- **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
+- For an authenticated desktop connection, choose **Open connected server**. The full view uses a separate web session. Sign in there and sign out there on shared devices. Its webview can retain site cookies and settings.
+- Paste an official Virelo Web invitation or room code in **Full Virelo** or **Connect to server** to join via WebRTC. This requires network access and WebRTC support in the OS webview.
+- Choose **Back to player** or close the full window to resume the desktop view. Full mode uses the website's player. Use the desktop player for native libmpv playback.
+
 ## Using the player
 
 - **Open file** plays a temporary selection immediately. **Add folder** remembers an explicit read grant and indexes supported videos in subfolders. Hidden folders and symbolic links are skipped. Use **Scan now** to refresh. Removing a folder clears its catalog entries, history, favorites and playlist references. The source videos stay on disk.
@@ -48,7 +57,7 @@ External service managers retain control of their own processes. The server can 
 
 Use **Connect to server**. Enter a Virelo server origin, such as `https://videos.example.org` or a private address with a port. Public connections require HTTPS. A plain HTTP LAN connection requires an explicit warning acknowledgment. It does not provide encryption. Follow the monitoring notice if the server has enabled it. The address can be remembered separately. Passwords and session cookies are not saved to disk by Desktop.
 
-Server responses are data, never an executable web page inside the desktop shell. The main window has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. The native process keeps cookies out of the player and renderer, rejects HTTP redirects and opens server streams in bounded, authenticated byte ranges. The existing server enforces account permissions and library grants. Returning to the local library or signing out clears the on-screen server state. No local video is shared by selecting it for local playback.
+The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. The native process keeps its session cookie out of the player and renderer, rejects HTTP redirects and opens server streams in bounded, authenticated byte ranges. Full mode loads the selected site in a separate window restricted to that origin, with popups and desktop commands blocked. The server enforces account permissions and library grants. No local video is shared by selecting it for local playback.
 
 Local catalog metadata, thumbnails and history live in `desktop.sqlite` under the platform application data directory for `dev.virelo.desktop`. Individual files opened outside a library are kept in a bounded session list. The optional server stores data separately in its selected profile. App settings and opt-in saved addresses use the local webview's storage.
 

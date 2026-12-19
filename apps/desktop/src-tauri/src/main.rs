@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod artwork;
 mod commands;
+mod full;
 mod host;
 mod library;
 mod mpv;
@@ -43,10 +44,31 @@ fn arguments(args: impl Iterator<Item = String>, cwd: PathBuf) -> Vec<PathBuf> {
         .collect()
 }
 
+fn main_only(
+    handler: impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if invoke.message.webview_ref().label() != "main" {
+            invoke.resolver.reject("access-denied");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
 fn main() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if let Some(full) = app.get_webview_window("full") {
+                if args.len() <= 1 {
+                    let _ = full.unminimize();
+                    let _ = full.set_focus();
+                    return;
+                }
+                let _ = full.close();
+            }
             if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
                 let _ = win.unminimize();
                 let _ = win.set_focus();
             }
@@ -56,7 +78,11 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("local-navigation")
-                .on_navigation(|_, url| {
+                .on_navigation(|webview, url| {
+                    if webview.label() == "full" {
+                        // The full view has its own per-origin navigation guard.
+                        return matches!(url.scheme(), "http" | "https");
+                    }
                     let trusted = if cfg!(windows) {
                         url.scheme() == "http" && url.host_str() == Some("tauri.localhost")
                     } else {
@@ -111,7 +137,8 @@ fn main() {
             win.show()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_only(tauri::generate_handler![
+            full::full_ui,
             incoming,
             pick_files,
             pick_library,
@@ -140,7 +167,7 @@ fn main() {
             remote::connect,
             remote::disconnect,
             remote::check_session
-        ]);
+        ]));
     let context = tauri::generate_context!();
     #[cfg(all(windows, debug_assertions))]
     let context = {
@@ -156,9 +183,20 @@ fn main() {
         .expect("start Virelo")
         .run(|app, event| match event {
             RunEvent::WebviewEvent {
+                label,
                 event: WebviewEvent::DragDrop(DragDropEvent::Drop { paths, .. }),
                 ..
-            } => take_paths(app, paths),
+            } if label == "main" => take_paths(app, paths),
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::Destroyed,
+                ..
+            } if label == "full" => {
+                if let Some(main) = app.get_webview_window("main") {
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                }
+            }
             #[cfg(target_os = "macos")]
             RunEvent::Opened { urls } => take_paths(
                 app,

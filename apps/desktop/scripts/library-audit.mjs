@@ -146,7 +146,7 @@ export async function auditServer(page, root, media) {
     );
     assert.equal(account.statusCode, 201);
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
-    await page.locator('.side-bottom button').first().click();
+    await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
     await page.locator('.connect-view input').first().fill(origin);
     await page.locator('.connect-view form .primary').click();
     await page.locator('[name=username]').fill('viewer');
@@ -180,7 +180,7 @@ export async function auditServer(page, root, media) {
       cookie
     );
     assert.equal(denied.statusCode, 201);
-    await page.locator('.side-bottom button').first().click();
+    await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
     await page.locator('.connect-view input').first().fill(origin);
     await page.locator('.connect-view form .primary').click();
     await page.locator('[name=username]').fill('browse');
@@ -222,6 +222,32 @@ export async function auditController(page, root) {
     await button('Disconnect').click();
     await page.locator('.resume-feature').waitFor();
     console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
+    await button('Full Virelo').click();
+    const opened = page.context().waitForEvent('page', { timeout: 30000 });
+    await button('Open full library').click();
+    const full = await opened;
+    full.setDefaultTimeout(20000);
+    await full.waitForURL(url => url.origin === state.current.url);
+    await full.locator('input[autocomplete=username]').fill('test-owner');
+    await full.locator('input[type=password]').fill(password);
+    await full.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await full.locator('.account-entry-form').waitFor({ state: 'detached' });
+    await full.locator('.topbar-inner').waitFor();
+    await full.goto(state.current.url + '/settings#appearance');
+    const layout = full.getByRole('button', { name: 'Navigation layout' });
+    for (const name of ['Sidebar', 'Header']) {
+      await layout.click();
+      await full.getByRole('option', { name, exact: true }).click();
+    }
+    await full.getByText('Header items', { exact: true }).waitFor();
+    await full.getByText('Metadata', { exact: true }).first().click();
+    await full.getByText('Fetch online metadata across libraries').waitFor();
+    const closed = full.waitForEvent('close');
+    await full.getByRole('button', { name: 'Back to player' }).click();
+    await closed;
+    await button('Home').click();
+    await page.locator('.resume-feature').waitFor();
+    console.log('PASS full Virelo, navigation layouts, metadata settings and return to player');
   } finally {
     const { current } = await manage(data, { action: 'status' });
     if (current) await manage(data, { action: 'stop', identity: current.identity });

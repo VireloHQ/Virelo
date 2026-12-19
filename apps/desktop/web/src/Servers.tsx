@@ -15,6 +15,7 @@ import {
   Trash
 } from '@phosphor-icons/react';
 import { invoke } from './bridge';
+import { hostingInvitation } from '../../../web/web/src/hosting/sharing-policy';
 import { msg } from './i18n';
 import './servers.css';
 
@@ -67,6 +68,107 @@ function readAddresses(): string[] {
   }
 }
 
+function invitation(value: string) {
+  const parsed = hostingInvitation(value);
+  if (!parsed) return;
+  const video = value.trim().match(/#share=[a-f0-9]{32}(\/[1-9]\d*)$/i)?.[1] ?? '';
+  const path = parsed.origin === 'https://app.virelo.dev' ? '/' : '/app';
+  return parsed.origin + path + '#share=' + parsed.room + video;
+}
+
+export function Full({ connection, playing }: { connection?: Connection; playing: boolean }) {
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [link, setLink] = useState('');
+  const share = invitation(link);
+  async function open(source: 'local' | 'server' | 'share') {
+    setWorking(true);
+    setError('');
+    try {
+      if (source === 'local') {
+        const manage = (request: object) => invoke<Snapshot>('manage_server', { request });
+        let status = await manage({ action: 'status' });
+        if (!status.current) {
+          status = await manage({
+            action: 'start',
+            attached: true,
+            host: '127.0.0.1',
+            port: status.configured?.port ?? 0
+          });
+        }
+        if (!status.current) throw 'not-running';
+        await invoke('full_ui', { identity: status.current.identity });
+      } else if (source === 'server') {
+        await invoke('full_ui', { remote: connection?.id });
+      } else {
+        await invoke('full_ui', { share });
+        setLink('');
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setWorking(false);
+    }
+  }
+  const disabled = working || playing;
+  return (
+    <section className="settings-view">
+      <h1>{msg('Full Virelo')}</h1>
+      <p>
+        {msg(
+          'Customize navigation, match movie and series artwork, and manage your server library. Close the full view to return to the player.'
+        )}
+      </p>
+      {playing && <p role="alert">{msg('Close the player before switching modes.')}</p>}
+      {error && <p role="alert">{msg(error)}</p>}
+      {connection && (
+        <div className="form-section">
+          <h2>{connection.name}</h2>
+          <code>{connection.address}</code>
+          <button className="btn primary" disabled={disabled} onClick={() => void open('server')}>
+            <Globe />
+            {msg('Open connected server')}
+          </button>
+        </div>
+      )}
+      <div className="form-section">
+        <h2>{msg('Local server')}</h2>
+        <p>
+          {msg(
+            'Use the selected server profile. If stopped, it starts on this PC only and stops when you quit Virelo. Player folders stay private.'
+          )}
+        </p>
+        <button className="btn primary" disabled={disabled} onClick={() => void open('local')}>
+          <Desktop />
+          {msg(working ? 'Connecting…' : 'Open full library')}
+        </button>
+      </div>
+      <form
+        className="form-section"
+        onSubmit={e => {
+          e.preventDefault();
+          if (share && !disabled) void open('share');
+        }}
+      >
+        <label>
+          {msg('WebRTC invitation or room code')}
+          <input
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://app.virelo.dev/#share=…"
+            value={link}
+            onChange={e => setLink(e.target.value)}
+          />
+        </label>
+        <button className="btn" disabled={disabled || !share}>
+          <Plug />
+          {msg('Join via WebRTC')}
+        </button>
+      </form>
+    </section>
+  );
+}
+
 export function Connect({ address, onDone }: { address: string; onDone: (v: Connection) => void }) {
   const [url, setUrl] = useState(address),
     [offer, setOffer] = useState<Offer>();
@@ -88,6 +190,12 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
     setTrust(false);
     setNotice(false);
     try {
+      const share = invitation(value);
+      if (share) {
+        await invoke('full_ui', { share });
+        setUrl('');
+        return;
+      }
       const next = await invoke<Offer>('probe', { address: value });
       setOffer(next);
       setRemember(saved.includes(next.address));
@@ -137,7 +245,7 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
         {!offer ? (
           <>
             <label>
-              {msg('Server address')}
+              {msg('Server address')} · {msg('WebRTC invitation or room code')}
               <input
                 required
                 value={url}
@@ -151,7 +259,7 @@ export function Connect({ address, onDone }: { address: string; onDone: (v: Conn
             <p>{msg('Use HTTPS outside your network. You can also enter a local IP address and port.')}</p>
             <button disabled={busy} className="btn primary">
               <Plug />
-              {msg(busy ? 'Connecting…' : 'Continue')}
+              {msg(busy ? 'Connecting…' : invitation(url) ? 'Join via WebRTC' : 'Continue')}
             </button>
           </>
         ) : (

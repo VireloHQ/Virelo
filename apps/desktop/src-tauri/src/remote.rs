@@ -247,6 +247,9 @@ impl Connections {
     }
 }
 impl Server {
+    pub fn address(&self) -> &str {
+        &self.origin
+    }
     pub fn can_add(&self, url: &str) -> bool {
         self.origin == url && self.local_manager && !self.closed.load(Ordering::Acquire)
     }

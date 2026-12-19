@@ -14,6 +14,7 @@ import {
   House,
   List,
   ListBullets,
+  MonitorPlay,
   ListPlus,
   MagnifyingGlass,
   MinusCircle,
@@ -39,9 +40,10 @@ import './shell.css';
 
 const Player = lazy(() => import('./Player').then(m => ({ default: m.Player })));
 const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage })));
+const Full = lazy(() => import('./Servers').then(m => ({ default: m.Full })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
-type Route = 'home' | 'library' | 'favorites' | 'history' | 'playlists' | 'settings' | 'connect' | 'server';
+type Route = 'home' | 'library' | 'favorites' | 'history' | 'playlists' | 'settings' | 'connect' | 'server' | 'full';
 const entries = [
   ['home', 'Home', House],
   ['library', 'Library', SquaresFour],
@@ -517,6 +519,10 @@ export function App() {
             )}
           </div>
           <nav className="side-bottom">
+            <button aria-current={page === 'full' ? 'page' : undefined} onClick={() => go('full')}>
+              <MonitorPlay />
+              {msg('Full Virelo')}
+            </button>
             {connection && (
               <>
                 <button aria-current={!online ? 'location' : undefined} onClick={() => switchSource(false)}>
@@ -612,7 +618,9 @@ export function App() {
           </div>
           <main className="content" ref={scroller}>
             <Suspense fallback={waiting}>
-              {page === 'connect' ? (
+              {page === 'full' ? (
+                <Full connection={connection} playing={!!showing} />
+              ) : page === 'connect' ? (
                 <Connect address={address} onDone={enter} />
               ) : page === 'server' ? (
                 <Manage connect={connect} />

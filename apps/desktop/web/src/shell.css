@@ -5,6 +5,7 @@
   grid-template-columns: 226px minmax(0, 1fr);
 }
 .sidebar {
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   background: #131315;

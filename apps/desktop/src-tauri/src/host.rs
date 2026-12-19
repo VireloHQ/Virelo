@@ -368,6 +368,20 @@ fn operation(win: WebviewWindow, app: &App, request: Request) -> Result<Value> {
         .is_some_and(|p| state["current"]["pid"] == p.id()));
     Ok(state)
 }
+pub fn full_address(app: &App, identity: &str) -> Result<url::Url> {
+    let host = app.host.try_lock().map_err(|_| "busy")?;
+    let data = host
+        .profile
+        .clone()
+        .unwrap_or_else(|| app.runtime.profile.join("Server"));
+    let status = call(&app.runtime, &data, json!({"action":"status"}))?;
+    let current = &status["current"];
+    if identity.is_empty() || current["identity"] != identity {
+        return Err("server-changed".into());
+    }
+    url::Url::parse(current["url"].as_str().ok_or("not-running")?).map_err(|_| "server-url".into())
+}
+
 #[tauri::command]
 pub async fn manage_server(win: WebviewWindow, request: Request) -> Result<Value> {
     let handle = win.app_handle().clone();
