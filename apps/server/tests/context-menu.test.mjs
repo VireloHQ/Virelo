@@ -7,7 +7,9 @@ const { contextMenuPlacement: place, sidePopoverPlacement: submenu, contextPlayl
   Buffer.from(stripTypeScriptTypes(source)).toString('base64'));
 
 test('context bubbles and nested settings share curved tails with rounded tips',async()=>{
-  const css=await readFile(new URL('../web/src/styles.css',import.meta.url),'utf8');
+  const styles=await readFile(new URL('../web/src/styles.css',import.meta.url),'utf8');
+  assert.match(styles,/@import ['"]@virelo\/web-ui\/context-popover\.css['"]/);
+  const css=await readFile(new URL('../../../packages/web-ui/src/context-popover.css',import.meta.url),'utf8');
   const player=await readFile(new URL('../../../packages/web-ui/src/player-ui.css',import.meta.url),'utf8');
   for(const side of ['left','right']){
     const rule=css.split('\n').find(line=>line.includes('[data-side="'+side+'"]::after'));
