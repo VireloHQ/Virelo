@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0
+
+- Use **Play all** to start a playlist from its first video, with each video playing from the beginning. To pick up where you left off, use **Continue watching**.
+- Shorts start from the beginning by default. Administrators can enable resuming from the saved position in **Settings → Shorts**.
+- Search the library in **Add videos** without moving the playlist. The Add videos and account menus now have clearer anchors, and Favorites shows localized hints on hover and keyboard focus.
+- Sharing uses the new Virelo ribbon icon with a rounded opening in the QR pattern. The QR remains available as a downloadable PNG. The new icon also appears in the app.
+- Update production and build dependencies. The standalone npm release keeps its own lockfile and audits the actual package and its installed production dependencies.
+
+Stop the previous server and start 0.12.0 with the same data directory to keep your accounts and libraries.
+
 ## 0.11.0
 
 - Open a saved playlist in Shorts to swipe through its videos.
