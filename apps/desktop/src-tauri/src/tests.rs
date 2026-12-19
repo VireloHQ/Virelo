@@ -37,6 +37,14 @@ fn grants_are_scoped_and_deleting_is_non_destructive() {
         .unwrap();
     library.scan(id, |_| {}).unwrap();
     assert_eq!(library.playlists().unwrap()[0].count, 1);
+    let playlist = library.playlists().unwrap()[0].id;
+    library
+        .playlist("rename", Some(playlist), Some("New name".into()), &[])
+        .unwrap();
+    assert_eq!(library.playlists().unwrap()[0].name, "New name");
+    assert!(library
+        .playlist("rename", Some(playlist), Some(" ".into()), &[])
+        .is_err());
     let page = library
         .page(Filter {
             kind: Some("resume".into()),
@@ -68,6 +76,29 @@ fn individual_files_are_never_indexed_implicitly() {
     assert_eq!(library.page(Filter::default()).unwrap().total, 0);
     drop(library);
     assert!(Library::open(&data).unwrap().file(temp).is_err());
+}
+
+#[test]
+fn opening_the_same_file_again_resumes_without_granting_it() {
+    let root = tempdir().unwrap();
+    let file = root.path().join("clip.mkv");
+    fs::write(&file, b"sample").unwrap();
+    let data = root.path().join("private");
+    let db = Library::open(&data).unwrap();
+    let open =
+        |library: &Library| library.temporary(std::slice::from_ref(&file)).unwrap()[0].clone();
+    let id = open(&db).id;
+    db.progress(id, 16., 42.).unwrap();
+    drop(db);
+    let db = Library::open(&data).unwrap();
+    assert!(db.file(id).is_err());
+    assert_eq!(open(&db).position, 16.);
+    assert!(db.page(Filter::default()).unwrap().items.is_empty());
+    db.clear_history().unwrap();
+    assert_eq!(open(&db).position, 0.);
+    db.progress(open(&db).id, 12., 42.).unwrap();
+    fs::write(&file, b"different file").unwrap();
+    assert_eq!(open(&db).position, 0.);
 }
 
 #[test]

@@ -1,0 +1,14 @@
+body, .app-shell.tv-shell {
+  min-width: 0;
+  background: #0d0d0f;
+}
+.app-shell.tv-shell {
+  display: block;
+  --topbar: 0px;
+  --mobile-nav: 0px;
+}
+.app-shell.tv-shell .live-tv {
+  padding: 8px 4px 32px;
+  width: 100%;
+  max-width: none;
+}

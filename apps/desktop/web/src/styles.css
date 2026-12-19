@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@virelo/web-ui/context-popover.css';
 @import '@virelo/web-ui/heroui.css';
 @import '@virelo/web-ui/design-tokens.css';
 @import '@virelo/web-ui/appearance.css';

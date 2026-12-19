@@ -18,6 +18,7 @@ pub struct Artwork(mpsc::SyncSender<Job>);
 struct Job {
     source: u64,
     id: i64,
+    animated: bool,
     reply: UriSchemeResponder,
 }
 fn respond(reply: UriSchemeResponder, data: Option<Vec<u8>>) {
@@ -51,14 +52,22 @@ impl Artwork {
             let (rx, app) = (rx.clone(), app.clone());
             std::thread::spawn(move || loop {
                 let job = { rx.lock().unwrap().recv() };
-                let Ok(Job { source, id, reply }) = job else {
+                let Ok(Job {
+                    source,
+                    id,
+                    reply,
+                    animated,
+                }) = job
+                else {
                     break;
                 };
                 let Some(state) = app.try_state::<App>() else {
                     respond(reply, None);
                     continue;
                 };
-                let data = if source == 0 {
+                let data = if animated && source == 0 {
+                    animated_preview(&state.library, &state.runtime, id).ok()
+                } else if source == 0 {
                     local(&state.library, &state.runtime, id, &app).ok()
                 } else {
                     state.connections.get(source).and_then(|s| s.cover(id)).ok()
@@ -79,13 +88,65 @@ impl Artwork {
         if id == 0 {
             return respond(reply, None);
         }
-        if let Err(e) = self.0.try_send(Job { source, id, reply }) {
+        let animated = parts.next() == Some("preview");
+        if let Err(e) = self.0.try_send(Job {
+            source,
+            id,
+            reply,
+            animated,
+        }) {
             let job = match e {
                 mpsc::TrySendError::Full(j) | mpsc::TrySendError::Disconnected(j) => j,
             };
             respond(job.reply, None)
         }
     }
+}
+
+// A short in-memory fallback for containers the OS webview cannot decode.
+// It uses the thumbnail worker limit and never starts the main player.
+fn animated_preview(library: &Library, runtime: &Runtime, id: i64) -> Result<Vec<u8>> {
+    let file = library.file(id)?;
+    let data = run(
+        &runtime.tool("ffmpeg"),
+        &[
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-threads",
+            "2",
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            FORMATS,
+            "-i",
+            &visible(&file),
+            "-map",
+            "0:v:0",
+            "-an",
+            "-sn",
+            "-t",
+            "6",
+            "-vf",
+            "fps=8,scale=320:240:force_original_aspect_ratio=decrease:force_divisible_by=2",
+            "-c:v",
+            "libwebp_anim",
+            "-compression_level",
+            "1",
+            "-q:v",
+            "60",
+            "-loop",
+            "0",
+            "-f",
+            "webp",
+            "pipe:1",
+        ],
+        4 * 1024 * 1024,
+    )?;
+    if library.file(id)? != file {
+        return Err("missing".into());
+    }
+    Ok(data)
 }
 
 fn local(library: &Library, runtime: &Runtime, id: i64, app: &AppHandle) -> Result<Vec<u8>> {

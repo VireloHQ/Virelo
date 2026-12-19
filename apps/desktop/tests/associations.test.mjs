@@ -39,5 +39,7 @@ test('privileged capabilities are limited to the local webview', async () => {
   assert.deepEqual(permissions.permissions, ['core:event:allow-listen', 'core:event:allow-unlisten']);
   const { app } = JSON.parse(await read('tauri.conf.json'));
   assert.doesNotMatch(app.security.csp, /unsafe-eval|file:|https:\/\/\*/);
-  assert.match(app.security.csp, /frame-src 'none'/);
+  assert.equal(app.security.csp.split(';').map(rule => rule.trim()).find(rule => rule.startsWith('frame-src')),
+    'frame-src virelotv://localhost/tv.html http://virelotv.localhost/tv.html');
+  assert.match(app.security.csp, /connect-src 'self' ipc: http:\/\/ipc\.localhost;/);
 });

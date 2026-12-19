@@ -20,7 +20,7 @@
       "center": true
     }],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: thumbnail: http://thumbnail.localhost; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: thumbnail: http://thumbnail.localhost; media-src preview: http://preview.localhost; connect-src 'self' ipc: http://ipc.localhost; font-src 'self' data:; base-uri 'none'; object-src 'none'; frame-src virelotv://localhost/tv.html http://virelotv.localhost/tv.html; form-action 'none'",
       "capabilities": ["desktop"]
     }
   },

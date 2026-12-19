@@ -1,3 +1,9 @@
+.tv-frame {
+  display: block;
+  border: 0;
+  width: 100%;
+  height: 100%;
+}
 .shell:not([hidden]) {
   width: 100vw;
   height: 100dvh;
@@ -214,6 +220,7 @@ kbd {
   border-radius: 7px;
 }
 .toolbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 9px;

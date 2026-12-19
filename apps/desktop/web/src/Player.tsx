@@ -2,15 +2,18 @@ import { Choice } from './Choice';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  CaretUp,
+  CaretDown,
+  ListPlus,
+  FloppyDisk,
   ArrowsIn,
   ArrowsOut,
-  CaretDown,
-  CaretUp,
   ClosedCaptioning,
   Gear,
   Heart,
   Info,
   ListNumbers,
+  Repeat,
   Pause,
   PictureInPicture,
   Play,
@@ -20,7 +23,10 @@ import {
   SpeakerSlash,
   X
 } from '@phosphor-icons/react';
-import { createQueue, moveQueueItem, removeQueueItem, toggleQueueShuffle } from '@virelo/core/playback-queue';
+import { createQueue, toggleQueueShuffle } from '@virelo/core/playback-queue';
+import { PlaybackQueue } from '@virelo/web-ui/components/PlaybackQueue.tsx';
+import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { cover } from './Library';
 import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat';
 import { previousVideoAction } from '@virelo/core/playback-previous';
 import { PlayerControls } from '@virelo/web-ui/components/PlayerControls.tsx';
@@ -40,6 +46,10 @@ import './player.css';
 
 export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean; resumeQueue: boolean };
 type Props = {
+  shorts?: boolean;
+  onSaveQueue?: (ids: number[]) => void;
+  onSaveOrder?: (ids: number[]) => void;
+  playAll?: boolean;
   viewer?: FullPlayback;
   items: Video[];
   start: number;
@@ -51,7 +61,7 @@ type Props = {
   covered: boolean;
   onMini: (mini: boolean) => void;
 };
-type Pane = 'queue' | 'playback' | 'tracks' | 'info';
+type Pane = 'playback' | 'tracks' | 'info';
 type Event<T> = { session: number; value: T };
 const blank: Playing = {
   position: 0,
@@ -89,6 +99,10 @@ function trackName(track: Track) {
 }
 
 export function Player({
+  shorts = false,
+  onSaveQueue,
+  onSaveOrder,
+  playAll,
   items,
   start,
   onBack,
@@ -111,13 +125,34 @@ export function Player({
   const index = queue.ids.indexOf(queue.selectedId),
     item = byId.get(queue.selectedId)!;
   const [pane, setPane] = useState<Pane | null>(null);
+  const [queueOpen, setQueueOpen] = useState(!shorts && (!viewer || !!playAll || items.length > 1));
+  const [fullscreenQueue, setFullscreenQueue] = useState(false);
+  const queueRows = useMemo(
+    () =>
+      queue.ids.map(id => {
+        const video = byId.get(id)!;
+        return {
+          id,
+          title: video.title,
+          duration: video.duration,
+          thumbnailUrl: viewer ? null : cover(video, remote)
+        };
+      }),
+    [queue.ids, byId, remote, viewer]
+  );
   const [state, setState] = useState(blank),
     latest = useRef(blank);
   const [details, setDetails] = useState(empty);
   const [error, setError] = useState('');
   const [loadedId, setLoadedId] = useState<number>();
   const ready = loadedId === item.id;
-  const [repeat, setRepeat] = useState<RepeatMode>(viewer?.repeat ?? 'off');
+  const [advanceMode] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
+  const [resumeQueue] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
+  const [repeat, setRepeat] = useState<RepeatMode>(
+    shorts
+      ? 'one'
+      : (viewer?.repeat ?? (advanceMode === 'loop' && (playAll || items.length > 1) ? 'queue' : 'off'))
+  );
   const restart = useRef(false);
   const [full, setFull] = useState(false),
     [idle, setIdle] = useState(false),
@@ -140,10 +175,24 @@ export function Player({
   const timer = useRef<number>(0),
     lastSaved = useRef(0),
     statusTimer = useRef(0);
-  const hidden = full && ready && !pane && idle && !state.paused;
+  const showQueue = !mini && !pane && (full ? fullscreenQueue : queueOpen);
+  const [actions, setActions] = useState<{ x: number; y: number }>();
+  const hidden = full && ready && !pane && !actions && !showQueue && idle && !state.paused;
+  function openActions() {
+    if (mini) onMini(false);
+    setActions({ x: innerWidth - 16, y: Math.max(65, innerHeight / 2 - 145) });
+  }
   const hasQueue = queue.ids.length > 1;
   const canPrev = hasQueue && (index > 0 || repeat === 'queue');
   const canNext = hasQueue && (index < queue.ids.length - 1 || repeat === 'queue');
+  const lastScroll = useRef(0);
+  function skipShort(dir: 1 | -1) {
+    const now = performance.now();
+    if (now - lastScroll.current < 280) return;
+    lastScroll.current = now;
+    const next = queue.ids[index + dir];
+    if (next !== undefined) choose(next);
+  }
   function flash(value: string) {
     setNotice(value);
     clearTimeout(statusTimer.current);
@@ -158,6 +207,17 @@ export function Player({
     if (mini) onMini(false);
     setPane(old => (old === p ? null : p));
     wake();
+  }
+  function toggleQueue() {
+    if (mini) onMini(false);
+    setPane(null);
+    if (full) setFullscreenQueue(!showQueue);
+    else setQueueOpen(!showQueue);
+    wake();
+  }
+  function changeRepeat(mode: RepeatMode) {
+    setRepeat(mode);
+    action('repeat', mode === 'one');
   }
   function minimize() {
     if (viewer) return;
@@ -182,13 +242,20 @@ export function Player({
     wake();
   }
   function advance(dir: 1 | -1, ended = false) {
-    if (dir === -1 && previousVideoAction(latest.current.position, canPrev) === 'restart') {
+    if (dir === -1 && !shorts && previousVideoAction(latest.current.position, canPrev) === 'restart') {
       seek(0);
       return;
     }
-    const target = queueDestination(index, queue.ids.length, dir, repeat, ended, viewer?.automatic ?? true);
+    const target = queueDestination(
+      index,
+      queue.ids.length,
+      dir,
+      repeat,
+      ended,
+      viewer?.automatic ?? advanceMode !== 'manual'
+    );
     if (target !== null) {
-      restart.current = ended && viewer?.resumeQueue === false;
+      restart.current = ended && !(viewer?.resumeQueue ?? resumeQueue);
       choose(queue.ids[target]);
     } else if (viewer && ended && repeat === 'off') {
       void invoke('notify_full', { key: viewer.key, event: { type: 'ended', id: item.id } }).catch(() => {});
@@ -217,6 +284,7 @@ export function Player({
     action('speed', v);
   }
   function toggleFull() {
+    setFullscreenQueue(false);
     if (mini) {
       onMini(false);
       return;
@@ -229,7 +297,9 @@ export function Player({
       .catch(() => flash(msg('Unavailable')));
   }
   function back() {
-    if (pane) setPane(null);
+    if (actions) setActions(undefined);
+    else if (pane) setPane(null);
+    else if (full && fullscreenQueue) setFullscreenQueue(false);
     else if (full) toggleFull();
     else if (mini) onMini(false);
     else close();
@@ -240,8 +310,16 @@ export function Player({
   }
   function handleInput(input: string) {
     wake();
+    if (shorts && !pane && (input === 'louder' || input === 'quieter')) {
+      skipShort(input === 'louder' ? -1 : 1);
+      return;
+    }
     switch (input) {
       case 'toggle':
+        if (actions) {
+          setActions(undefined);
+          break;
+        }
         togglePlay();
         break;
       case 'fullscreen':
@@ -251,7 +329,7 @@ export function Player({
         back();
         break;
       case 'settings':
-        toggle('playback');
+        openActions();
         break;
       case 'louder':
         volume(state.volume / 100 + 0.05);
@@ -424,6 +502,13 @@ export function Player({
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
+      if (
+        document.querySelector('.player-action-menu') ||
+        (e.target instanceof Element &&
+          e.target.closest('.playback-queue') &&
+          ([' ', 'Enter'].includes(e.key) || e.key.startsWith('Arrow')))
+      )
+        return;
       if (mini && e.target instanceof HTMLElement && e.target.closest('input,textarea,dialog,select,button'))
         return;
       if (e.key === 'Escape') {
@@ -450,6 +535,7 @@ export function Player({
       else if (k === 'arrowleft' || k === 'arrowright')
         action('skip', (k === 'arrowleft' ? -1 : 1) * (e.shiftKey ? 30 : 5));
       else if (k === 'j' || k === 'l') action('skip', k === 'j' ? -10 : 10);
+      else if (shorts && (k === 'arrowup' || k === 'arrowdown')) skipShort(k === 'arrowup' ? -1 : 1);
       else if (k === 'arrowup' || k === 'arrowdown')
         volume(state.volume / 100 + (k === 'arrowup' ? 0.05 : -0.05));
       else if (k === 'm') mute();
@@ -458,7 +544,7 @@ export function Player({
       else if (k === '[' || k === ']') rate(speed + (k === '[' ? -0.25 : 0.25));
       else if (k === 'p' || k === 'n') advance(k === 'p' ? -1 : 1);
       else if (k === 'c') toggle('tracks');
-      else if (k === 'q') toggle('queue');
+      else if (k === 'q') toggleQueue();
       else if (k === 'i') toggle('info');
       else if (k === 'd') {
         if (mini) onMini(false);
@@ -523,6 +609,13 @@ export function Player({
   return (
     <div
       className={'theater' + (hidden ? ' hidden-transport' : '') + (mini ? ' mini' : '')}
+      data-shorts={shorts}
+      data-local-shell={!viewer}
+      data-full={full}
+      data-actions={!!actions}
+      onWheel={e => {
+        if (shorts && !showQueue && !pane && Math.abs(e.deltaY) > 5) skipShort(e.deltaY > 0 ? 1 : -1);
+      }}
       onMouseMove={wake}
       data-player-ready={ready}
       data-latency={step}
@@ -557,11 +650,25 @@ export function Player({
           <button className="icon" aria-label={msg('Video information')} onClick={() => toggle('info')}>
             <Info />
           </button>
-          <button className="icon" aria-label={msg('Queue')} onClick={() => toggle('queue')}>
+          <button
+            className={'icon' + (showQueue ? ' active' : '')}
+            aria-label={msg('Queue')}
+            aria-expanded={showQueue}
+            onClick={toggleQueue}
+          >
             <ListNumbers />
           </button>
         </header>
-        <div className="video-surface" ref={surface} onClick={togglePlay} onDoubleClick={toggleFull}>
+        <div
+          className="video-surface"
+          ref={surface}
+          onClick={togglePlay}
+          onDoubleClick={toggleFull}
+          onContextMenu={e => {
+            e.preventDefault();
+            openActions();
+          }}
+        >
           {!!error && (
             <section role="alert" onClick={e => e.stopPropagation()}>
               <h2>{msg('Playback failed')}</h2>
@@ -614,10 +721,7 @@ export function Player({
               shuffled={queue.shuffled}
               onShuffle={() => setQueue(toggleQueueShuffle(queue))}
               repeat={repeat}
-              onRepeat={mode => {
-                setRepeat(mode);
-                action('repeat', mode === 'one');
-              }}
+              onRepeat={changeRepeat}
               current={state.position}
               duration={state.duration}
               onSeek={seek}
@@ -669,6 +773,97 @@ export function Player({
           </div>
         )}
       </main>
+      {actions && (
+        <PlayerActionMenu
+          returnFocus={surface.current}
+          label={msg('Video actions')}
+          position={actions}
+          onClose={() => setActions(undefined)}
+          actions={[
+            {
+              label: msg(state.paused ? 'Play' : 'Pause'),
+              icon: state.paused ? <Play /> : <Pause />,
+              action: togglePlay
+            },
+            {
+              label: msg('Repeat video'),
+              icon: <Repeat />,
+              checked: repeat === 'one',
+              action: () => changeRepeat(repeat === 'one' ? 'off' : 'one')
+            },
+            {
+              label: msg('Audio and subtitles'),
+              icon: <ClosedCaptioning />,
+              action: () => setPane('tracks')
+            },
+            { label: msg('Playback settings'), icon: <Gear />, action: () => setPane('playback') },
+            { label: msg('Queue'), icon: <ListNumbers />, action: toggleQueue },
+            ...(item.id > 0
+              ? [{ label: msg('Favorites'), icon: <Heart />, checked: liked, action: onToggleLike }]
+              : []),
+            { label: msg('Video information'), icon: <Info />, action: () => setPane('info') },
+            {
+              label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
+              icon: full ? <ArrowsIn /> : <ArrowsOut />,
+              action: toggleFull
+            }
+          ]}
+        />
+      )}
+      {shorts && !showQueue && !pane && !mini && !hidden && (
+        <aside className="short-nav">
+          <button
+            className="icon"
+            disabled={index === 0}
+            aria-label={msg('Previous video')}
+            onClick={() => skipShort(-1)}
+          >
+            <CaretUp />
+          </button>
+          <span>
+            {index + 1} / {queue.ids.length}
+          </span>
+          <button
+            className="icon"
+            disabled={index === queue.ids.length - 1}
+            aria-label={msg('Next video')}
+            onClick={() => skipShort(1)}
+          >
+            <CaretDown />
+          </button>
+        </aside>
+      )}
+      {showQueue && (
+        <PlaybackQueue
+          items={queueRows}
+          activeIndex={index}
+          state={queue}
+          repeatMode={repeat}
+          onRepeatChange={changeRepeat}
+          onSelect={i => choose(queue.ids[i])}
+          onEdit={setQueue}
+          menuActions={[
+            ...(onSaveQueue
+              ? [
+                  {
+                    label: msg('Save queue as playlist'),
+                    icon: <ListPlus />,
+                    action: () => onSaveQueue(queue.ids)
+                  }
+                ]
+              : []),
+            ...(onSaveOrder
+              ? [
+                  {
+                    label: msg('Save current order'),
+                    icon: <FloppyDisk />,
+                    action: () => onSaveOrder(queue.ids)
+                  }
+                ]
+              : [])
+          ]}
+        />
+      )}
       {pane && (
         <aside className="player-panel" aria-label={title}>
           <header>
@@ -678,42 +873,6 @@ export function Player({
             </button>
           </header>
           <div className="panel-body">
-            {pane === 'queue' &&
-              queue.ids.map((id, i) => (
-                <div className="queue-line" key={id} data-current={index === i}>
-                  <button onClick={() => choose(id)}>
-                    <span>{i + 1}</span>
-                    <b>{byId.get(id)?.title}</b>
-                  </button>
-                  {hasQueue && (
-                    <>
-                      <button
-                        className="icon"
-                        aria-label={msg('Move up')}
-                        disabled={i === 0}
-                        onClick={() => setQueue(moveQueueItem(queue, id, i - 1))}
-                      >
-                        <CaretUp />
-                      </button>
-                      <button
-                        className="icon"
-                        aria-label={msg('Move down')}
-                        disabled={i === queue.ids.length - 1}
-                        onClick={() => setQueue(moveQueueItem(queue, id, i + 1))}
-                      >
-                        <CaretDown />
-                      </button>
-                      <button
-                        className="icon"
-                        aria-label={msg('Remove from queue')}
-                        onClick={() => setQueue(removeQueueItem(queue, id))}
-                      >
-                        <X />
-                      </button>
-                    </>
-                  )}
-                </div>
-              ))}
             {pane === 'tracks' && (
               <>
                 <label>

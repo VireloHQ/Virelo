@@ -367,6 +367,16 @@ impl Server {
         let limit = f.limit.unwrap_or(100).clamp(1, 200) as usize;
         let (data, more) = if let Some(id) = f.playlist {
             (self.get(&format!("playlists/{id}"))?["items"].take(), false)
+        } else if f.kind.as_deref() == Some("shorts") {
+            let data = self.get(&format!(
+                "shorts?limit={}&offset={offset}&seed=1",
+                limit.min(50)
+            ))?;
+            let rows = data["items"].as_array().ok_or("not-virelo")?;
+            return Ok(Page {
+                items: rows.iter().map(item).collect::<Result<_>>()?,
+                total: number(&data, "total").max(0) as usize,
+            });
         } else if matches!(f.kind.as_deref(), Some("history" | "resume")) {
             (self.get("home")?["continueWatching"].take(), false)
         } else {
@@ -426,6 +436,9 @@ impl Server {
         let route = format!("playlists/{}", id.ok_or("missing")?);
         let revision = revision.ok_or("conflict")?;
         let request = match action {
+            "rename" => self
+                .request("PATCH", &route)?
+                .json(&json!({"revision":revision,"name":name})),
             "delete" => self
                 .request("DELETE", &route)?
                 .json(&json!({"revision":revision})),

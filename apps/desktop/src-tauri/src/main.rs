@@ -6,12 +6,14 @@ mod host;
 mod library;
 mod mpv;
 mod player;
+mod preview;
 mod remote;
 mod runtime;
 mod stream;
 mod surface;
 #[cfg(test)]
 mod tests;
+mod tv;
 mod viewer;
 
 use commands::*;
@@ -107,6 +109,30 @@ fn main() {
                 })
                 .build(),
         )
+        .register_asynchronous_uri_scheme_protocol("preview", |context, request, reply| {
+            if context.webview_label() != "main" || request.method() != "GET" {
+                reply.respond(
+                    tauri::http::Response::builder()
+                        .status(403)
+                        .body(Vec::<u8>::new())
+                        .unwrap(),
+                );
+                return;
+            }
+            let handle = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let result = preview::serve(&handle.state::<App>(), request);
+                reply.respond(result.unwrap_or_else(|_| {
+                    tauri::http::Response::builder()
+                        .status(404)
+                        .body(Vec::new())
+                        .unwrap()
+                }));
+            });
+        })
+        .register_uri_scheme_protocol("virelotv", |context, request| {
+            tv::asset(context.app_handle(), context.webview_label(), &request)
+        })
         .register_asynchronous_uri_scheme_protocol("thumbnail", |context, request, reply| {
             if context.webview_label() == "main" && request.method() == "GET" {
                 if let Some(service) = context.app_handle().try_state::<artwork::Artwork>() {

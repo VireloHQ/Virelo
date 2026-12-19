@@ -23,6 +23,13 @@ export async function auditLibrary(page, root, media) {
   await local.waitFor();
   await page.waitForFunction(() => document.querySelector('.open-video img')?.naturalWidth > 0);
   await page.screenshot({ path: join(root, 'library.png') });
+  await local.hover();
+  await page.waitForFunction(() => {
+    const preview = document.querySelector('.hover-preview');
+    return preview instanceof HTMLVideoElement
+      ? preview.muted && preview.currentTime > 0.05
+      : preview?.naturalWidth > 0;
+  });
   await page.locator('.sidebar-middle nav button').first().click();
   await page.locator('.directories>div button').first().click();
   await page.locator('.directories nav').waitFor();
@@ -30,15 +37,19 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.card-tools .heart').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
   await local.click({ button: 'right' });
-  await page.locator('dialog .actions-list button').nth(1).click();
+  await page.getByRole('menuitem', { name: 'Add to playlist' }).click();
   await page.locator('dialog .actions-list button').last().click();
   await page.locator('dialog input').fill('Saturday');
   await page.locator('dialog input').press('Enter');
   await page.locator('dialog').waitFor({ state: 'hidden' });
   await page.locator('.sidebar nav button').nth(3).click();
   await page.locator('.playlists button').first().click();
-  await local.click();
+  await page.getByRole('button', { name: 'Play all', exact: true }).click();
   await page.locator('[data-player-ready=true]').waitFor();
+  await page.locator('.playback-queue[data-layout="vertical"] .playback-queue-item').waitFor();
+  await page.getByRole('button', { name: 'Use horizontal queue' }).click();
+  await page.getByRole('button', { name: 'Use vertical queue' }).click();
+  await page.locator('.playback-queue[data-layout="vertical"]').waitFor();
   await page.keyboard.press('5');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
   await page.keyboard.press('Escape');
@@ -70,6 +81,19 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.prefs .choice').first().click();
   await page.locator('.choice-menu [data-value="' + 'en' + '"]').click();
   await page.waitForFunction(() => document.documentElement.lang === 'en');
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
+  await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
+  await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 0.5);
+  await page.keyboard.press('Escape');
+  await page.locator('.theater').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Live TV', exact: true }).click();
+  const tv = page.frameLocator('.tv-frame');
+  await tv.getByRole('button', { name: 'Add playlist', exact: true }).click();
+  await tv.getByText('Paste text', { exact: true }).waitFor();
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Home', exact: true }).click();
+  await page.locator('.resume-feature').waitFor();
+  console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
   console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
 }
 
@@ -244,41 +268,54 @@ export async function auditController(page, root) {
     await full.locator('.topbar-inner').waitFor();
     // Grant only the temporary fixture to this isolated server. Desktop
     // playback must use its own login, without a native library ID lookup.
-    const video = await full.evaluate(async path => {
-      async function api(route, body) {
-        const result = await fetch('/api/' + route, body ? {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Virelo-Request': '1' },
-          body: JSON.stringify(body)
-        } : {});
-        if (!result.ok) throw new Error(route + ' ' + result.status);
-        return result.json();
-      }
-      await api('settings', {externalMetadataEnabled:false,externalImagesEnabled:false,libraryWatchEnabled:false});
-      await api('libraries', {path, label:'Full mode'});
-      await api('scan', {});
-      for (let i = 0; i < 150; i++) {
-        const [item] = await api('media');
-        if (item) return item.id;
-        await new Promise(done => setTimeout(done, 200));
-      }
-      throw new Error('No test video');
-    }, join(root, 'library'));
+    const video = await full.evaluate(
+      async path => {
+        async function api(route, body) {
+          const result = await fetch(
+            '/api/' + route,
+            body
+              ? {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-Virelo-Request': '1' },
+                  body: JSON.stringify(body)
+                }
+              : {}
+          );
+          if (!result.ok) throw new Error(route + ' ' + result.status);
+          return result.json();
+        }
+        await api('settings', {
+          externalMetadataEnabled: false,
+          externalImagesEnabled: false,
+          libraryWatchEnabled: false
+        });
+        await api('libraries', { path, label: 'Full mode' });
+        await api('scan', {});
+        for (let i = 0; i < 150; i++) {
+          const [item] = await api('media');
+          if (item) return item.id;
+          await new Promise(done => setTimeout(done, 200));
+        }
+        throw new Error('No test video');
+      },
+      join(root, 'library')
+    );
     await full.goto(state.current.url + '/title/' + video);
     await full.locator('.detail-actions button').first().click();
-    await page.locator('.theater[data-player-ready=true]').waitFor({timeout:30000});
+    await page.locator('.theater[data-player-ready=true]').waitFor({ timeout: 30000 });
     assert.equal(await full.locator('.player video').count(), 0);
     await page.keyboard.press('5');
     await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
     await page.keyboard.press('i');
-    await page.locator('.player-panel').getByText('1280 × 720', {exact:true}).waitFor();
+    await page.locator('.player-panel').getByText('1280 × 720', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await page.locator('.theater').waitFor({state:'detached'});
+    await page.locator('.theater').waitFor({ state: 'detached' });
     await full.locator('.detail-actions button').first().waitFor();
     await full.waitForFunction(async id => {
       const response = await fetch('/api/media/' + id);
       return (await response.json()).progress_position > 14;
-    },video);
+    }, video);
     console.log('PASS native libmpv from the full library, seek, progress and back');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });

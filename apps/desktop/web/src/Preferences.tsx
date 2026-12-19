@@ -1,4 +1,8 @@
 import { Choice } from './Choice';
+import { useState } from 'react';
+import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
+import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
+import { savePreviewEnabled } from '@virelo/web-ui/utils/preview-preference.ts';
 import { languages, setLocale, type Locale, msg, useLocale } from './i18n';
 import { ArrowSquareOut, ArrowsClockwise, FilmStrip, FolderPlus, Trash } from '@phosphor-icons/react';
 import { type Folder } from './model';
@@ -23,6 +27,16 @@ type Props = {
 };
 export function Preferences({ folders, add, remove, clear, error, appearance, setAppearance, full }: Props) {
   const locale = useLocale();
+  const { layout, setLayout } = useQueueLayout();
+  const [advance, setAdvance] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
+  const [resume, setResume] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
+  const previews = usePreviewEnabled();
+  const [landscape, setLandscape] = useState(
+    () => localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes'
+  );
+  const [resumeShorts, setResumeShorts] = useState(
+    () => localStorage.getItem('virelo.desktop.resume-shorts') === 'yes'
+  );
   return (
     <section className="settings-view prefs">
       <h1>{msg('Settings')}</h1>
@@ -97,6 +111,79 @@ export function Preferences({ folders, add, remove, clear, error, appearance, se
             ))}
           </div>
         </div>
+      </div>
+      <div className="form-section">
+        <h2>{msg('Playback')}</h2>
+        <div className="fields">
+          <label>
+            {msg('Queue advance')}
+            <Choice
+              label={msg('Queue advance')}
+              value={advance}
+              options={[
+                ['auto', msg('Auto next, stop at end')],
+                ['loop', msg('Auto next, loop folder')],
+                ['manual', msg('Manual next only')]
+              ]}
+              onChange={value => {
+                setAdvance(value);
+                localStorage.setItem('virelo.desktop.advance', value);
+              }}
+            />
+          </label>
+          <label>
+            {msg('Queue')}
+            <Choice
+              label={msg('Queue')}
+              value={layout}
+              options={[
+                ['horizontal', msg('Horizontal queue')],
+                ['vertical', msg('Vertical queue')]
+              ]}
+              onChange={value => setLayout(value === 'vertical' ? 'vertical' : 'horizontal')}
+            />
+          </label>
+        </div>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={resume}
+            onChange={e => {
+              setResume(e.target.checked);
+              localStorage.setItem('virelo.desktop.resume-queue', e.target.checked ? 'yes' : 'no');
+            }}
+          />
+          {msg('Resume watched positions during autoplay')}
+        </label>
+      </div>
+      <div className="form-section">
+        <label className="check">
+          <input type="checkbox" checked={previews} onChange={e => savePreviewEnabled(e.target.checked)} />
+          {msg('Video previews')}
+        </label>
+        <h2>{msg('Shorts')}</h2>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={landscape}
+            onChange={e => {
+              setLandscape(e.target.checked);
+              localStorage.setItem('virelo.desktop.shorts-landscape', e.target.checked ? 'yes' : 'no');
+            }}
+          />
+          {msg('Include landscape videos')}
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={resumeShorts}
+            onChange={e => {
+              setResumeShorts(e.target.checked);
+              localStorage.setItem('virelo.desktop.resume-shorts', e.target.checked ? 'yes' : 'no');
+            }}
+          />
+          {msg('Resume videos in Shorts')}
+        </label>
       </div>
       <div className="form-section">
         <h2>{msg('Local folders')}</h2>

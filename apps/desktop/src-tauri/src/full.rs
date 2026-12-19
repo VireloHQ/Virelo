@@ -57,7 +57,13 @@ pub async fn full_ui(
         if !matches!(url.scheme(), "http" | "https")
             || matches!(
                 url.host_str(),
-                Some("tauri.localhost" | "ipc.localhost" | "thumbnail.localhost")
+                Some(
+                    "tauri.localhost"
+                        | "ipc.localhost"
+                        | "thumbnail.localhost"
+                        | "preview.localhost"
+                        | "virelotv.localhost"
+                )
             )
         {
             return Err("server-url".into());

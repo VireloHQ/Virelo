@@ -2,6 +2,8 @@ import { Choice } from './Choice';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowsClockwise,
+  Broadcast,
+  FilmStrip,
   CaretRight,
   ClockCounterClockwise,
   Desktop,
@@ -19,6 +21,8 @@ import {
   MagnifyingGlass,
   MinusCircle,
   Play,
+  PlayCircle,
+  PencilSimple,
   Plug,
   Plus,
   SignOut,
@@ -30,6 +34,9 @@ import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
 import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
 import { Art, Grid, Start, Resume, CollectionHeader, Empty, Shelf } from './Library';
+import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
+import type { MouseEvent } from 'react';
 import { type Connection } from './Servers';
 import type { FullPlayback } from './Player';
 import { libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
@@ -37,6 +44,7 @@ import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
 import icon from '../../src-tauri/icons/128x128.png';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import './shell.css';
 
 const Player = lazy(() => import('./Player').then(m => ({ default: m.Player })));
@@ -45,20 +53,36 @@ const Full = lazy(() => import('./Servers').then(m => ({ default: m.Full })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
 type Route =
-  'home' | 'library' | 'favorites' | 'history' | 'playlists' | 'settings' | 'connect' | 'server' | 'full';
+  | 'home'
+  | 'library'
+  | 'favorites'
+  | 'history'
+  | 'playlists'
+  | 'settings'
+  | 'connect'
+  | 'server'
+  | 'full'
+  | 'tv'
+  | 'shorts';
 const entries = [
   ['home', 'Home', House],
   ['library', 'Library', SquaresFour],
   ['favorites', 'Favorites', Heart],
   ['playlists', 'Playlists', ListBullets],
-  ['history', 'History', ClockCounterClockwise]
+  ['history', 'History', ClockCounterClockwise],
+  ['shorts', 'Shorts', FilmStrip],
+  ['tv', 'Live TV', Broadcast]
 ] as const;
 type DialogState = {
-  kind: 'menu' | 'new' | 'pick' | 'delete' | 'forget' | 'history';
+  kind: 'new' | 'rename' | 'pick' | 'delete' | 'forget' | 'history';
+  ids?: number[];
   video?: Video;
   folder?: Folder;
 };
 type Showing = {
+  shorts?: boolean;
+  playAll?: boolean;
+  sourcePlaylist?: number;
   key: number;
   items: Video[];
   start: number;
@@ -67,6 +91,10 @@ type Showing = {
   viewer?: FullPlayback;
   appearance?: Appearance;
 };
+function tvUrl(lang: string, look: Appearance) {
+  const params = new URLSearchParams({ lang, accent: look.accentColor, style: look.controllerStyle });
+  return convertFileSrc('tv.html', 'virelotv') + '?' + params;
+}
 let mediaKey = 0;
 
 function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
@@ -111,6 +139,7 @@ function appearance() {
 
 export function App() {
   const locale = useLocale();
+  const previews = usePreviewEnabled();
   const [look, setLook] = useState(appearance);
   const [page, setPage] = useState<Route>('home'),
     [folder, setFolder] = useState<number>(),
@@ -127,6 +156,7 @@ export function App() {
   const [items, setItems] = useState<Video[]>([]),
     [total, setTotal] = useState(0);
   const [resume, setResume] = useState<Video[]>([]);
+  const [portrait, setPortrait] = useState<Video[]>([]);
   const [refresh, setRefresh] = useState(0),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
@@ -139,6 +169,13 @@ export function App() {
   const [mini, setMini] = useState(false);
   const obscured = !!showing && !mini;
   const [dialog, setDialog] = useState<DialogState>();
+  const [context, setContext] = useState<{
+    video: Video;
+    items: Video[];
+    index: number;
+    anchor: HTMLElement;
+    position: { x: number; y: number; keyboard: boolean };
+  }>();
   const [notice, setNotice] = useState(''),
     [error, setError] = useState('');
   const [scan, setScan] = useState<number>(),
@@ -186,6 +223,8 @@ export function App() {
       document.documentElement.style.setProperty(name, value);
   }, [activeLook]);
   function go(route: Route, id?: number) {
+    if (obscured && !showing?.viewer) setMini(true);
+    setContext(undefined);
     setDirectory(undefined);
     setTree([]);
     setNotice('');
@@ -206,6 +245,7 @@ export function App() {
     setOnline(useServer);
     setItems([]);
     setResume([]);
+    setPortrait([]);
     setSources([]);
     setLists([]);
     setTotal(0);
@@ -298,9 +338,10 @@ export function App() {
       sources(remote),
       browse ? catalog(filter, remote) : null,
       page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }, remote) : null,
-      remote && page === 'settings' ? sources() : null
+      remote && page === 'settings' ? sources() : null,
+      page === 'home' ? catalog({ kind: 'shorts', sort: 'random', limit: 6 }, remote).catch(() => null) : null
     ])
-      .then(([[folders, playlists], data, recent, local]) => {
+      .then(([[folders, playlists], data, recent, local, shorts]) => {
         if (seq !== generation.current) return;
         setSources(folders);
         if (local) setLocalFolders(local[0]);
@@ -308,6 +349,7 @@ export function App() {
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
         setResume(recent?.items ?? []);
+        setPortrait(shorts?.items ?? []);
       })
       .catch(e => {
         if (seq === generation.current) {
@@ -322,7 +364,14 @@ export function App() {
       generation.current++;
     };
   }, [filter, remote, refresh, obscured, page, browse, fail]);
-  function show(videos: Video[], index: number, source = remote, fromStart = false) {
+  function show(
+    videos: Video[],
+    index: number,
+    source = remote,
+    fromStart = false,
+    playAll = false,
+    shorts = false
+  ) {
     if (!videos.length) return;
     if (source && !connection?.play) {
       fail('permission');
@@ -330,7 +379,45 @@ export function App() {
     }
     setDialog(undefined);
     setMini(false);
-    setShowing({ items: videos, start: index, key: ++mediaKey, remote: source, fromStart });
+    const sourcePlaylist =
+      active && videos.length === active.count && !filter.search && (videos === items || playAll)
+        ? active.id
+        : undefined;
+    setShowing({
+      items: videos,
+      start: index,
+      key: ++mediaKey,
+      remote: source,
+      fromStart,
+      playAll,
+      shorts,
+      sourcePlaylist
+    });
+  }
+  function playShorts(videos: Video[], index: number) {
+    if (!videos.length) {
+      inform('No Shorts yet');
+      return;
+    }
+    show(videos, index, remote, localStorage.getItem('virelo.desktop.resume-shorts') !== 'yes', false, true);
+  }
+  async function shortsFeed() {
+    const seq = generation.current;
+    try {
+      const landscape = localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes';
+      const source = await catalog(
+        { kind: remote || !landscape ? 'shorts' : undefined, sort: 'random', limit: 200 },
+        remote
+      );
+      if (seq !== generation.current) return;
+      if (!source.items.length) {
+        go('shorts');
+        return;
+      }
+      playShorts(source.items, 0);
+    } catch (e) {
+      fail(e);
+    }
   }
   function localOpen(videos: Video[]) {
     if (!videos.length) return;
@@ -376,7 +463,7 @@ export function App() {
     setItems(old => old.map(v => (v.id === id ? { ...v, duration, width, height } : v)));
   });
   useEffect(incoming, []);
-  async function more(all = false) {
+  async function more(all = false, shorts = false) {
     const seq = generation.current;
     const videos = [...items];
     setBusy(true);
@@ -389,7 +476,8 @@ export function App() {
         n = part.total;
         videos.push(...part.items);
       } while (all && videos.length < n && videos.length < 10000);
-      if (all) show(videos, 0, remote, true);
+      if (shorts) playShorts(videos, 0);
+      else if (all) show(videos, 0, remote, !!playlist, true);
       else {
         setTotal(n);
         setItems(videos);
@@ -435,8 +523,13 @@ export function App() {
       })
       .catch(fail);
   }
-  function edit(action: 'create' | 'add' | 'remove' | 'delete', target?: Playlist, name?: string) {
-    const ids = dialog?.video ? [dialog.video.id] : [];
+  function edit(
+    action: 'create' | 'rename' | 'add' | 'remove' | 'delete' | 'replace',
+    target?: Playlist,
+    name?: string,
+    selection?: number[]
+  ) {
+    const ids = selection ?? dialog?.ids ?? (dialog?.video ? [dialog.video.id] : []);
     setDialog(undefined);
     void invoke('playlist', { remote, action, id: target?.id, revision: target?.revision, name, ids })
       .then(() => {
@@ -465,9 +558,28 @@ export function App() {
   });
   const grid = {
     remote,
+    previews: !showing && !dialog && !context && (!remote || !!connection?.play) && previews,
     onLike,
     onPlay: (videos: Video[], index: number) => show(videos, index),
-    onMenu: (video: Video) => setDialog({ kind: 'menu', video })
+    onMenu: (video: Video, event: MouseEvent<HTMLElement>, items: Video[], index: number) => {
+      const anchor =
+        event.currentTarget.closest('button') ??
+        event.currentTarget.querySelector('button') ??
+        event.currentTarget;
+      const rect = anchor.getBoundingClientRect();
+      const keyboard = !event.clientX && !event.clientY;
+      setContext({
+        video,
+        items,
+        index,
+        anchor,
+        position: {
+          x: keyboard ? rect.x + 8 : event.clientX,
+          y: keyboard ? rect.y + 10 : event.clientY,
+          keyboard
+        }
+      });
+    }
   };
   const action = dialog?.video;
   const waiting = <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />;
@@ -479,8 +591,8 @@ export function App() {
     dialog &&
     msg(
       {
-        menu: 'Video',
         new: 'New playlist',
+        rename: 'Rename',
         pick: 'Add to playlist',
         delete: 'Delete playlist',
         forget: 'Remove folder',
@@ -490,7 +602,12 @@ export function App() {
 
   return (
     <AppearanceContext.Provider value={{ value: activeLook }}>
-      <div className="shell" hidden={obscured} data-mini={!!showing && mini}>
+      <div
+        className="shell"
+        hidden={obscured && !!showing?.viewer}
+        data-watching={obscured}
+        data-mini={!!showing && mini}
+      >
         <aside className="sidebar" aria-label={msg('Navigation')}>
           <button className="brand" onClick={() => go('home')}>
             <img src={icon} alt="" />
@@ -501,7 +618,7 @@ export function App() {
               <button
                 key={id}
                 aria-current={page === id && !folder ? 'page' : undefined}
-                onClick={() => go(id)}
+                onClick={() => (id === 'shorts' ? void shortsFeed() : go(id))}
               >
                 <Icon weight={page === id && !folder ? 'fill' : 'regular'} />
                 {msg(label)}
@@ -643,7 +760,29 @@ export function App() {
           </div>
           <main className="content" ref={scroller}>
             <Suspense fallback={waiting}>
-              {page === 'full' ? (
+              {page === 'shorts' ? (
+                <div className="state">
+                  <FilmStrip />
+                  <h2>{msg('No Shorts yet')}</h2>
+                  <button className="btn" onClick={() => go('library')}>
+                    {msg('Browse library')}
+                  </button>
+                  {!remote && (
+                    <button className="link" onClick={() => go('settings')}>
+                      {msg('Settings')}
+                    </button>
+                  )}
+                </div>
+              ) : page === 'tv' && !obscured ? (
+                <iframe
+                  title={msg('Live TV')}
+                  className="tv-frame"
+                  sandbox="allow-scripts allow-same-origin allow-forms"
+                  allowFullScreen
+                  referrerPolicy="no-referrer"
+                  src={tvUrl(locale, look)}
+                />
+              ) : page === 'tv' ? null : page === 'full' ? (
                 <Full connection={connection} playing={!!showing} />
               ) : page === 'connect' ? (
                 <Connect address={address} onDone={enter} />
@@ -710,6 +849,21 @@ export function App() {
                       <Grid {...grid} items={resume.slice(1, 5)} />
                     </Shelf>
                   )}
+                  {portrait.length > 0 && (
+                    <Shelf
+                      title={msg('Shorts')}
+                      action={
+                        <button className="link" onClick={() => void shortsFeed()}>
+                          {msg('Play as Shorts')}
+                          <CaretRight />
+                        </button>
+                      }
+                    >
+                      <div className="shorts-shelf">
+                        <Grid {...grid} items={portrait} onPlay={playShorts} />
+                      </div>
+                    </Shelf>
+                  )}
                   <Shelf
                     title={msg('Recently added')}
                     action={
@@ -739,6 +893,18 @@ export function App() {
                     play={items.length && !busy ? () => void more(true) : undefined}
                   />
                   <div className="toolbar">
+                    {active && (
+                      <button className="btn" onClick={() => setDialog({ kind: 'rename' })}>
+                        <PencilSimple />
+                        {msg('Rename')}
+                      </button>
+                    )}
+                    {items.length > 0 && (
+                      <button className="btn" disabled={busy} onClick={() => void more(true, true)}>
+                        <FilmStrip />
+                        {msg('Play as Shorts')}
+                      </button>
+                    )}
                     {!playlist && page !== 'history' && (
                       <Choice
                         label={msg('Sort')}
@@ -838,13 +1004,25 @@ export function App() {
           <Player
             key={showing.key}
             items={showing.items}
+            shorts={showing.shorts}
+            onSaveQueue={
+              !showing.viewer && showing.items.every(item => item.id > 0) && remote === showing.remote
+                ? ids => setDialog({ kind: 'new', ids })
+                : undefined
+            }
+            onSaveOrder={
+              active && active.id === showing.sourcePlaylist && !showing.viewer && showing.remote === remote
+                ? ids => edit('replace', active, undefined, ids)
+                : undefined
+            }
+            playAll={showing.playAll}
             start={showing.start}
             viewer={showing.viewer}
             remote={showing.remote}
             fromStart={showing.fromStart}
             mini={mini}
             onMini={setMini}
-            covered={!!dialog || drag}
+            covered={!!dialog || !!context || drag}
             onLike={(video, value) => {
               if (showing.viewer) {
                 void invoke('notify_full', {
@@ -864,6 +1042,64 @@ export function App() {
           />
         </Suspense>
       )}
+      {context && (
+        <PlayerActionMenu
+          label={context.video.title}
+          position={context.position}
+          returnFocus={context.anchor}
+          onClose={() => setContext(undefined)}
+          actions={[
+            {
+              label: msg(
+                context.video.position > 0 && context.video.position < context.video.duration * 0.92
+                  ? 'Resume'
+                  : 'Play'
+              ),
+              icon: <Play />,
+              action: () => show(context.items, context.index)
+            },
+            {
+              label: msg('Play from beginning'),
+              icon: <PlayCircle />,
+              action: () => show([context.video], 0, remote, true)
+            },
+            {
+              label: msg('Play as Shorts'),
+              icon: <FilmStrip />,
+              action: () => playShorts(context.items, context.index)
+            },
+            {
+              label: msg('Favorites'),
+              icon: <Heart />,
+              checked: context.video.liked,
+              action: () => onLike(context.video)
+            },
+            {
+              label: msg('Add to playlist'),
+              icon: <ListPlus />,
+              action: () => setDialog({ kind: 'pick', video: context.video })
+            },
+            ...(active
+              ? [
+                  {
+                    label: msg('Remove from playlist'),
+                    icon: <MinusCircle />,
+                    action: () => edit('remove', active, undefined, [context.video.id])
+                  }
+                ]
+              : []),
+            ...(!remote
+              ? [
+                  {
+                    label: msg('Show in folder'),
+                    icon: <FolderOpen />,
+                    action: () => void invoke('reveal', { id: context.video.id }).catch(fail)
+                  }
+                ]
+              : [])
+          ]}
+        />
+      )}
       {dialog && (
         <Dialog key={dialog.kind} title={dialogTitle!} close={() => setDialog(undefined)}>
           {action && (
@@ -875,35 +1111,6 @@ export function App() {
                 <strong>{action.title}</strong>
                 <small>{[time(action.duration), readableSize(action.size)].join(' · ')}</small>
               </div>
-            </div>
-          )}
-          {dialog.kind === 'menu' && action && (
-            <div className="actions-list">
-              <button onClick={() => show([action], 0, remote, true)}>
-                <Play />
-                {msg('Play from beginning')}
-              </button>
-              <button onClick={() => setDialog({ kind: 'pick', video: action })}>
-                <ListPlus />
-                {msg('Add to playlist')}
-              </button>
-              {active && (
-                <button onClick={() => edit('remove', active)}>
-                  <MinusCircle />
-                  {msg('Remove from playlist')}
-                </button>
-              )}
-              {!remote && (
-                <button
-                  onClick={() => {
-                    void invoke('reveal', { id: action.id }).catch(fail);
-                    setDialog(undefined);
-                  }}
-                >
-                  <FolderOpen />
-                  {msg('Show in folder')}
-                </button>
-              )}
             </div>
           )}
           {dialog.kind === 'pick' && (
@@ -920,19 +1127,30 @@ export function App() {
               </button>
             </div>
           )}
-          {dialog.kind === 'new' && (
+          {(dialog.kind === 'new' || dialog.kind === 'rename') && (
             <form
               onSubmit={e => {
                 e.preventDefault();
-                edit('create', undefined, String(new FormData(e.currentTarget).get('name')).trim());
+                const name = String(new FormData(e.currentTarget).get('name')).trim();
+                if (dialog.kind === 'rename') edit('rename', active, name);
+                else edit('create', undefined, name);
               }}
             >
               <label>
                 {msg('Playlist name')}
-                <input name="name" maxLength={100} required pattern=".*\S.*" autoFocus />
+                <input
+                  name="name"
+                  defaultValue={dialog.kind === 'rename' ? active?.name : ''}
+                  maxLength={100}
+                  required
+                  pattern=".*\S.*"
+                  autoFocus
+                />
               </label>
               <div className="actions">
-                <button className="btn primary">{msg('Create playlist')}</button>
+                <button className="btn primary">
+                  {msg(dialog.kind === 'rename' ? 'Save' : 'Create playlist')}
+                </button>
               </div>
             </form>
           )}

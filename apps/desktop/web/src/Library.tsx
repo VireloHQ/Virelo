@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type MouseEvent } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import {
   ClockCounterClockwise,
@@ -76,10 +76,72 @@ type GridProps = {
   remote?: number;
   list?: boolean;
   onPlay: (items: Item[], index: number) => void;
-  onMenu: (item: Item) => void;
+  onMenu: (item: Item, event: MouseEvent<HTMLElement>, items: Item[], index: number) => void;
+  previews: boolean;
   onLike: (item: Item) => void;
 };
-export function Grid({ items, remote, onPlay, onMenu, onLike, list }: GridProps) {
+function Preview({ item, remote }: { item: Item; remote?: number }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return remote ? null : (
+      <img
+        className="hover-preview"
+        data-ready="true"
+        alt=""
+        src={convertFileSrc('0_' + item.id + '_preview', 'thumbnail')}
+        onError={e => {
+          e.currentTarget.hidden = true;
+        }}
+      />
+    );
+  const start = currentPosition(item);
+  return (
+    <video
+      className="hover-preview"
+      data-ready={ready}
+      muted
+      playsInline
+      autoPlay
+      disablePictureInPicture
+      src={convertFileSrc((remote ?? 0) + '_' + item.id, 'preview')}
+      onLoadedMetadata={({ currentTarget: v }) => {
+        if (start > 0 && start < v.duration) v.currentTime = start;
+      }}
+      onPlaying={() => setReady(true)}
+      onTimeUpdate={({ currentTarget: v }) => {
+        if (v.currentTime > start + 15) v.currentTime = start;
+      }}
+      onEnded={({ currentTarget: v }) => {
+        v.currentTime = start;
+        void v.play().catch(() => {});
+      }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+export function Grid({ items, remote, onPlay, onMenu, onLike, list, previews }: GridProps) {
+  const timer = useRef(0);
+  const [hover, setHover] = useState<number>();
+  function leave() {
+    window.clearTimeout(timer.current);
+    setHover(undefined);
+  }
+  function enter(id: number) {
+    if (!previews) return;
+    leave();
+    timer.current = window.setTimeout(() => setHover(id), 420);
+  }
+  useEffect(() => {
+    document.addEventListener('visibilitychange', leave);
+    window.addEventListener('blur', leave);
+    return () => {
+      window.clearTimeout(timer.current);
+      document.removeEventListener('visibilitychange', leave);
+      window.removeEventListener('blur', leave);
+    };
+  }, []);
   return (
     <div className={list ? 'movie-list' : 'movie-grid'}>
       {items.map((item, i) => {
@@ -88,19 +150,30 @@ export function Grid({ items, remote, onPlay, onMenu, onLike, list }: GridProps)
           <article
             className="video-item"
             key={item.id}
+            onPointerEnter={event => {
+              if (event.pointerType === 'mouse') enter(item.id);
+            }}
+            onPointerLeave={leave}
+            onPointerDown={leave}
             onContextMenu={e => {
               e.preventDefault();
-              onMenu(item);
+              leave();
+              onMenu(item, e, items, i);
             }}
           >
             <button
               className="open-video"
               type="button"
               aria-label={item.title}
+              onFocus={e => {
+                if (e.currentTarget.matches(':focus-visible')) enter(item.id);
+              }}
+              onBlur={leave}
               onClick={() => onPlay(items, i)}
             >
               <div className="poster">
                 <Art item={item} remote={remote} />
+                {previews && hover === item.id && <Preview item={item} remote={remote} />}
                 <PlayCircle className="hover-play" weight="fill" />
                 {item.duration > 0 && <span className="duration">{time(item.duration)}</span>}
                 {elapsed > 0 && item.duration > 0 && (
@@ -134,7 +207,7 @@ export function Grid({ items, remote, onPlay, onMenu, onLike, list }: GridProps)
               <button
                 className="icon"
                 aria-label={msg('More') + ' · ' + item.title}
-                onClick={() => onMenu(item)}
+                onClick={event => onMenu(item, event, items, i)}
               >
                 <DotsThree weight="bold" />
               </button>

@@ -3,6 +3,7 @@
 use crate::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs,
@@ -118,6 +119,16 @@ struct Session {
     next: i64,
     files: HashMap<i64, (PathBuf, Video)>,
 }
+// A position never authorizes a file open. Require an OS grant each time,
+// then match the canonical path and the same file revision.
+fn resume_key(file: &Path, size: i64, modified: i64) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(file.as_os_str().as_encoded_bytes())
+        .chain_update(size.to_le_bytes())
+        .chain_update(modified.to_le_bytes())
+        .finalize()
+        .into()
+}
 pub struct Library {
     conn: Mutex<Connection>,
     session: Mutex<Session>,
@@ -164,6 +175,7 @@ impl Library {
           CREATE INDEX IF NOT EXISTS video_owner ON videos(owner);
           CREATE INDEX IF NOT EXISTS video_title ON videos(title COLLATE NOCASE);
           CREATE INDEX IF NOT EXISTS video_played ON videos(played DESC);
+          CREATE TABLE IF NOT EXISTS file_positions(key BLOB PRIMARY KEY,position REAL NOT NULL,duration REAL NOT NULL,played INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS covers(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, content BLOB NOT NULL);
           CREATE TRIGGER IF NOT EXISTS invalidate_cover AFTER UPDATE OF bytes,modified ON videos
             WHEN NEW.bytes<>OLD.bytes OR NEW.modified<>OLD.modified BEGIN DELETE FROM covers WHERE id=NEW.id; END;
@@ -197,6 +209,17 @@ impl Library {
             }
             let id = session.next;
             session.next -= 1;
+            let key = resume_key(&file, meta.len() as i64, stamp(&meta));
+            let (position, duration, played) = self
+                .db()?
+                .query_row(
+                    "SELECT position,duration,played FROM file_positions WHERE key=?",
+                    [key.as_slice()],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()
+                .map_err(err)?
+                .unwrap_or_default();
             let item = Video {
                 id,
                 title: title(&file),
@@ -204,9 +227,9 @@ impl Library {
                 library_id: 0,
                 size: meta.len() as i64,
                 modified: stamp(&meta),
-                duration: 0.,
-                position: 0.,
-                played: 0,
+                duration,
+                position,
+                played,
                 liked: false,
                 width: 0,
                 height: 0,
@@ -416,6 +439,7 @@ impl Library {
             escape(filter.search.as_deref().unwrap_or("").trim())
         );
         let order = match filter.sort.as_deref() {
+            Some("random") => "random()",
             Some("name") => "v.title COLLATE NOCASE",
             Some("duration") => "v.duration DESC",
             Some("played") => "v.played DESC",
@@ -428,7 +452,7 @@ impl Library {
                 " AND v.played>0 AND v.position>0 AND (v.duration=0 OR v.position<v.duration*0.92)"
             }
             Some("history") => " AND v.played>0",
-            Some("shorts") => " AND v.height>v.width",
+            Some("shorts") => " AND v.height>=v.width AND v.width>0",
             _ => "",
         };
         let source = if filter.playlist.is_some() {
@@ -503,6 +527,20 @@ impl Library {
         Ok(())
     }
     pub fn progress(&self, id: i64, pos: f64, duration: f64) -> Result<()> {
+        if id < 0 && duration > 0. {
+            let key = {
+                let guard = self.session.lock().map_err(|_| "library-error")?;
+                let (path, item) = guard.files.get(&id).ok_or("missing")?;
+                resume_key(path, item.size, item.modified)
+            };
+            let db = self.db()?;
+            db.execute(
+                "INSERT OR REPLACE INTO file_positions VALUES(?,?,?,?)",
+                params![key.as_slice(), pos, duration, now()],
+            )
+            .map_err(err)?;
+            db.execute("DELETE FROM file_positions WHERE key IN (SELECT key FROM file_positions ORDER BY played DESC LIMIT -1 OFFSET 500)",[]).map_err(err)?;
+        }
         if id > 0 {
             self.db()?.execute("UPDATE videos SET position=?,duration=CASE WHEN ?>0 THEN ? ELSE duration END,played=? WHERE id=?",params![pos,duration,duration,now(),id]).map_err(err)?;
         }
@@ -545,14 +583,16 @@ impl Library {
     ) -> Result<()> {
         let mut db = self.db()?;
         let tx = db.transaction().map_err(err)?;
-        let target = if action == "create" {
-            let label = name.as_deref().unwrap_or("").trim();
+        let label = name.as_deref().unwrap_or("").trim();
+        if matches!(action, "create" | "rename") {
             if label.is_empty()
                 || label.chars().count() > 100
                 || label.chars().any(char::is_control)
             {
                 return Err("invalid-name".into());
             }
+        }
+        let target = if action == "create" {
             tx.execute("INSERT INTO playlists(name) VALUES(?)", [label])
                 .map_err(err)?;
             tx.last_insert_rowid()
@@ -560,6 +600,18 @@ impl Library {
             id.ok_or("missing")?
         };
         match action {
+            "rename" => {
+                if tx
+                    .execute(
+                        "UPDATE playlists SET name=? WHERE id=?",
+                        params![label, target],
+                    )
+                    .map_err(err)?
+                    == 0
+                {
+                    return Err("missing".into());
+                }
+            }
             "delete" => {
                 tx.execute("DELETE FROM playlists WHERE id=?", [target])
                     .map_err(err)?;
@@ -593,10 +645,12 @@ impl Library {
         tx.commit().map_err(err)
     }
     pub fn clear_history(&self) -> Result<()> {
-        self.db()?
-            .execute("UPDATE videos SET played=0,position=0", [])
+        let mut db = self.db()?;
+        let tx = db.transaction().map_err(err)?;
+        tx.execute("DELETE FROM file_positions", []).map_err(err)?;
+        tx.execute("UPDATE videos SET played=0,position=0", [])
             .map_err(err)?;
-        Ok(())
+        tx.commit().map_err(err)
     }
 }
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Video> {

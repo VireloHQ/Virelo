@@ -1,3 +1,47 @@
+.shell[data-watching='true'] .workspace { display: none; }
+.shell[data-watching='true'] .sidebar { visibility:hidden; }
+@media(min-width:1180px) {
+  .shell[data-watching='true']:has(~ .theater[data-local-shell=true][data-full=false]) .sidebar {
+    visibility:visible;
+  }
+  .theater[data-local-shell=true][data-full=false]:not(.mini) { left:226px; }
+  .theater[data-local-shell=true]:not(.mini) > .playback-queue[data-layout='vertical'] { width:clamp(306px,25vw,390px); }
+}
+.screen { container-type:inline-size; }
+@container (max-width:720px) {
+  .screen .player.player:not(.short-player) .player-controls { padding-inline:12px; }
+  .screen .inline-volume input { width: 48px; }
+  .screen .player .player-tools { gap:2px; }
+  .screen .player .player-tools button { width:32px; }
+  .screen .feedback { max-width:90px; overflow:hidden; text-overflow:ellipsis; }
+}
+.theater[data-actions=true]:not(:has(.playback-queue[data-layout=vertical],.player-panel)) {
+  padding-right: 268px;
+  background: #151518;
+}
+.short-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 84px;
+  background: #101013;
+  font-size: 12px;
+  color: var(--muted);
+}
+.short-nav .icon {
+  width: 48px;
+  height: 48px;
+  font-size: 22px;
+  background: var(--surface);
+  border-radius: 50%;
+}
+.short-nav .icon:hover { color: var(--accent); background: #303035; }
+.theater:not(.mini)[data-shorts='true'] .video-surface {
+  width: min(100%,max(300px,70vh));
+  justify-self: center;
+}
 .theater {
   position: fixed;
   inset: 0;
@@ -154,35 +198,58 @@
   text-align: left;
   margin: 6px 0;
 }
-.queue-line {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-  margin: -5px -10px;
-  padding: 8px;
-  border-radius: 8px;
+.theater:has(.playback-queue[data-layout='horizontal']) {
+  flex-direction: column;
 }
-.queue-line[data-current='true'] {
-  color: var(--accent);
-  background: #ffffff0c;
+.theater .screen {
+  min-height: 0;
 }
-.queue-line button:first-child {
+.theater > .playback-queue {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--surface);
+  flex: none;
+  --muted-2: var(--muted);
+  --surface-3: #29292f;
+}
+.theater > .playback-queue[data-layout='vertical'] {
+  width: clamp(315px, 29vw, 420px);
+  border-left: 1px solid var(--line);
+  padding: 12px 10px;
+}
+.theater > .playback-queue[data-layout='vertical'] .playback-queue-list {
   flex: 1;
-  text-align: left;
-  min-width: 0;
-  justify-content: start;
+  max-height: none;
 }
-.queue-line b {
-  font-weight: 500;
-  overflow-wrap: anywhere;
+.theater .playback-queue-head {
+  padding: 0;
+  min-height: 44px;
 }
-.queue-line button span {
-  color: var(--muted);
-  font-size: 12px;
+.theater .playback-queue-title h2 { font-size: 15px; }
+.theater .playback-queue-nav button { width: 34px; height: 38px; }
+.theater .queue-footer { min-height: 28px; }
+.theater .queue-footer button { height: 28px; min-height: 28px; }
+.theater > .playback-queue[data-layout='horizontal'] {
+  border-top: 1px solid var(--line);
+  padding-block: 3px;
 }
-.queue-line .icon {
-  width: 23px;
-  height: 28px;
+.theater .playback-queue[data-layout='horizontal'] .playback-queue-title > div { flex-direction:row; align-items:center; gap:10px; }
+.theater .playback-queue[data-layout='horizontal'] .playback-queue-list {
+  grid-auto-columns: clamp(220px,24vw,320px);
+  padding-bottom: 3px;
+}
+.theater .playback-queue[data-layout='horizontal'] .playback-queue-item {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px;
+}
+.theater .playback-queue[data-layout='horizontal'] .playback-queue-art { width: 36%; }
+.theater .playback-queue[data-layout='horizontal'] .queue-item-actions button { height: 28px; }
+.theater .playback-queue-item { justify-content: flex-start; }
+.theater .playback-queue-nav button[aria-pressed=true] { color: var(--accent); }
+@media (max-height: 620px) {
+  .theater .playback-queue[data-layout='horizontal'] .playback-queue-art { width: 66px; }
+  .theater .playback-queue[data-layout='horizontal'] .playback-queue-copy > span { display: none; }
 }
 .theater.mini {
   inset: auto 18px 18px auto;
