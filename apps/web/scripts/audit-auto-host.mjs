@@ -79,10 +79,14 @@ try {
   await page.locator('.profile-trigger').click();
   await page.getByRole('dialog',{name:'Account',exact:true}).waitFor();
   const pointer=page.locator('.profile-popover .anchored-menu-pointer');
+  await page.locator('.profile-popover').evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
   assert.ok(await pointer.evaluate(element=>{
     const arrow=element.getBoundingClientRect(), trigger=document.querySelector('.profile-trigger').getBoundingClientRect();
     const center=arrow.left+arrow.width/2;
-    return arrow.width>0&&center>=trigger.left&&center<=trigger.right&&!!element.querySelector('[aria-hidden="true"]');
+    const panel=element.closest('.profile-popover');
+    const gap=element.dataset.placement==='bottom'?arrow.top-trigger.bottom:trigger.top-arrow.bottom;
+    return arrow.width>0&&Math.abs(center-trigger.left-trigger.width/2)<2&&gap>=4&&gap<=10&&
+      getComputedStyle(element.querySelector('svg[aria-hidden="true"] path')).stroke===getComputedStyle(panel).borderTopColor;
   }),'Profile menu points toward its trigger');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog',{name:'Account',exact:true}).waitFor({state:'hidden'});

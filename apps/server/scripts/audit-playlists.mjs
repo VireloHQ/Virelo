@@ -412,8 +412,12 @@ api.mediaSource=async id=>{if(!urls.has(id))urls.set(id,URL.createObjectURL(awai
         label+' Add videos has a pointer-open transition');
       await bubble.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
       const arrow=await bubble.locator('.anchored-menu-pointer').boundingBox(), anchor=await openPicker.boundingBox();
-      check(arrow&&anchor&&arrow.width>0&&arrow.x+arrow.width/2>=anchor.x&&arrow.x+arrow.width/2<=anchor.x+anchor.width,
-        label+' Add videos points to its button');
+      check(arrow&&anchor&&arrow.width>0&&Math.abs(arrow.x+arrow.width/2-anchor.x-anchor.width/2)<2,
+        label+' Add videos points to the center of its button');
+      const gap=await bubble.getAttribute('data-placement')==='bottom'?arrow.y-anchor.y-anchor.height:anchor.y-arrow.y-arrow.height;
+      check(gap>=4&&gap<=10&&await bubble.evaluate(el=>
+        getComputedStyle(el.querySelector('.anchored-menu-pointer path')).stroke===getComputedStyle(el).borderTopColor),
+        label+' Add videos pointer clears the button and matches the panel outline');
     }
     check(await row.evaluate((element,top)=>Math.abs(element.getBoundingClientRect().top+scrollY-top)<2,top),
       label+' opening Add videos does not push the playlist down');

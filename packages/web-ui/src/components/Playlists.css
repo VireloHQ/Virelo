@@ -56,8 +56,13 @@
 .playlist-picker-option:has(:checked) .playlist-picker-check svg { visibility:visible; }
 .playlist-picker-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .playlist-video-popover,.virelo-confirm-container.playlist-video-container { width:min(32rem,calc(100vw - 24px)); }
-.playlist-video-popover { --anchored-menu-surface:#18181b; overflow:visible; }
-.playlist-video-popover .playlist-picker { flex:1 1 auto; background:var(--anchored-menu-surface); }
+.playlist-video-popover {
+  --anchored-menu-surface:#18181b;
+  border:1px solid var(--anchored-menu-border);
+  background:var(--anchored-menu-surface);
+  overflow:visible;
+}
+.playlist-video-popover .playlist-picker { flex:1 1 auto; border:0; border-radius:inherit; background:transparent; }
 .playlist-video-popover:is([data-entering],[data-exiting]) { animation:none; }
 @media(prefers-reduced-motion:no-preference) {
   .playlist-video-popover[data-animate="true"] {

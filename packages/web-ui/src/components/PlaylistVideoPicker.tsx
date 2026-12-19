@@ -6,7 +6,7 @@ import { Check, MagnifyingGlass } from '@phosphor-icons/react';
 import { api } from '@edition/api';
 import { t } from '@edition/i18n';
 import { useCompactDialog } from '../hooks/useCompactDialog';
-import { AnchoredMenuPointer } from './AnchoredMenuPointer';
+import { AnchoredMenuPointer, anchoredMenuOffset } from './AnchoredMenuPointer';
 
 const PAGE_SIZE=50;
 const focusSearch=(element:HTMLInputElement|null)=>element?.focus({preventScroll:true});
@@ -80,7 +80,7 @@ export function PlaylistVideoPicker({anchorRef,animate,items,capacity,dirty,pend
       </Modal.Backdrop>
     : createPortal(<div ref={setLayer} className="playlist-picker-viewport">
         {layer&&<Popover.Content isOpen onOpenChange={onOpenChange} isNonModal isKeyboardDismissDisabled={pending}
-          triggerRef={anchorRef} placement="bottom end" offset={4} containerPadding={12} arrowBoundaryOffset={12} maxHeight={414} boundaryElement={layer}
+          triggerRef={anchorRef} placement="bottom end" offset={anchoredMenuOffset} containerPadding={12} arrowBoundaryOffset={12} maxHeight={414} boundaryElement={layer}
           shouldCloseOnInteractOutside={element=>!pending&&!anchorRef.current?.contains(element)}
           className="playlist-picker-popover playlist-video-popover" data-animate={animate} UNSTABLE_portalContainer={layer}>
           <AnchoredMenuPointer/>
