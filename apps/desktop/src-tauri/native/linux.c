@@ -228,6 +228,13 @@ void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, 
         gtk_widget_show_all(s->host);
         gtk_widget_size_allocate(s->host, &s->box);
     }
+    GdkWindow *host = gtk_widget_get_window(s->host);
+    // On X11 the compositor must clip the video as a native child window,
+    // including when GTK would ordinarily use client-side drawing windows.
+    if (host && gdk_display_supports_shapes(gdk_window_get_display(host)) &&
+        !gdk_window_has_native(host)) {
+        gdk_window_ensure_native(host);
+    }
     cairo_region_t *shape = NULL;
     if (rect.radius > 0 || count > 0) {
         shape = rounded_region((cairo_rectangle_int_t){0, 0, box.width, box.height}, rect.radius / scale);
@@ -251,7 +258,7 @@ void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, 
         gtk_widget_input_shape_combine_region(s->area, shape);
     }
     if (shape) cairo_region_destroy(shape);
-    if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
+    if (host) gdk_window_raise(host);
     queue_frame(s);
 }
 bool surface_attach(uintptr_t ptr, uintptr_t mpv, const uintptr_t *functions) {

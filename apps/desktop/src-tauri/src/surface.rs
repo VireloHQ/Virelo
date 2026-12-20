@@ -336,7 +336,14 @@ impl Surface {
     pub fn place(&self, r: Rect, cutouts: Vec<Rect>) -> Result<()> {
         #[cfg(all(target_os = "linux", debug_assertions))]
         if !cutouts.is_empty() && std::env::var_os("VIRELO_TEST_PROFILE").is_some() {
-            eprintln!("Native surface exposing {} popover bounds", cutouts.len());
+            let bounds: Vec<_> = cutouts
+                .iter()
+                .map(|p| (p.x, p.y, p.width, p.height))
+                .collect();
+            eprintln!(
+                "Native surface ({}, {}, {}, {}) exposes popovers {bounds:?}",
+                r.x, r.y, r.width, r.height
+            );
         }
         unsafe { surface_place(self.id, r, cutouts.as_ptr(), cutouts.len()) };
         Ok(())
