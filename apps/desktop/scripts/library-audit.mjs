@@ -290,10 +290,66 @@ export async function auditLibrary(page, root, media) {
     .first()
     .and(page.getByRole('button', { name: 'Archived clip', exact: true }))
     .waitFor();
+  await auditLibraryPreferences(page);
   console.log('PASS Home updates Recently added when a folder contains an older file');
   console.log('PASS Continue watching and Shorts horizontal shelves, wheel, buttons and keyboard');
   console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
   console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
+}
+
+async function auditLibraryPreferences(page) {
+  const nav = page.locator('#desktop-sidebar > nav').first();
+  const prefs = page.locator('.prefs');
+  const navigate = name => nav.getByRole('button', { name, exact: true }).click();
+  const settings = async section => {
+    await page.locator('.side-bottom').getByRole('button', { name: 'Settings', exact: true }).click();
+    await prefs.getByRole('button', { name: section, exact: true }).click();
+  };
+  const toggle = async (name, before) => {
+    const control = prefs.getByRole('switch', { name, exact: true, checked: before });
+    await control.press('Space');
+    await prefs.getByRole('switch', { name, exact: true, checked: !before }).waitFor();
+  };
+  await settings('Local folders');
+  await toggle('Show Test clips on Home', true);
+  await navigate('Home');
+  await page.getByRole('button', { name: 'Archived clip', exact: true }).waitFor();
+  await page.getByRole('region', { name: 'Continue watching titles' }).waitFor({ state: 'detached' });
+  await page.getByRole('region', { name: 'Shorts titles' }).waitFor({ state: 'detached' });
+  await navigate('Library');
+  const portrait = page.getByRole('button', { name: 'Portrait 6', exact: true });
+  await portrait.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hide from Shorts', exact: true }).click();
+  await portrait.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await settings('Shorts');
+  await toggle('Show Test clips in Shorts', true);
+  await navigate('Shorts');
+  await page.getByRole('heading', { name: 'No Shorts yet', exact: true }).waitFor();
+  await page.locator('.workspace .content').getByRole('button', { name: 'Settings', exact: true }).click();
+  await toggle('Show Test clips in Shorts', false);
+  await settings('Sidebar');
+  await prefs.getByRole('button', { name: 'Move up · Favorites', exact: true }).click();
+  assert.deepEqual((await nav.getByRole('button').allTextContents()).slice(0, 3), ['Home', 'Favorites', 'Library']);
+  await toggle('Show Favorites', true);
+  await toggle('Show folders', true);
+  await page.reload();
+  await nav.getByRole('button', { name: 'Home', exact: true }).waitFor();
+  assert.equal(await nav.getByRole('button', { name: 'Favorites', exact: true }).count(), 0);
+  assert.equal(await page.locator('.sidebar-middle').isVisible(), false);
+  await settings('Sidebar');
+  await toggle('Show Favorites', false);
+  assert.deepEqual((await nav.getByRole('button').allTextContents()).slice(0, 3), ['Home', 'Favorites', 'Library']);
+  await prefs.getByRole('button', { name: 'Reset to default', exact: true }).click();
+  await settings('Local folders');
+  await toggle('Show Test clips on Home', false);
+  await navigate('Library');
+  await portrait.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).click();
+  await navigate('Home');
+  await page.getByRole('region', { name: 'Shorts titles' }).getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
+  console.log('PASS local feed visibility, folder controls and saved sidebar preferences');
 }
 
 export async function auditServer(page, root, media) {

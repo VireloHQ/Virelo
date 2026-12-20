@@ -79,6 +79,133 @@ fn individual_files_are_never_indexed_implicitly() {
 }
 
 #[test]
+fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
+    let root = tempdir().unwrap();
+    let data = root.path().join("data");
+    let library = Library::open(&data).unwrap();
+    let mut ids = Vec::new();
+    for name in ["A", "B", "C"] {
+        let path = root.path().join(name);
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join(format!("{name}.mkv")), b"fixture").unwrap();
+        let id = library.grant(&path).unwrap();
+        library.scan(id, |_| {}).unwrap();
+        let video = library
+            .page(Filter {
+                folder: Some(id),
+                ..Default::default()
+            })
+            .unwrap()
+            .items[0]
+            .id;
+        library.metadata(video, 100., 720, 1280).unwrap();
+        library.progress(video, 32., 100.).unwrap();
+        ids.push((id, video));
+    }
+    library
+        .set_visibility(
+            VisibilityTarget::Folder,
+            ids[0].0,
+            VisibilitySurface::Shorts,
+            true,
+        )
+        .unwrap();
+    library
+        .set_visibility(
+            VisibilityTarget::Video,
+            ids[1].1,
+            VisibilitySurface::Home,
+            true,
+        )
+        .unwrap();
+    library
+        .set_visibility(
+            VisibilityTarget::Video,
+            ids[1].1,
+            VisibilitySurface::Shorts,
+            true,
+        )
+        .unwrap();
+    library
+        .set_visibility(
+            VisibilityTarget::Folder,
+            ids[2].0,
+            VisibilitySurface::Home,
+            true,
+        )
+        .unwrap();
+    library.scan(ids[1].0, |_| {}).unwrap();
+    drop(library);
+    let library = Library::open(&data).unwrap();
+
+    let check = |filter, expected| {
+        let page = library.page(filter).unwrap();
+        assert_eq!(
+            page.items.iter().map(|video| video.id).collect::<Vec<_>>(),
+            expected
+        );
+    };
+    check(
+        Filter {
+            home: true,
+            kind: Some("resume".into()),
+            limit: Some(1),
+            ..Default::default()
+        },
+        [ids[0].1],
+    );
+    check(
+        Filter {
+            kind: Some("shorts".into()),
+            limit: Some(1),
+            ..Default::default()
+        },
+        [ids[2].1],
+    );
+    check(
+        Filter {
+            shorts: true,
+            limit: Some(1),
+            ..Default::default()
+        },
+        [ids[2].1],
+    );
+    assert_eq!(
+        library
+            .page(Filter {
+                home: true,
+                shorts: true,
+                ..Default::default()
+            })
+            .unwrap()
+            .total,
+        0
+    );
+    assert_eq!(library.page(Filter::default()).unwrap().total, 3);
+    library
+        .set_visibility(
+            VisibilityTarget::Video,
+            ids[1].1,
+            VisibilitySurface::Shorts,
+            false,
+        )
+        .unwrap();
+    check(
+        Filter {
+            shorts: true,
+            sort: Some("name".into()),
+            limit: Some(1),
+            ..Default::default()
+        },
+        [ids[1].1],
+    );
+    assert!(library.folders().unwrap()[0].visibility.hide_in_shorts);
+    assert!(library
+        .set_visibility(VisibilityTarget::Video, -1, VisibilitySurface::Home, true)
+        .is_err());
+}
+
+#[test]
 fn opening_the_same_file_again_resumes_without_granting_it() {
     let root = tempdir().unwrap();
     let file = root.path().join("clip.mkv");

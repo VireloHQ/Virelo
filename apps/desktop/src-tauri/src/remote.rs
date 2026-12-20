@@ -137,6 +137,7 @@ pub(crate) fn item(v: &Value) -> Result<Video> {
         liked: number(v, "liked") == 1 || v["liked"] == true,
         width: number(v, "width"),
         height: number(v, "height"),
+        visibility: Default::default(),
     })
 }
 

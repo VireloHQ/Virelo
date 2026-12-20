@@ -152,6 +152,7 @@
   border-top: 1px solid var(--line);
   margin-top: 12px;
 }
+.sidebar-middle[hidden] + .side-bottom { margin-top: auto; }
 .workspace {
   min-width: 0;
   min-height: 0;

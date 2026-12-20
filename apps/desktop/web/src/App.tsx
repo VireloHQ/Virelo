@@ -2,18 +2,16 @@ import { Choice } from './Choice';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowsClockwise,
-  Broadcast,
   FilmStrip,
   CaretRight,
-  ClockCounterClockwise,
+  Eye,
+  EyeSlash,
   PlugsConnected,
   FileVideo,
   FolderOpen,
   FolderPlus,
   Gear,
   HardDrives,
-  Heart,
-  House,
   List,
   ListBullets,
   MagnifyingGlass,
@@ -30,10 +28,14 @@ import {
 } from '@phosphor-icons/react';
 import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
-import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
+import {
+  type Filter, type Folder, type Video, type Playlist, type VisibilitySurface,
+  readableSize, time, visibilityField
+} from './model';
 import { Art, Grid, Start, CollectionHeader, Empty, Shelf, VideoShelf } from './Library';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
 import { ExplorerDivider } from '@virelo/web-ui/components/ExplorerDivider.tsx';
+import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import type { MouseEvent } from 'react';
 import { useServers } from './useServers';
@@ -45,6 +47,7 @@ import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
 import icon from '../../src-tauri/icons/128x128.png';
 import { LiveTvFrame } from './LiveTvFrame';
+import { readSidebar, sidebarEntries, sidebarStorageKey, type SidebarPreferences } from './sidebar';
 import './shell.css';
 
 const Player = lazy(() => import('./Player').then(m => ({ default: m.Player })));
@@ -66,15 +69,6 @@ type Route =
   | 'server'
   | 'tv'
   | 'shorts';
-const entries = [
-  ['home', 'Home', House],
-  ['library', 'Library', SquaresFour],
-  ['favorites', 'Favorites', Heart],
-  ['playlists', 'Playlists', ListBullets],
-  ['history', 'History', ClockCounterClockwise],
-  ['shorts', 'Shorts', FilmStrip],
-  ['tv', 'Live TV', Broadcast]
-] as const;
 type DialogState = {
   kind: 'details' | 'new' | 'rename' | 'pick' | 'delete' | 'forget' | 'history';
   ids?: number[];
@@ -144,6 +138,8 @@ export function App() {
     [playlist, setPlaylist] = useState<number>();
   const [sourcesList, setSources] = useState<Folder[]>([]),
     [lists, setLists] = useState<Playlist[]>([]);
+  const [sidebar, setSidebar] = useState(readSidebar);
+  const [settingsSection, setSettingsSection] = useState('appearance');
   const [directory, setDirectory] = useState<string>();
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
@@ -253,6 +249,10 @@ export function App() {
     setDialog(undefined);
     scroller.current?.scrollTo(0, 0);
   }
+  function openSettings(section = 'appearance') {
+    setSettingsSection(section);
+    go('settings');
+  }
   const servers = useServers(() => {
     if (page === 'tv') go('home');
     setTvPlaying(false);
@@ -273,6 +273,7 @@ export function App() {
       playlist,
       directory,
       search: query,
+      home: page === 'home',
       sort: page === 'history' ? 'played' : page === 'home' ? 'added' : sort,
       limit: page === 'home' ? 12 : 100
     }),
@@ -310,8 +311,8 @@ export function App() {
     void Promise.all([
       sources(),
       browse ? catalog(filter) : null,
-      page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }) : null,
-      page === 'home' ? catalog({ kind: 'shorts', sort: 'random', limit: 6 }).catch(() => null) : null
+      page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null,
+      page === 'home' ? catalog({ kind: 'shorts', home: true, sort: 'random', limit: 6 }).catch(() => null) : null
     ])
       .then(([[folders, playlists], data, recent, shorts]) => {
         if (seq !== generation.current) return;
@@ -374,7 +375,9 @@ export function App() {
     const seq = generation.current;
     try {
       const landscape = localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes';
-      const source = await catalog({ kind: !landscape ? 'shorts' : undefined, sort: 'random', limit: 200 });
+      const source = await catalog({
+        kind: !landscape ? 'shorts' : undefined, shorts: true, sort: 'random', limit: 200
+      });
       if (seq !== generation.current) return;
       if (!source.items.length) {
         go('shorts');
@@ -448,12 +451,12 @@ export function App() {
   useEffect(incoming, []);
   async function more(all = false, shorts = false) {
     const seq = generation.current;
-    const videos = [...items];
+    const videos = shorts ? [] : [...items];
     setBusy(true);
     try {
       let n = total;
       do {
-        const part = await catalog({ ...filter, limit: all ? 200 : 100, offset: videos.length });
+        const part = await catalog({ ...filter, shorts, limit: all ? 200 : 100, offset: videos.length });
         if (seq !== generation.current) return;
         if (!part.items.length) break;
         n = part.total;
@@ -494,6 +497,24 @@ export function App() {
         );
       })
       .catch(fail);
+  }
+  async function setFolderVisibility(id: number, surface: VisibilitySurface, hidden: boolean) {
+    await invoke('set_visibility', { target: 'folder', id, surface, hidden });
+    setSources(old => old.map(folder => folder.id === id ? { ...folder, [visibilityField[surface]]: hidden } : folder));
+    refreshAll();
+  }
+  function setVideoVisibility(video: Video, surface: VisibilitySurface, hidden: boolean) {
+    void invoke('set_visibility', { target: 'video', id: video.id, surface, hidden }).then(() => {
+      setItems(old => old.map(item => item.id === video.id ? { ...item, [visibilityField[surface]]: hidden } : item));
+      if (page === 'home') refreshAll();
+    }).catch(fail);
+  }
+  function updateSidebar(value: SidebarPreferences) {
+    setSidebar(value);
+    localStorage.setItem(sidebarStorageKey, JSON.stringify(value));
+  }
+  function canShowInShorts(video: Video) {
+    return !video.hideInShorts && !sourcesList.find(source => source.id === video.libraryId)?.hideInShorts;
   }
   function edit(
     action: 'create' | 'rename' | 'add' | 'remove' | 'delete' | 'replace',
@@ -555,9 +576,12 @@ export function App() {
   const action = dialog?.video;
   const waiting = <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />;
   const noLibrary = page === 'home' && !loading && !sourcesList.length && !error;
+  const emptyHome =
+    page === 'home' && !items.length && !resume.length && !portrait.length && sourcesList.some(source => source.count > 0);
   const title = filter.search
     ? msg('Search results')
-    : (active?.name ?? library?.name ?? msg(entries.find(e => e[0] === page)?.[1] ?? 'Library'));
+    : (active?.name ?? library?.name ?? msg(page in sidebarEntries
+        ? sidebarEntries[page as keyof typeof sidebarEntries][0] : 'Library'));
   const dialogTitle =
     dialog &&
     msg(
@@ -590,20 +614,23 @@ export function App() {
             {sidebarToggle}
           </div>
           <nav>
-            {entries.map(([id, label, Icon]) => (
-              <button
-                key={id}
-                aria-current={
-                  (showing?.shorts && !mini ? id === 'shorts' : page === id && !folder) ? 'page' : undefined
-                }
-                onClick={() => (id === 'shorts' ? void shortsFeed() : go(id))}
-              >
-                <Icon weight={page === id && !folder ? 'fill' : 'regular'} />
-                {msg(label)}
-              </button>
-            ))}
+            {sidebar.items.filter(item => item.visible).map(({ id }) => {
+              const [label, Icon] = sidebarEntries[id];
+              return (
+                <button
+                  key={id}
+                  aria-current={
+                    (showing?.shorts && !mini ? id === 'shorts' : page === id && !folder) ? 'page' : undefined
+                  }
+                  onClick={() => (id === 'shorts' ? void shortsFeed() : go(id))}
+                >
+                  <Icon weight={page === id && !folder ? 'fill' : 'regular'} />
+                  {msg(label)}
+                </button>
+              );
+            })}
           </nav>
-          <div className="sidebar-middle">
+          <div className="sidebar-middle" hidden={!sidebar.showFolders}>
             <div className="group-title">
               {msg('Folders')}
               <button
@@ -645,7 +672,7 @@ export function App() {
               <HardDrives />
               {msg('Local server')}
             </button>
-            <button aria-current={page === 'settings' ? 'page' : undefined} onClick={() => go('settings')}>
+            <button aria-current={page === 'settings' ? 'page' : undefined} onClick={() => openSettings()}>
               <Gear />
               {msg('Settings')}
             </button>
@@ -743,7 +770,7 @@ export function App() {
                   <button className="btn" onClick={() => go('library')}>
                     {msg('Browse library')}
                   </button>
-                  <button className="link" onClick={() => go('settings')}>
+                  <button className="link" onClick={() => openSettings('shorts')}>
                     {msg('Settings')}
                   </button>
                 </div>
@@ -753,6 +780,8 @@ export function App() {
                 <Manage servers={servers} />
               ) : page === 'settings' ? (
                 <Preferences
+                  key={settingsSection}
+                  initialSection={settingsSection}
                   folders={sourcesList}
                   add={add}
                   remove={folder => setDialog({ kind: 'forget', folder })}
@@ -761,6 +790,9 @@ export function App() {
                   appearance={look}
                   setAppearance={updateAppearance}
                   hideSidebarOnPlayback={hideSidebarOnPlayback}
+                  sidebar={sidebar}
+                  setSidebar={updateSidebar}
+                  setFolderVisibility={setFolderVisibility}
                   setHideSidebarOnPlayback={enabled => {
                     localStorage.setItem('virelo.desktop.hide-sidebar-on-playback', enabled ? 'yes' : 'no');
                     setHideSidebarOnPlayback(enabled);
@@ -801,6 +833,11 @@ export function App() {
                     </div>
                   )}
                 </>
+              ) : emptyHome ? (
+                <MediaEmptyState fill kind="home" heading="h1" title={msg('Nothing to show on Home')}>
+                  <button className="btn" onClick={() => openSettings('libraries')}>{msg('Settings')}</button>
+                  <button className="link" onClick={() => go('library')}>{msg('Browse library')}</button>
+                </MediaEmptyState>
               ) : page === 'home' ? (
                 <>
                   {resume.length > 0 && (
@@ -1044,10 +1081,23 @@ export function App() {
               icon: <PlayCircle />,
               action: () => show([context.video], 0, true)
             },
-            {
+            ...(canShowInShorts(context.video) ? [{
               label: msg('Play as Shorts'),
               icon: <FilmStrip />,
-              action: () => playShorts(context.items, context.index)
+              action: () => {
+                const queue = context.items.filter(canShowInShorts);
+                playShorts(queue, queue.findIndex(video => video.id === context.video.id));
+              }
+            }] : []),
+            {
+              label: msg(context.video.hideOnHome ? 'Show on Home' : 'Hide from Home'),
+              icon: context.video.hideOnHome ? <Eye /> : <EyeSlash />,
+              action: () => setVideoVisibility(context.video, 'home', !context.video.hideOnHome)
+            },
+            {
+              label: msg(context.video.hideInShorts ? 'Show in Shorts' : 'Hide from Shorts'),
+              icon: context.video.hideInShorts ? <Eye /> : <EyeSlash />,
+              action: () => setVideoVisibility(context.video, 'shorts', !context.video.hideInShorts)
             },
             ...(active
               ? [

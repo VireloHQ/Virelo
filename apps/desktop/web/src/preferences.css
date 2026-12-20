@@ -83,6 +83,24 @@
   letter-spacing: -0.02em;
   margin: 6px 0 18px;
 }
+.sidebar-settings-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sidebar-settings-name,
+.sidebar-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sidebar-settings-name svg { flex: none; }
+.prefs .sidebar-settings-actions .library-setting-switch {
+  margin-inline-start: 6px;
+}
+.prefs .sidebar-settings-actions .library-setting-label {
+  display: none;
+}
 .prefs #settings-panel-about { font-size: 16px; }
 .prefs .pref-line {
   display: flex;

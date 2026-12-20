@@ -1,7 +1,11 @@
 import { Switch } from '@heroui/react';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
-import { Keyboard, Check, Play, MonitorPlay } from '@phosphor-icons/react';
+import {
+  LibrarySettingsItem, LibrarySettingsList, LibrarySettingSwitch
+} from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
+import { ArrowDown, ArrowUp, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
+import { t } from '@edition/i18n';
 import './preferences.css';
 import { Choice } from './Choice';
 import { useState } from 'react';
@@ -10,7 +14,8 @@ import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import { savePreviewEnabled } from '@virelo/web-ui/utils/preview-preference.ts';
 import { languages, setLocale, type Locale, msg, useLocale } from './i18n';
 import { ArrowSquareOut, ArrowsClockwise, FilmStrip, FolderPlus, Trash } from '@phosphor-icons/react';
-import { type Folder } from './model';
+import { type Folder, type VisibilitySurface, visibilityField } from './model';
+import { defaultSidebar, sidebarEntries, type SidebarPreferences } from './sidebar';
 import { invoke } from './bridge';
 import './servers.css';
 import { CONTROLLER_STYLES, type Appearance } from '../../../server/src/appearance';
@@ -22,6 +27,7 @@ const platform = navigator.userAgent.includes('Windows')
     ? 'mac'
     : 'linux';
 type Props = {
+  initialSection: string;
   folders: Folder[];
   add: () => void;
   remove: (folder: Folder) => void;
@@ -31,6 +37,9 @@ type Props = {
   setAppearance: (value: Appearance) => void;
   hideSidebarOnPlayback: boolean;
   setHideSidebarOnPlayback: (enabled: boolean) => void;
+  sidebar: SidebarPreferences;
+  setSidebar: (value: SidebarPreferences) => void;
+  setFolderVisibility: (id: number, surface: VisibilitySurface, hidden: boolean) => Promise<void>;
 };
 function Toggle({
   label,
@@ -54,7 +63,72 @@ function Toggle({
     </div>
   );
 }
+function FolderVisibility({
+  folder, surface, save, error
+}: {
+  folder: Folder;
+  surface: VisibilitySurface;
+  save: Props['setFolderVisibility'];
+  error: Props['error'];
+}) {
+  const [pending, setPending] = useState(false);
+  return (
+    <LibrarySettingSwitch
+      label={msg(surface === 'home' ? 'Show on Home' : 'Show in Shorts')}
+      accessibleLabel={t(surface === 'home' ? 'Show {value0} on Home' : 'Show {value0} in Shorts', {
+        value0: folder.name
+      })}
+      selected={!folder[visibilityField[surface]]}
+      disabled={pending}
+      onChange={shown => {
+        setPending(true);
+        void save(folder.id, surface, !shown).catch(error).finally(() => setPending(false));
+      }}
+    />
+  );
+}
+
+function FolderSettings({
+  folders, surface, save, error, remove
+}: {
+  folders: Folder[];
+  surface: VisibilitySurface;
+  save: Props['setFolderVisibility'];
+  error: Props['error'];
+  remove?: Props['remove'];
+}) {
+  return (
+    <LibrarySettingsList
+      metadata={false}
+      canRemove={!!remove}
+      visibilityLabel={msg(surface === 'home' ? 'Show on Home' : 'Show in Shorts')}
+    >
+      {folders.map(folder => (
+        <LibrarySettingsItem
+          key={folder.id}
+          label={folder.name}
+          details={
+            <>
+              <span className="library-settings-item-path" title={folder.path}>{folder.path}</span>
+              {folder.missing && <span>{msg('Folder unavailable')}</span>}
+            </>
+          }
+          actions={remove && (
+            <button className="icon" aria-label={t('Remove {value0}', { value0: folder.name })}
+              onClick={() => remove(folder)}>
+              <Trash />
+            </button>
+          )}
+        >
+          <FolderVisibility folder={folder} surface={surface} save={save} error={error} />
+        </LibrarySettingsItem>
+      ))}
+    </LibrarySettingsList>
+  );
+}
+
 export function Preferences({
+  initialSection,
   folders,
   add,
   remove,
@@ -63,7 +137,10 @@ export function Preferences({
   appearance,
   setAppearance,
   hideSidebarOnPlayback,
-  setHideSidebarOnPlayback
+  setHideSidebarOnPlayback,
+  sidebar,
+  setSidebar,
+  setFolderVisibility
 }: Props) {
   const locale = useLocale();
   const { layout, setLayout } = useQueueLayout();
@@ -79,6 +156,7 @@ export function Preferences({
 
   const sections = [
     settingsItems.appearance,
+    { id: 'sidebar', label: msg('Sidebar'), icon: SidebarSimple, description: '' },
     settingsItems.playback,
     settingsItems.shorts,
     { ...settingsItems.libraries, label: msg('Local folders') },
@@ -86,7 +164,7 @@ export function Preferences({
     { id: 'keys', label: msg('Keyboard shortcuts'), icon: Keyboard, description: '' },
     settingsItems.about
   ].map(s => ({ ...s, group: undefined, description: '' }));
-  const [section, setSection] = useState('appearance');
+  const [section, setSection] = useState(initialSection);
   const [hex, setHex] = useState(appearance.accentColor);
   const valid = /^#[0-9a-f]{6}$/i.test(hex);
   function color(value: string) {
@@ -258,6 +336,43 @@ export function Preferences({
                 <Toggle label={msg('Video previews')} value={previews} change={savePreviewEnabled} />
               </>
             )}
+            {section === 'sidebar' && (
+              <>
+                <ol className="sidebar-settings-items" aria-label={msg('Sidebar')}>
+                  {sidebar.items.map((item, index) => {
+                    const [name, Icon] = sidebarEntries[item.id];
+                    const label = msg(name);
+                    const move = (direction: number) => {
+                      const items = [...sidebar.items];
+                      const target = index + direction;
+                      [items[index], items[target]] = [items[target], items[index]];
+                      setSidebar({ ...sidebar, items });
+                    };
+                    return (
+                      <li key={item.id} className="pref-line">
+                        <span className="sidebar-settings-name"><Icon aria-hidden="true" />{label}</span>
+                        <div className="sidebar-settings-actions">
+                          <button className="icon" aria-label={msg('Move up') + ' · ' + label}
+                            disabled={index === 0} onClick={() => move(-1)}><ArrowUp /></button>
+                          <button className="icon" aria-label={msg('Move down') + ' · ' + label}
+                            disabled={index === sidebar.items.length - 1} onClick={() => move(1)}><ArrowDown /></button>
+                          <LibrarySettingSwitch label={msg('Show')}
+                            accessibleLabel={t('Show {value0}', { value0: label })}
+                            selected={item.visible}
+                            onChange={visible => setSidebar({
+                              ...sidebar,
+                              items: sidebar.items.map(row => row.id === item.id ? { ...row, visible } : row)
+                            })} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <Toggle label={msg('Show folders')} value={sidebar.showFolders}
+                  change={showFolders => setSidebar({ ...sidebar, showFolders })} />
+                <button className="btn" onClick={() => setSidebar(defaultSidebar)}>{msg('Reset to default')}</button>
+              </>
+            )}
             {section === 'shorts' && (
               <>
                 <Toggle
@@ -276,6 +391,13 @@ export function Preferences({
                     localStorage.setItem('virelo.desktop.resume-shorts', v ? 'yes' : 'no');
                   }}
                 />
+                <section className="library-group shorts-library-settings" aria-labelledby="shorts-libraries-title">
+                  <h3 id="shorts-libraries-title">{msg('Libraries in Shorts')}</h3>
+                  <p>{msg('Choose which libraries appear in the Shorts feed and on the Home Shorts shelf.')}</p>
+                  {folders.length ? (
+                    <FolderSettings folders={folders} surface="shorts" save={setFolderVisibility} error={error} />
+                  ) : <p>{msg('No folders selected.')}</p>}
+                </section>
               </>
             )}
             {section === 'system' && (
@@ -310,18 +432,9 @@ export function Preferences({
                     'Only folders you add here are remembered. Opening individual files does not share them or add them to the library.'
                   )}
                 </p>
-                {folders.map(f => (
-                  <div key={f.id} className="row">
-                    <span>
-                      <strong>{f.name}</strong>
-                      <small className="path">{f.path}</small>
-                      {f.missing && <small>{msg('Folder unavailable')}</small>}
-                    </span>
-                    <button className="icon" aria-label={msg('Remove')} onClick={() => remove(f)}>
-                      <Trash />
-                    </button>
-                  </div>
-                ))}
+                {folders.length > 0 && (
+                  <FolderSettings folders={folders} surface="home" save={setFolderVisibility} error={error} remove={remove} />
+                )}
                 <div className="actions">
                   <button className="btn" onClick={add}>
                     <FolderPlus />

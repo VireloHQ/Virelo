@@ -76,6 +76,26 @@ pub struct Video {
     pub liked: bool,
     pub width: i64,
     pub height: i64,
+    #[serde(flatten)]
+    pub visibility: Visibility,
+}
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Visibility {
+    pub hide_on_home: bool,
+    pub hide_in_shorts: bool,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VisibilityTarget {
+    Folder,
+    Video,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VisibilitySurface {
+    Home,
+    Shorts,
 }
 #[derive(Clone, Serialize)]
 pub struct Folder {
@@ -84,6 +104,8 @@ pub struct Folder {
     pub count: i64,
     pub path: String,
     pub missing: bool,
+    #[serde(flatten)]
+    pub visibility: Visibility,
 }
 #[derive(Clone, Serialize)]
 pub struct Playlist {
@@ -103,6 +125,10 @@ pub struct Filter {
     pub sort: Option<String>,
     pub offset: Option<u32>,
     pub limit: Option<u32>,
+    #[serde(default)]
+    pub home: bool,
+    #[serde(default)]
+    pub shorts: bool,
 }
 #[derive(Serialize)]
 pub struct Page {
@@ -176,6 +202,8 @@ impl Library {
           CREATE INDEX IF NOT EXISTS video_owner ON videos(owner);
           CREATE INDEX IF NOT EXISTS video_title ON videos(title COLLATE NOCASE);
           CREATE INDEX IF NOT EXISTS video_played ON videos(played DESC);
+          CREATE TABLE IF NOT EXISTS folder_visibility(id INTEGER PRIMARY KEY REFERENCES folders ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS video_visibility(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS file_positions(key BLOB PRIMARY KEY,position REAL NOT NULL,duration REAL NOT NULL,played INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS covers(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, content BLOB NOT NULL);
           CREATE TRIGGER IF NOT EXISTS invalidate_cover AFTER UPDATE OF bytes,modified ON videos
@@ -235,6 +263,7 @@ impl Library {
                 liked: false,
                 width: 0,
                 height: 0,
+                visibility: Visibility::default(),
             };
             session.files.insert(id, (file, item.clone()));
             list.push(item);
@@ -267,7 +296,9 @@ impl Library {
     }
     pub fn folders(&self) -> Result<Vec<Folder>> {
         let conn = self.db()?;
-        let mut query=conn.prepare("SELECT f.id, f.label, count(v.id), f.path FROM folders f LEFT JOIN videos v ON f.id=v.owner GROUP BY f.id ORDER BY f.label COLLATE NOCASE").map_err(err)?;
+        let mut query=conn.prepare("SELECT f.id, f.label, count(v.id), f.path, coalesce(p.hide_home,0), coalesce(p.hide_shorts,0)
+            FROM folders f LEFT JOIN videos v ON f.id=v.owner LEFT JOIN folder_visibility p ON p.id=f.id
+            GROUP BY f.id ORDER BY f.label COLLATE NOCASE").map_err(err)?;
         let items = query
             .query_map([], |r| {
                 let raw: String = r.get(3)?;
@@ -277,6 +308,10 @@ impl Library {
                     count: r.get(2)?,
                     path: visible(Path::new(&raw)),
                     missing: !Path::new(&raw).is_dir(),
+                    visibility: Visibility {
+                        hide_on_home: r.get(4)?,
+                        hide_in_shorts: r.get(5)?,
+                    },
                 })
             })
             .map_err(err)?
@@ -459,10 +494,20 @@ impl Library {
             Some("shorts") => " AND v.height>=v.width AND v.width>0",
             _ => "",
         };
-        let source = if filter.playlist.is_some() {
-            "videos v JOIN members m ON m.video_id=v.id WHERE m.list_id=?3"
+        let (playlist_join, playlist_filter) = if filter.playlist.is_some() {
+            ("JOIN members m ON m.video_id=v.id", "m.list_id=?3")
         } else {
-            "videos v WHERE ?3 IS NULL"
+            ("", "?3 IS NULL")
+        };
+        let home = if filter.home {
+            " AND coalesce(vp.hide_home,0)=0 AND coalesce(fp.hide_home,0)=0"
+        } else {
+            ""
+        };
+        let shorts = if filter.shorts || filter.kind.as_deref() == Some("shorts") {
+            " AND coalesce(vp.hide_shorts,0)=0 AND coalesce(fp.hide_shorts,0)=0"
+        } else {
+            ""
         };
         let order = if filter.playlist.is_some() {
             "m.rowid"
@@ -470,7 +515,12 @@ impl Library {
             order
         };
         let from = format!(
-            r"{source} AND (?1 IS NULL OR v.owner=?1) AND (?2='%%' OR v.title LIKE ?2 ESCAPE '\' OR v.folder LIKE ?2 ESCAPE '\') AND (?4 IS NULL OR v.folder=?4){kind}"
+            r"videos v {playlist_join}
+            LEFT JOIN video_visibility vp ON vp.id=v.id
+            LEFT JOIN folder_visibility fp ON fp.id=v.owner
+            WHERE {playlist_filter} AND (?1 IS NULL OR v.owner=?1)
+            AND (?2='%%' OR v.title LIKE ?2 ESCAPE '\' OR v.folder LIKE ?2 ESCAPE '\')
+            AND (?4 IS NULL OR v.folder=?4){kind}{home}{shorts}"
         );
         let conn = self.db()?;
 
@@ -481,7 +531,7 @@ impl Library {
                 |r| r.get::<_, i64>(0),
             )
             .map_err(err)?;
-        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file FROM {from} ORDER BY {order},v.id LIMIT ?5 OFFSET ?6")).map_err(err)?;
+        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file,coalesce(vp.hide_home,0),coalesce(vp.hide_shorts,0) FROM {from} ORDER BY {order},v.id LIMIT ?5 OFFSET ?6")).map_err(err)?;
         let items = query
             .query_map(
                 params![
@@ -501,6 +551,36 @@ impl Library {
             items,
             total: total as usize,
         })
+    }
+    pub fn set_visibility(
+        &self,
+        target: VisibilityTarget,
+        id: i64,
+        surface: VisibilitySurface,
+        hidden: bool,
+    ) -> Result<()> {
+        let (source, table) = match target {
+            VisibilityTarget::Folder => ("folders", "folder_visibility"),
+            VisibilityTarget::Video => ("videos", "video_visibility"),
+        };
+        let field = match surface {
+            VisibilitySurface::Home => "hide_home",
+            VisibilitySurface::Shorts => "hide_shorts",
+        };
+        let changed = self
+            .db()?
+            .execute(
+                &format!(
+                    "INSERT INTO {table}(id,{field}) SELECT id,?2 FROM {source} WHERE id=?1
+                ON CONFLICT(id) DO UPDATE SET {field}=excluded.{field}"
+                ),
+                params![id, hidden],
+            )
+            .map_err(err)?;
+        if changed == 0 {
+            return Err("missing".into());
+        }
+        Ok(())
     }
     pub fn metadata(&self, id: i64, duration: f64, w: i64, h: i64) -> Result<()> {
         if id > 0 {
@@ -672,5 +752,9 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Video> {
         width: r.get(10)?,
         height: r.get(11)?,
         filename: label(Path::new(&r.get::<_, String>(12)?)),
+        visibility: Visibility {
+            hide_on_home: r.get(13)?,
+            hide_in_shorts: r.get(14)?,
+        },
     })
 }

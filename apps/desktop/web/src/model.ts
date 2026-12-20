@@ -12,8 +12,20 @@ export type Video = {
   liked: boolean;
   width: number;
   height: number;
+  hideOnHome?: boolean;
+  hideInShorts?: boolean;
 };
-export type Folder = { id: number; name: string; count: number; path: string; missing: boolean };
+export type Folder = {
+  id: number;
+  name: string;
+  count: number;
+  path: string;
+  missing: boolean;
+  hideOnHome: boolean;
+  hideInShorts: boolean;
+};
+export type VisibilitySurface = 'home' | 'shorts';
+export const visibilityField = { home: 'hideOnHome', shorts: 'hideInShorts' } as const;
 export type Playlist = { id: number; name: string; count: number; revision: number };
 export type Page = { items: Video[]; total: number };
 export type Filter = {
@@ -25,6 +37,8 @@ export type Filter = {
   playlist?: number;
   limit?: number;
   offset?: number;
+  home?: boolean;
+  shorts?: boolean;
 };
 export type Playing = {
   position: number;

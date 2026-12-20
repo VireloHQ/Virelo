@@ -133,6 +133,17 @@ pub async fn subfolders(app: State<'_, App>, id: i64) -> Result<Vec<Entry>> {
 pub async fn catalog(app: State<'_, App>, filter: Filter) -> Result<Page> {
     app.library.page(filter)
 }
+
+#[tauri::command]
+pub async fn set_visibility(
+    app: State<'_, App>,
+    target: VisibilityTarget,
+    id: i64,
+    surface: VisibilitySurface,
+    hidden: bool,
+) -> Result<()> {
+    app.library.set_visibility(target, id, surface, hidden)
+}
 #[tauri::command]
 pub async fn favorite(app: State<'_, App>, id: i64, liked: bool) -> Result<()> {
     app.library.favorite(id, liked)

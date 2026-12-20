@@ -193,6 +193,7 @@ fn main() {
             rescan,
             remove_folder,
             catalog,
+            set_visibility,
             sources,
             subfolders,
             favorite,
