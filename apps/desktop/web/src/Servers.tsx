@@ -1,5 +1,5 @@
 import { Choice } from './Choice';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   PlugsConnected,
   SignOut,
@@ -46,6 +46,7 @@ type Snapshot = {
 type Line = { text: string; level: number };
 export function Connect({ servers }: { servers: ServerList }) {
   const { destinations, active, busy } = servers;
+  const addressId = useId();
   const [url, setUrl] = useState('');
   const [save, setSave] = useState(false);
   const [name, setName] = useState('');
@@ -182,9 +183,10 @@ export function Connect({ servers }: { servers: ServerList }) {
           void connect(undefined, confirm === url.trim());
         }}
       >
-        <label>
-          {msg('Server address')} · {msg('WebRTC invitation or room code')}
+        <div className="server-address-entry">
+          <label htmlFor={addressId}>{msg('Server address')} · {msg('WebRTC invitation or room code')}</label>
           <input
+            id={addressId}
             required
             value={url}
             autoFocus={!active}
@@ -195,7 +197,11 @@ export function Connect({ servers }: { servers: ServerList }) {
             spellCheck={false}
             onChange={event => changeAddress(event.currentTarget.value)}
           />
-        </label>
+          <button type="submit" disabled={busy || !url.trim()} className="btn primary">
+            <Plug aria-hidden="true" />
+            {msg(busy ? 'Connecting…' : confirm ? 'Continue' : share ? 'Join via WebRTC' : 'Connect')}
+          </button>
+        </div>
         {url.trim() && (
           <>
             <label>
@@ -229,10 +235,6 @@ export function Connect({ servers }: { servers: ServerList }) {
           </p>
         )}
         {error && <p role="alert">{msg(error)}</p>}
-        <button disabled={busy || !url.trim()} className="btn primary">
-          <Plug />
-          {msg(busy ? 'Connecting…' : confirm ? 'Continue' : share ? 'Join via WebRTC' : 'Connect')}
-        </button>
       </form>
       {saved.length > 0 && (
         <div className="form-section">

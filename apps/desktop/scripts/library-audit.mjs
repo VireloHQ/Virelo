@@ -406,8 +406,16 @@ async function auditFolderNavigation(page) {
   const changeView = async name => {
     await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.prefs').getByRole('button', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('button', { name: 'Library view', exact: true }).click();
-    await page.getByRole('option', { name, exact: true }).click();
+    const picker = page.getByRole('combobox', { name: 'Library view', exact: true });
+    const menu = page.getByRole('listbox', { name: 'Library view', exact: true });
+    assert.equal(await menu.count(), 0);
+    await picker.click();
+    await menu.waitFor();
+    const [anchor, bounds] = await Promise.all([picker.boundingBox(), menu.boundingBox()]);
+    assert.ok(anchor && bounds && Math.abs(anchor.x - bounds.x) < 2 && Math.abs(anchor.width - bounds.width) < 2);
+    assert.ok(bounds.y >= anchor.y + anchor.height - 1 || bounds.y + bounds.height <= anchor.y + 1);
+    await menu.getByRole('option', { name, exact: true }).click();
+    await menu.waitFor({ state: 'detached' });
   };
   await changeView('Explorer view');
   await library();
@@ -514,6 +522,10 @@ export async function auditServer(page, root, media) {
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
     await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
     const connect = page.locator('.server-address');
+    const addressBox = await connect.locator('input').first().boundingBox();
+    const submitBox = await connect.getByRole('button', { name: 'Connect', exact: true }).boundingBox();
+    assert.ok(addressBox && submitBox && addressBox.x + addressBox.width <= submitBox.x);
+    assert.ok(Math.abs(addressBox.y - submitBox.y) < 2);
     await connect.locator('input').first().fill(origin);
     await connect.getByLabel('Connection name').fill('test');
     const opening = page.context().waitForEvent('page');

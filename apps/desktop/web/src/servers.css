@@ -107,6 +107,18 @@
   font-size: 14px;
   text-align: left;
 }
+.server-address-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+}
+.server-address-entry > label { grid-column: 1 / -1; }
+.server-address-entry > input { min-width: 0; }
+.server-address-entry > .btn {
+  align-self: stretch;
+  min-height: 0;
+  white-space: nowrap;
+}
 .server-view > .heading {
   margin-bottom: 5px;
 }

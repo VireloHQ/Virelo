@@ -7,8 +7,7 @@ import {
 } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { ArrowCounterClockwise, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
 import { NavigationOrderList } from '@virelo/web-ui/components/NavigationOrderList.tsx';
-import { Select } from '@virelo/web-ui/components/Select.tsx';
-import { useLibraryLayout, type LibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
+import { useLibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
 import { moveHeaderItem } from '@virelo/web-ui/utils/header-navigation.ts';
 import { t } from '@edition/i18n';
 import './preferences.css';
@@ -258,12 +257,12 @@ export function Preferences({
                 </div>
                 <div className="pref-line">
                   <span>{msg('Library view')}</span>
-                  <Select
-                    label={msg('Library view')} value={libraryLayout} align="end"
-                    onChange={value => setLibraryLayout(value as LibraryLayout)}
+                  <Choice
+                    label={msg('Library view')} value={libraryLayout}
+                    onChange={value => setLibraryLayout(value === 'explorer' ? 'explorer' : 'grid')}
                     options={[
-                      { value: 'grid', label: msg('Grid view') },
-                      { value: 'explorer', label: msg('Explorer view') }
+                      ['grid', msg('Grid view')],
+                      ['explorer', msg('Explorer view')]
                     ]}
                   />
                 </div>
