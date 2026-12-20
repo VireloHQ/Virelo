@@ -43,13 +43,13 @@ if [[ "${ready:-0}" != 1 ]]; then
   cat "$dir/app.log"
   exit 1
 fi
-xdotool windowfocus "$window" key space key 5 key i
+xdotool windowfocus "$window"
 sleep 1
 # Verify a video (saturated pixels) and a populated header (bright text)
 # independently. A successful decoder can still be hidden behind the WebView.
 ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/frame.rgb"
 # Open the custom video menu from the keyboard at the center of the picture.
-xdotool key Escape key shift+F10
+xdotool key shift+F10
 sleep 1
 ffmpeg -v error -nostdin -f x11grab -window_id "$window" -i "$DISPLAY" -frames:v 1 -pix_fmt rgb24 -f rawvideo "$dir/menu.rgb"
 width=$(xdotool getwindowgeometry --shell "$window" | sed -n 's/^WIDTH=//p')
