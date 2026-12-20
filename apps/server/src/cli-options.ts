@@ -9,7 +9,9 @@ export interface CliOptions {
   port: number;
   version: boolean;
   resetPassword?: string;
-  command: 'start' | 'status' | 'stop' | 'restart';
+  command: 'start' | 'status' | 'stop' | 'restart' | 'update';
+  checkUpdate?: boolean;
+  acceptUpdate?: boolean;
   foreground: boolean;
   background: boolean;
   noTui: boolean;
@@ -52,11 +54,15 @@ export function parseCliArgs(args: string[], cwd = process.cwd()): CliOptions {
   let daemonChild = false;
   let explicitHost = false;
   let explicitPort = false;
+  let checkUpdate = false;
+  let acceptUpdate = false;
   const media: string[] = [];
 
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
-    if (index === 0 && ['status', 'stop', 'restart'].includes(argument)) { command = argument as CliOptions['command']; continue; }
+    if (index === 0 && ['status', 'stop', 'restart', 'update'].includes(argument)) { command = argument as CliOptions['command']; continue; }
+    if (argument === '--check' && command === 'update') { checkUpdate = true; continue; }
+    if (argument === '--yes' && command === 'update') { acceptUpdate = true; continue; }
     if (argument === '--help' || argument === '-h') { help = true; continue; }
     if (argument === '--version' || argument === '-v') { version = true; continue; }
     if (argument === '--no-open') { openBrowser = false; continue; }
@@ -98,5 +104,6 @@ export function parseCliArgs(args: string[], cwd = process.cwd()): CliOptions {
   if (foreground && background) throw new CliUsageError('--foreground and --background cannot be combined.');
   if (daemonChild && background) throw new CliUsageError('--daemon-child and --background cannot be combined.');
   const mediaPaths = [...new Set(media)];
-  return { dataDir: data, help, host, mediaPaths, openBrowser, port, version, command, foreground, background, noTui, daemonChild, explicitHost, explicitPort, ...(resetPassword ? {resetPassword} : {}) };
+  return { dataDir: data, help, host, mediaPaths, openBrowser, port, version, command, foreground, background, noTui, daemonChild, explicitHost, explicitPort,
+    ...(resetPassword ? {resetPassword} : {}), ...(checkUpdate ? {checkUpdate} : {}), ...(acceptUpdate ? {acceptUpdate} : {}) };
 }

@@ -586,6 +586,8 @@
   "Leave blank to keep the current password. ": "현재 비밀번호를 유지하려면 비워 두세요. ",
   "Leave blank to keep your password. A PIN is also accepted.": "현재 비밀번호를 유지하려면 비워 두세요. PIN도 사용할 수 있습니다.",
   "Leveling on": "음량 평준화 켜짐",
+  "Include videos from subfolders": "하위 폴더의 동영상 포함",
+  "Show videos from every nested folder when browsing a folder.": "폴더를 탐색할 때 모든 하위 폴더의 동영상도 표시합니다.",
   "Libraries": "라이브러리",
   "Library": "라이브러리",
   "Library access": "라이브러리 접근 권한",

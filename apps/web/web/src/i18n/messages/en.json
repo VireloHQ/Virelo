@@ -769,6 +769,8 @@
   "Leave blank to keep the current password. ": "Leave blank to keep the current password. ",
   "Leave blank to keep your password. A PIN is also accepted.": "Leave blank to keep your password. A PIN is also accepted.",
   "Leveling on": "Leveling on",
+  "Include videos from subfolders": "Include videos from subfolders",
+  "Show videos from every nested folder when browsing a folder.": "Show videos from every nested folder when browsing a folder.",
   "Libraries": "Libraries",
   "Library": "Library",
   "Library access": "Library access",

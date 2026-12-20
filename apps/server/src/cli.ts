@@ -21,6 +21,7 @@ import {
 import { openTerminalUI } from './terminal-ui.js';
 import { ensureRestartPortAvailable, ensureTerminalPortAvailable } from './terminal-server.js';
 import { readServerSettings } from './server-settings.js';
+import { runUpdatedCli, updatedEntry, updateNpm } from './npm-update.js';
 
 function usage() {
   console.log(`Virelo — personal media server
@@ -30,6 +31,7 @@ Usage:
   npx virelo status [--data <path>]
   npx virelo stop [--data <path>]
   npx virelo restart [options]
+  npx virelo update [--check | --yes] [--data <path>]
 
 Options:
       --here          Include the current working directory as a temporary library
@@ -165,6 +167,8 @@ async function serveForeground(options: CliOptions, profile: ControlProfile) {
       if (closing) return { ok: false, error: 'Virelo is shutting down.' };
       if (request.action === 'libraries') return {ok:true,status:snapshot(),libraries:db.visibleLibraries().map(({id,label,path,persistent})=>({id,label,path,persistent}))};
       if (request.action === 'stop') {
+        if (request.expected && (request.expected.pid !== process.pid || request.expected.startedAt !== startedAt))
+          return { ok: false, error: 'The running server changed.' };
         setTimeout(() => { void shutdown().catch(error => { console.error(error); process.exitCode = 1; }); }, 70);
         return { ok: true, status: snapshot(), message: 'Stopping server.' };
       }
@@ -234,7 +238,7 @@ async function manage(options: CliOptions, profile: ControlProfile) {
   if (options.command === 'status') {
     const status = await runningServer(profile);
     if (!status) { console.log('Virelo is not running for this data directory.'); process.exitCode = 1; return; }
-    console.log(`Virelo is running at ${status.url}\n  PID: ${status.pid}\n  Libraries: ${status.libraries}\n  Data: ${status.dataDir}`);
+    console.log(`Virelo is running at ${status.url}\n  Version: ${status.version}\n  PID: ${status.pid}\n  Libraries: ${status.libraries}\n  Data: ${status.dataDir}`);
     return;
   }
   if (options.command === 'stop') {
@@ -291,14 +295,26 @@ async function main() {
   if (options.help) { usage(); return; }
   if (options.version) { console.log(VIRELO_VERSION); return; }
   assertSupportedNode();
-  if (options.resetPassword) { await recoverAdministrator(options); return; }
   const dataDir = options.dataDir ?? defaultDataDir();
+  if (options.resetPassword && !existsSync(dataDir)) { await recoverAdministrator(options); return; }
+  if (options.command === 'update' && options.checkUpdate && !existsSync(dataDir)) {
+    await updateNpm(options);
+    return;
+  }
   if (['status','stop'].includes(options.command) && !existsSync(dataDir)) {
     console.log('Virelo is not running for this data directory.');
     process.exitCode = 1;
     return;
   }
   const profile = await controlProfile(dataDir);
+  const entry = !options.daemonChild && process.env.VIRELO_DESKTOP_RUNTIME !== '1'
+    ? await updatedEntry(profile) : undefined;
+  if (options.command === 'update') {
+    await updateNpm(options, profile, entry);
+    return;
+  }
+  if (entry) { await runUpdatedCli(entry, process.argv.slice(2)); return; }
+  if (options.resetPassword) { await recoverAdministrator(options); return; }
   if ((options.command === 'start' || options.command === 'restart') && !options.daemonChild) await rememberNewProfile(profile);
   if (options.command === 'start' || options.command === 'restart') {
     const saved = await readServerSettings(profile.dataDir);

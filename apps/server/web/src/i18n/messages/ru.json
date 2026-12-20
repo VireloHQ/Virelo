@@ -591,6 +591,8 @@
   "Leave blank to keep the current password. ": "Оставьте пустым, чтобы сохранить текущий пароль. ",
   "Leave blank to keep your password. A PIN is also accepted.": "Оставьте пустым, чтобы сохранить пароль. Можно использовать PIN-код.",
   "Leveling on": "Выравнивание громкости включено",
+  "Include videos from subfolders": "Показывать видео из вложенных папок",
+  "Show videos from every nested folder when browsing a folder.": "При просмотре папки показывать видео из всех её вложенных папок.",
   "Libraries": "Медиатеки",
   "Library": "Медиатека",
   "Library access": "Доступ к медиатекам",

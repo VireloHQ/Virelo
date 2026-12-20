@@ -11,7 +11,7 @@
 .header-setup-note { margin:0; padding:8px 14px 12px; color:var(--text-muted); font-size:.8125rem; }
 .header-setup-items { list-style:none; margin:0; padding:0; }
 .header-setup-columns,.header-setup-item {
-  display:grid; grid-template-columns:44px minmax(0,1fr) minmax(4rem,5.5rem) minmax(4rem,5.5rem);
+  display:grid; grid-template-columns:44px minmax(0,1fr) repeat(var(--navigation-option-columns,2), minmax(4rem,5.5rem));
   gap:8px; align-items:center; padding-inline:6px 10px;
 }
 .header-setup-columns { min-height:32px; text-align:center; color:var(--text-muted); font-size:.8125rem; }
