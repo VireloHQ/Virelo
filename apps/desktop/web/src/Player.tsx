@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { CompactPlayer } from './CompactPlayer';
 import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
-import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
+import { frameWithAspect, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
 import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
 import {
@@ -24,6 +24,12 @@ import { VideoActionMenu } from '@virelo/web-ui/components/VideoActionMenu.tsx';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
 import { FavoriteControl } from '@virelo/web-ui/components/FavoriteControl.tsx';
 import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
+import { VideoSettingsPanel } from '@virelo/web-ui/components/VideoSettingsPanel.tsx';
+import {
+  DEFAULT_VIDEO_PRESENTATION,
+  normalizeVideoPresentation,
+  type VideoPresentation
+} from '@virelo/web-ui/utils/video-presentation.ts';
 import { cover } from './Library';
 import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat';
 import { previousVideoAction } from '@virelo/core/playback-previous';
@@ -39,6 +45,7 @@ import {
 } from './model';
 import { invoke, useEvent, playControl } from './bridge';
 import { msg, useLocale } from './i18n';
+import '@virelo/web-ui/video-settings.css';
 import './player.css';
 
 export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean; resumeQueue: boolean };
@@ -149,31 +156,42 @@ export function Player({
   const pipActive = useRef(false);
   const pipPending = useRef(false);
   const shortNavigation = useRef<((i: number) => void) | null>(null);
-  const [miniOverlay, setMiniOverlay] = useState(true);
+  const [miniOverlay, setMiniOverlay] = useState(false);
+  const miniMotion = useRef<Animation | undefined>(undefined);
   useEffect(() => {
     if (!mini) {
-      setMiniOverlay(true);
+      setMiniOverlay(false);
       return;
     }
     const dock = theater.current!;
     let timer = 0;
+    let active = true;
+    const interacting = () => dock.matches(':hover') || dock.querySelector(':focus-visible,[data-dragging]');
+    const motion = miniMotion.current;
     const idle = () => {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (!dock.matches(':hover') && !dock.querySelector(':focus-visible,[data-dragging]'))
-          setMiniOverlay(false);
+        if (!interacting()) setMiniOverlay(false);
       }, 420);
     };
     const show = () => {
+      if (motion?.playState === 'running') return;
       setMiniOverlay(true);
       idle();
     };
+    // Keep native playback in view throughout the transition. Hover controls
+    // can switch to the canvas once the dock has reached its corner.
+    if (motion) {
+      void motion.finished.then(() => {
+        if (active && interacting()) show();
+      }, () => {});
+    } else if (interacting()) show();
     dock.addEventListener('pointerenter', show);
     dock.addEventListener('focusin', show);
     dock.addEventListener('pointerleave', idle);
     dock.addEventListener('focusout', idle);
-    idle();
     return () => {
+      active = false;
       clearTimeout(timer);
       dock.removeEventListener('pointerenter', show);
       dock.removeEventListener('focusin', show);
@@ -219,15 +237,15 @@ export function Player({
   const [audioDelay, setAudioDelay] = useState(0),
     [subDelay, setSubDelay] = useState(0);
   const [captionSize, setCaptionSize] = useState(1);
-  const [zoom, setZoom] = useState(0),
-    [rotation, setRotation] = useState(0),
-    [aspect, setAspect] = useState('-1');
+  const [presentation, setPresentation] = useState(DEFAULT_VIDEO_PRESENTATION);
+  const [zoom, setZoom] = useState(0);
+  const [aspect, setAspect] = useState('-1');
   const [hardware, setHardware] = useState(() => localStorage.getItem('virelo.desktop.hwdec') !== 'no');
-  const [tone, setTone] = useState({ brightness: 0, contrast: 0, saturation: 0 });
   const [speed, setSpeed] = useState(() => Number(localStorage.getItem('virelo.desktop.rate')) || 1);
   const [liked, setLiked] = useState(item.liked);
   const [attempt, setAttempt] = useState(0);
   const surface = useRef<HTMLDivElement>(null),
+    lastNativeRect = useRef<VideoRect>(zero),
     session = useRef(0);
   const timer = useRef<number>(0),
     lastSaved = useRef(0),
@@ -293,8 +311,10 @@ export function Player({
     setActions({ x: x ?? box.left + box.width / 2, y: y ?? box.top + box.height / 2, keyboard });
   }
   useEvent<[number, number]>('surface-context', ([x, y]) => {
-    const box = surface.current?.getBoundingClientRect();
-    if (box) openActions(box.left + x / devicePixelRatio, box.top + y / devicePixelRatio);
+    const native = lastNativeRect.current;
+    if (native.width && native.height) {
+      openActions((native.x + x) / devicePixelRatio, (native.y + y) / devicePixelRatio);
+    }
   });
   const hasQueue = queue.ids.length > 1;
   const canPrev = hasQueue && (index > 0 || repeat === 'queue');
@@ -389,6 +409,15 @@ export function Player({
   }, [pip, state.paused, pipAspect]);
   function action(type: string, value: number | boolean | string) {
     void playControl(session.current, type, value).catch(() => flash(msg('Unavailable')));
+  }
+  function updatePresentation(patch: Partial<VideoPresentation>) {
+    const next = normalizeVideoPresentation({ ...presentation, ...patch });
+    setPresentation(next);
+    if (patch.fit !== undefined) action('fill', next.fit === 'cover');
+    if (patch.rotation !== undefined) action('rotate', next.rotation);
+    for (const key of ['brightness', 'contrast', 'saturation'] as const) {
+      if (patch[key] !== undefined) action(key, next[key] - 100);
+    }
   }
   function choose(id: number) {
     if (id === item.id) {
@@ -495,7 +524,7 @@ export function Player({
     return () => scroller.removeEventListener('wheel', wheel);
   }, [shorts, mini, pip, index, pane]);
   function handleInput(input: string) {
-    if (mini && input === 'move') setMiniOverlay(true);
+    if (mini && input === 'move' && miniMotion.current?.playState !== 'running') setMiniOverlay(true);
     wake();
     if (shorts && !mini && !pip && !pane && (input === 'louder' || input === 'quieter')) {
       skipShort(input === 'louder' ? -1 : 1);
@@ -610,6 +639,9 @@ export function Player({
     setError('');
     setLoadedId(undefined);
     setDetails(empty);
+    setPresentation(DEFAULT_VIDEO_PRESENTATION);
+    setZoom(0);
+    setAspect('-1');
     setLiked(item.liked);
     setStep(0);
     const start = fromStart || restart.current ? 0 : currentPosition(item);
@@ -675,19 +707,22 @@ export function Player({
   useLayoutEffect(() => () => {
     void placeVideo(zero, []).catch(() => {});
   }, []);
-  const lastNativeRect = useRef<VideoRect>(zero);
   useLayoutEffect(() => {
     const el = surface.current;
     if (!el || pip) return;
     const previous = lastBounds.current;
     const dock = el.closest<HTMLElement>('.theater')!;
+    const aspectLocked = presentation.fit === 'contain' && !zoom && aspect === '-1';
     if (previous && previous.mini !== mini) {
-      if (mini) movePlaybackFrame(dock, previous.rect, el);
-      else movePlaybackFrame(el, previous.rect);
+      if (mini) movePlaybackFrame(dock, previous.rect, el, pipAspect);
+      else movePlaybackFrame(el, previous.rect, undefined, pipAspect);
     }
+    const motion = (mini ? dock : el).getAnimations().find(animation => animation.id === 'virelo-playback-mode');
+    miniMotion.current = mini ? motion : undefined;
     let raf = 0;
     let previousPlacement = '';
     let placementRevision = 0;
+    let appliedRevision = -1;
     let disposed = false;
     const panel = dock.querySelector<HTMLElement>(':scope > .playback-queue');
     function clearOfQueue(rect: VideoRect) {
@@ -699,15 +734,29 @@ export function Player({
         rect.x >= Math.round(bounds.right * scale) ||
         rect.y >= Math.round(bounds.bottom * scale);
     }
+    function updateQueueVisibility() {
+      if (!panel) return;
+      if (!clearOfQueue(lastNativeRect.current)) {
+        delete panel.dataset.videoClear;
+      } else if (appliedRevision === placementRevision) {
+        panel.dataset.videoClear = panel.dataset.layout;
+        if (queueMotion.current?.playState === 'paused') queueMotion.current.play();
+      }
+    }
     const size = () => {
       if (disposed) return;
-      const r = el.getBoundingClientRect(),
-        scale = devicePixelRatio;
-      lastBounds.current = { mini, rect: r };
+      cancelAnimationFrame(raf);
+      const bounds = el.getBoundingClientRect();
+      const moving = motion?.playState === 'running';
+      // Keep the native child within the visible picture while animating. Its
+      // surrounding letterbox can extend past the window during a uniform scale.
+      const r = (moving || mini) && aspectLocked ? frameWithAspect(bounds, pipAspect) : bounds;
+      const scale = devicePixelRatio;
+      lastBounds.current = { mini, rect: bounds };
       const x = Math.round(r.left * scale);
       const y = Math.round(r.top * scale);
       const viewport = el.closest('.shorts-scroller');
-      const inTransit = viewport && Math.abs(r.top - viewport.getBoundingClientRect().top) > 1;
+      const inTransit = !moving && viewport && Math.abs(bounds.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
         error || covered || inTransit || (mini && miniOverlay) || (shorts && !ready)
           ? zero
@@ -715,7 +764,7 @@ export function Player({
               x,
               y,
               width: Math.round(r.right * scale) - x,
-              height: Math.round((r.bottom - (mini ? 5 : 0)) * scale) - y,
+              height: Math.round(r.bottom * scale) - y,
               radius: mini
                 ? Math.round(9 * scale)
                 : shorts
@@ -728,7 +777,6 @@ export function Player({
       setPopup(menuOpen);
       const placement = { rect, cutouts };
       const key = JSON.stringify(placement);
-      if (panel && !clearOfQueue(lastNativeRect.current)) delete panel.dataset.videoClear;
       if (key !== previousPlacement) {
         previousPlacement = key;
         const revision = ++placementRevision;
@@ -736,15 +784,16 @@ export function Player({
         void placeVideo(rect, cutouts, current).then(applied => {
           if (!applied) return;
           lastNativeRect.current = rect;
-          if (current() && panel && clearOfQueue(rect)) {
-            panel.dataset.videoClear = panel.dataset.layout;
-            if (queueMotion.current?.playState === 'paused') queueMotion.current.play();
+          if (current()) {
+            appliedRevision = revision;
+            updateQueueVisibility();
           }
         }).catch(() => {
           if (current()) previousPlacement = '';
         });
       }
-      if (el.getAnimations().some(a => a.id === 'virelo-playback-mode' && a.playState === 'running'))
+      updateQueueVisibility();
+      if (moving)
         raf = requestAnimationFrame(size);
     };
     const resize = () => {
@@ -759,7 +808,7 @@ export function Player({
     if (panel) observer.observe(panel);
     const scroller = el.closest('.shorts-scroller');
     scroller?.addEventListener('scroll', resize);
-    el.getAnimations().forEach(a => void a.finished.then(resize, () => {}));
+    void motion?.finished.then(resize, () => {});
     window.addEventListener('resize', resize);
     size();
     return () => {
@@ -776,7 +825,7 @@ export function Player({
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout, Boolean(actions)]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout, Boolean(actions), presentation.fit, zoom, aspect, pipAspect]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
@@ -914,36 +963,27 @@ export function Player({
       {ratio('subtitleSize', 'Subtitle size', captionSize, setCaptionSize, 0.5, 3, 0.1, '×')}
     </div>
   );
-  function pictureOptions<T extends string | number>(
-    label: string, choices: readonly T[], value: T, name: (choice: T) => string, select: (choice: T) => void
-  ) {
-    return (
-      <div className="native-picture-options" role="group" aria-label={msg(label)}>
-        <strong>{msg(label)}</strong>
+  const pictureControls = (
+    <VideoSettingsPanel
+      settings={presentation}
+      onChange={updatePresentation}
+      onReset={() => updatePresentation(DEFAULT_VIDEO_PRESENTATION)}
+    />
+  );
+  const advancedPictureControls = (
+    <div className="video-settings-content native-settings">
+      <div className="native-picture-options" role="group" aria-label={msg('Aspect ratio')}>
+        <strong>{msg('Aspect ratio')}</strong>
         <div>
-          {choices.map(choice => (
-            <button type="button" key={choice} aria-pressed={value === choice} onClick={() => select(choice)}>
-              {name(choice)}
-            </button>
+          {['-1', '16:9', '4:3', '1:1', '2.35:1'].map(choice => (
+            <button type="button" key={choice} aria-pressed={aspect === choice} onClick={() => {
+              setAspect(choice);
+              action('aspect', choice);
+            }}>{choice === '-1' ? msg('Original') : choice}</button>
           ))}
         </div>
       </div>
-    );
-  }
-  const pictureControls = (
-    <div className="video-settings-content native-settings">
-      {pictureOptions('Aspect ratio', ['-1', '16:9', '4:3', '1:1', '2.35:1'], aspect,
-        value => value === '-1' ? msg('Original') : value,
-        value => { setAspect(value); action('aspect', value); })}
-      {pictureOptions('Rotation', [0, 90, 180, 270], rotation, value => value + '°',
-        value => { setRotation(value); action('rotate', value); })}
       {ratio('zoom', 'Zoom', zoom, setZoom, -1, 2, 0.05, '')}
-      {(['brightness', 'contrast', 'saturation'] as const).map(key => (
-        <div key={key}>
-          {ratio(key, key[0].toUpperCase() + key.slice(1), tone[key],
-            value => setTone(old => ({ ...old, [key]: value })), -100, 100, 1, '')}
-        </div>
-      ))}
       <label className="check">
         <input type="checkbox" checked={hardware} onChange={event => {
           setHardware(event.target.checked);
@@ -952,14 +992,12 @@ export function Player({
         }} />
         {msg('Hardware decoding')}
       </label>
-      <button type="button" className="btn" onClick={() => {
-        for (const [key, value] of Object.entries({ brightness: 0, contrast: 0, saturation: 0, zoom: 0, rotate: 0, aspect: '-1' }))
-          action(key, value);
+      <button type="button" className="video-settings-reset" disabled={!zoom && aspect === '-1'} onClick={() => {
+        action('zoom', 0);
+        action('aspect', '-1');
         setZoom(0);
-        setRotation(0);
         setAspect('-1');
-        setTone({ brightness: 0, contrast: 0, saturation: 0 });
-      }}>{msg('Reset video settings')}</button>
+      }}>{msg('Reset adjustments')}</button>
     </div>
   );
   const fullscreenAction = {
@@ -991,6 +1029,7 @@ export function Player({
       repeatMode={repeat}
       onRepeatChange={changeRepeat}
       pictureControls={pictureControls}
+      advancedPictureControls={advancedPictureControls}
     />
   );
   const title = msg('Video information');
@@ -1127,7 +1166,7 @@ export function Player({
             )}
           </div>
           {!mini && (
-            <div className="player controls-visible">
+            <div className="player controls-visible" data-inline-transport>
               <PlayerControls
                 paused={state.paused}
                 busy={!ready || state.buffering}

@@ -54,7 +54,9 @@ function Tv() {
       const player = document.querySelector('.live-tv-player');
       if (!player) return;
       const { x, y, width, height } = player.getBoundingClientRect();
-      send('picture', { x, y, width, height });
+      const video = player.querySelector('video');
+      const aspect = video?.videoHeight ? video.videoWidth / video.videoHeight : width / height;
+      send('picture', { x, y, width, height, aspect });
     }
     report();
     window.addEventListener('scroll', report, true);

@@ -147,6 +147,8 @@
 .continue-shelf .video-item { width: clamp(180px, 19vw, 250px); }
 .shorts-shelf .video-item { width: clamp(135px, 13vw, 180px); }
 .shorts-shelf .poster { aspect-ratio: 9/16; }
+.shorts-shelf .video-item[data-landscape] { width: clamp(210px, 24vw, 320px); }
+.shorts-shelf [data-landscape] .poster { aspect-ratio: 16/9; }
 .shelf-actions,
 .shelf-scroll-buttons { display: flex; align-items: center; gap: 6px; }
 .shelf-scroll-buttons .icon { width: 30px; height: 30px; }

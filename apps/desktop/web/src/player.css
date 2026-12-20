@@ -15,6 +15,17 @@
   .screen .player .player-tools button { width:32px; }
   .screen .feedback { max-width:90px; overflow:hidden; text-overflow:ellipsis; }
 }
+@container (max-width:320px) {
+  .screen .player:not(.short-player) .player-toolbar[data-stacked] {
+    grid-template-columns:minmax(0,1fr) fit-content(100%);
+    column-gap:4px;
+  }
+  .screen .player-toolbar[data-stacked] :is(.player-transport, .player-tools) {
+    max-width:100%;
+    flex-wrap:wrap;
+  }
+  .screen .player-toolbar[data-stacked] .player-queue-position { max-width:100%; overflow:hidden; }
+}
 .theater {
   overflow: clip;
   position: fixed;
@@ -45,6 +56,7 @@
   min-width:0;
   border-radius:9px 9px 0 0;
 }
+.theater.mini .mini-video-surface { position:absolute; inset:0 0 5px; }
 .theater[hidden] {display:none!important;}
 .theater.mini .video-stage canvas {
   display:block;
@@ -99,6 +111,7 @@
 }
 .screen {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto 56px;
   min-width: 0;
   flex: 1;
@@ -139,7 +152,7 @@
 }
 .screen > header {background:transparent;padding:0 4px;}
 .screen header strong {
-  min-width: 40px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

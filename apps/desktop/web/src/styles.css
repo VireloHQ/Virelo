@@ -64,6 +64,8 @@ textarea {
   --button-bg-pressed: rgba(255, 255, 255, .24);
   --button-fg: var(--text);
 }
+.shell .button,
+.virelo-confirm-dialog .virelo-confirm-footer .button { border-radius: 10px; }
 .icon {
   height: 36px;
   width: 36px;

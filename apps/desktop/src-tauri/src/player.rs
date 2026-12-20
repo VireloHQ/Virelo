@@ -36,6 +36,7 @@ pub enum Command {
     SubtitleDelay(f64),
     AudioDelay(f64),
     SubtitleSize(f64),
+    Fill(bool),
     Zoom(f64),
     Rotate(i64),
     Aspect(String),
@@ -81,6 +82,7 @@ impl Command {
             SubtitleDelay(n) => set("sub-delay", n, -600., 600.),
             AudioDelay(n) => set("audio-delay", n, -600., 600.),
             SubtitleSize(n) => set("sub-scale", n, 0.25, 5.),
+            Fill(v) => mpv.set("panscan", if v { "1" } else { "0" }),
             Zoom(n) => set("video-zoom", n, -2., 3.),
             Rotate(n) if [0, 90, 180, 270].contains(&n) => mpv.set("video-rotate", &n.to_string()),
             Aspect(ref v) if ["-1", "16:9", "4:3", "2.35:1", "1:1"].contains(&v.as_str()) => {
@@ -142,6 +144,7 @@ impl Player {
                 let mut ready = false;
                 let mut ended = false;
                 let mut paused = false;
+                let mut video_fill = false;
                 let mut pip_fill = false;
                 let mut pip_overlay = None::<(i32, i32, String)>;
                 let mut refreshed = Instant::now();
@@ -180,7 +183,7 @@ impl Player {
                         Some(Action::PipFill(fill)) => {
                             pip_fill = fill;
                             if let Some(e) = &engine {
-                                let _ = e.set("panscan", if fill { "1" } else { "0" });
+                                let _ = Command::Fill(video_fill || pip_fill).run(e);
                             }
                         }
                         Some(Action::PipOverlay(width, height, data)) => {
@@ -221,7 +224,18 @@ impl Player {
                             let _ = Command::Mute(options.muted).run(mpv);
                             let _ = Command::Hardware(options.hardware.unwrap_or(true)).run(mpv);
                             let _ = Command::Repeat(false).run(mpv);
-                            let _ = mpv.set("panscan", if pip_fill { "1" } else { "0" });
+                            video_fill = false;
+                            for setting in [
+                                Command::Fill(pip_fill),
+                                Command::Rotate(0),
+                                Command::Brightness(0.),
+                                Command::Contrast(0.),
+                                Command::Saturation(0.),
+                                Command::Zoom(0.),
+                                Command::Aspect("-1".into()),
+                            ] {
+                                let _ = setting.run(mpv);
+                            }
                             if pip_fill {
                                 mpv.pip_overlay(pip_overlay.as_ref());
                             }
@@ -243,6 +257,13 @@ impl Player {
                             ready = false;
                         }
                         Some(Action::Control(id, action)) if session == id => {
+                            let action = match action {
+                                Command::Fill(fill) => {
+                                    video_fill = fill;
+                                    Command::Fill(video_fill || pip_fill)
+                                }
+                                action => action,
+                            };
                             if matches!(action, Command::Seek(_) | Command::Skip(_)) {
                                 seek = Some(Instant::now());
                             }

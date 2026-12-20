@@ -45,7 +45,9 @@ export async function auditLiveTv(page, root) {
   const open = name => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
   await open('Live TV');
   const tv = page.frameLocator('.tv-frame');
-  await tv.getByRole('button', { name: 'Add playlist', exact: true }).click();
+  const addPlaylist = tv.getByRole('button', { name: 'Add playlist', exact: true });
+  assert.equal(await addPlaylist.evaluate(button => getComputedStyle(button).borderTopLeftRadius), '10px');
+  await addPlaylist.click();
   const add = tv.getByRole('form', { name: 'Add playlist', exact: true });
   await add.getByRole('button', { name: 'Paste text', exact: true }).click();
   await add.getByLabel('Playlist name').fill('Fixture');

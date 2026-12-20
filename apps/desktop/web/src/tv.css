@@ -12,6 +12,8 @@ body, .app-shell.tv-shell {
   width: 100%;
   max-width: none;
 }
+.tv-shell .live-tv :is(.button, .picker-trigger),
+.live-tv-import .virelo-confirm-footer .button { border-radius: 10px; }
 .tv-shell .playback-dock[data-minimized=true] {
   position: static;
   width: 100%;

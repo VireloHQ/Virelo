@@ -315,7 +315,30 @@ async function auditLibraryPreferences(page) {
   await navigate('Home');
   await page.getByRole('button', { name: 'Archived clip', exact: true }).waitFor();
   await page.getByRole('region', { name: 'Continue watching titles' }).waitFor({ state: 'detached' });
-  await page.getByRole('region', { name: 'Shorts titles' }).waitFor({ state: 'detached' });
+  const shortsShelf = page.getByRole('region', { name: 'Shorts titles' });
+  await shortsShelf.waitFor({ state: 'detached' });
+  const switchColor = name => prefs.getByRole('switch', { name, exact: true }).evaluate(async input => {
+    const control = input.closest('.switch').querySelector('.switch__control');
+    getComputedStyle(control).backgroundColor;
+    await Promise.all(control.getAnimations().map(animation => animation.finished));
+    return getComputedStyle(control).backgroundColor;
+  });
+  await settings('Shorts');
+  const unselectedSwitchColor = await switchColor('Include landscape videos');
+  await toggle('Include landscape videos', false);
+  const selectedSwitchColor = await switchColor('Include landscape videos');
+  assert.notEqual(selectedSwitchColor, unselectedSwitchColor);
+  await navigate('Home');
+  const landscape = shortsShelf.locator('.video-item').filter({
+    has: page.getByRole('button', { name: 'Archived clip', exact: true })
+  }).locator('.poster');
+  await landscape.waitFor();
+  const box = await landscape.boundingBox();
+  assert.ok(Math.abs(box.width / box.height - 16 / 9) < 0.02);
+  await settings('Shorts');
+  await toggle('Include landscape videos', true);
+  await navigate('Home');
+  await shortsShelf.waitFor({ state: 'detached' });
   await navigate('Library');
   const portrait = page.getByRole('button', { name: 'Portrait 6', exact: true });
   const openPortraitMenu = async () => {
@@ -335,6 +358,8 @@ async function auditLibraryPreferences(page) {
   await page.locator('.workspace .content').getByRole('button', { name: 'Settings', exact: true }).click();
   await toggle('Show Test clips in Shorts', false);
   await settings('Sidebar');
+  assert.equal(await switchColor('Show folders'), selectedSwitchColor);
+  assert.equal(await switchColor('Show Favorites'), selectedSwitchColor);
   await prefs.getByRole('button', { name: 'Reorder Favorites', exact: true }).focus();
   await page.keyboard.press('Space');
   await prefs.locator('[data-header-item="favorites"][data-dragging="true"]').waitFor();

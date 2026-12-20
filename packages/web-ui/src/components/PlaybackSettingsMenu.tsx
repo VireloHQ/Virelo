@@ -8,7 +8,7 @@ import type { QualityPreference } from '@edition/utils/playback-quality';
 import { repeatLabels, type RepeatMode } from '@virelo/core/playback-repeat';
 import { sidePopoverPlacement } from '../utils/context-menu';
 
-type Setting = 'settings'|'quality'|'audio'|'subtitles'|'video'|'repeat'|'speed';
+type Setting = 'settings'|'quality'|'audio'|'subtitles'|'video'|'advanced'|'repeat'|'speed';
 type FocusRequest = 'first'|'last'|'selected'|Setting;
 
 interface PlaybackSettingsMenuProps {
@@ -26,6 +26,7 @@ interface PlaybackSettingsMenuProps {
   unified?: boolean;
   context?: boolean;
   pictureControls?: ReactNode;
+  advancedPictureControls?: ReactNode;
   audioControls?: ReactNode;
   subtitleControls?: ReactNode;
   subtitleRequest?: number;
@@ -43,12 +44,12 @@ interface PlaybackSettingsMenuProps {
   onSelectQuality: (preference: QualityPreference) => void;
 }
 
-const titles: Record<Setting,string> = { settings:'Settings', quality:'Quality', audio:'Audio', subtitles:'Subtitles', video:'Picture', repeat:'Repeat', speed:'Playback speed' };
+const titles: Record<Setting,string> = { settings:'Settings', quality:'Quality', audio:'Audio', subtitles:'Subtitles', video:'Picture', advanced:'Advanced', repeat:'Repeat', speed:'Playback speed' };
 
 export function PlaybackSettingsMenu({
   audioTracks, subtitleTracks, selectedAudio, selectedSubtitle, busy=false,
   qualityOptions, selectedQuality, qualityPreference, activeQuality=null, allowAutoQuality=false, allowConversion=true,
-  unified=false, context=false, pictureControls, audioControls, subtitleControls, subtitleRequest, repeatMode='off', hasQueue=false, onRepeatChange, speed=1, onSpeedChange,
+  unified=false, context=false, pictureControls, advancedPictureControls, audioControls, subtitleControls, subtitleRequest, repeatMode='off', hasQueue=false, onRepeatChange, speed=1, onSpeedChange,
   onSelectAudio, onSelectSubtitle, onSelectQuality, leveling=false,onLevelingChange,levelingError='',levelingAvailable=true
 }: PlaybackSettingsMenuProps) {
   useLocale();
@@ -70,8 +71,9 @@ export function PlaybackSettingsMenu({
   const previousSubtitleRequest=useRef(subtitleRequest);
   const showAudio=Boolean(audioControls||onLevelingChange||allowConversion&&audioTracks.length>1);
   const showSubtitles=Boolean(subtitleControls||subtitleTracks.length);
-  const isDialogSection=(section:Setting)=>section==='video'||section==='audio'&&Boolean(audioControls)||section==='subtitles'&&Boolean(subtitleControls);
+  const isDialogSection=(section:Setting)=>section==='video'||section==='advanced'||section==='audio'&&Boolean(audioControls)||section==='subtitles'&&Boolean(subtitleControls);
   const dialog=isDialogSection(shown);
+  const picturePage=shown==='video'||shown==='advanced';
 
   useEffect(()=>{
     if(subtitleRequest===previousSubtitleRequest.current)return;
@@ -125,8 +127,8 @@ export function PlaybackSettingsMenu({
     const position=()=>{
       const bounds=controls.getBoundingClientRect(), button=trigger(open)?.getBoundingClientRect();
       if(!button)return;
-      const limit=open==='video'?440:320;
-      const width=Math.min(open==='video'?300:280,context?window.innerWidth-32:bounds.width-16,window.innerWidth-16);
+      const limit=picturePage?440:320;
+      const width=Math.min(picturePage?300:280,context?window.innerWidth-32:bounds.width-16,window.innerWidth-16);
       const above=Math.max(0,button.top-22), below=Math.max(0,window.innerHeight-button.bottom-22);
       const content=menuRef.current?.querySelector<HTMLElement>('.video-settings-content,.playback-track-list');
       const desiredHeight=Math.min(limit,(content?.scrollHeight||0)
@@ -211,7 +213,7 @@ export function PlaybackSettingsMenu({
       {showAudio&&settingButton('audio','Audio',<Waveform/>,audioLabel)}
       {showSubtitles&&settingButton('subtitles','Subtitles',<Subtitles weight={selectedSubtitle===null?'regular':'fill'}/>,subtitleLabel)}
     </>}
-    {createPortal(<div ref={menuRef} id={menuId} className={'playback-settings-menu'+(shown==='video'?' video-settings-menu':'')+(context?' context-popover context-settings-menu':'')}
+    {createPortal(<div ref={menuRef} id={menuId} className={'playback-settings-menu'+(picturePage?' video-settings-menu':'')+(context?' context-popover context-settings-menu':'')}
       hidden={!open} inert={!open} aria-hidden={!open} role={dialog?'dialog':'menu'} aria-label={label} tabIndex={-1}
       data-side={placement.side} data-animate={animateOpen}
       style={{left:placement.left,top:placement.top,width:placement.width,maxHeight:placement.maxHeight,
@@ -243,12 +245,13 @@ export function PlaybackSettingsMenu({
         {unified?<><button type="button" className="playback-menu-back" aria-label={context&&shown==='settings'?t("Back to video actions"):t("Back to playback settings")} onClick={event=>{setAnimateOpen(event.detail>0);context&&shown==='settings'?closeMenu(true):goBack();}}><CaretLeft/></button><h3>{label}</h3></>
           :<h3>{shown==='quality'?<MonitorPlay/>:shown==='audio'?<SpeakerHigh/>:shown==='speed'?<Gauge/>:<Subtitles/>}{label}</h3>}
       </div>}
-      {shown==='video'?pictureControls:<div className="playback-track-list">
+      {picturePage?(shown==='video'?pictureControls:advancedPictureControls):<div className="playback-track-list">
         {shown==='settings'&&<>
           {qualityOptions.length>0&&sectionButton('quality',<MonitorPlay/>,displayedQuality)}
           {showAudio&&sectionButton('audio',<Waveform/>,audioLabel+(leveling?' · '+t('Leveling on'):''))}
           {showSubtitles&&sectionButton('subtitles',<Subtitles/>,subtitleLabel)}
           {pictureControls&&sectionButton('video',<SlidersHorizontal/>,'Fit, rotation and color')}
+          {advancedPictureControls&&sectionButton('advanced',<Gear/>,'Zoom')}
           {onRepeatChange&&sectionButton('repeat',<Repeat/>,t(repeatLabels[repeatMode]))}
           {onSpeedChange&&sectionButton('speed',<Gauge/>,speed===1?'1×':speedLabel(speed))}
         </>}

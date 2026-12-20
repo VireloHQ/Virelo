@@ -42,6 +42,8 @@ type Props = {
   setAppearance: (value: Appearance) => void;
   hideSidebarOnPlayback: boolean;
   setHideSidebarOnPlayback: (enabled: boolean) => void;
+  landscapeShorts: boolean;
+  setLandscapeShorts: (enabled: boolean) => void;
   sidebar: SidebarPreferences;
   setSidebar: (value: SidebarPreferences) => void;
   setFolderVisibility: (id: number, surface: VisibilitySurface, hidden: boolean) => Promise<void>;
@@ -178,6 +180,8 @@ export function Preferences({
   setAppearance,
   hideSidebarOnPlayback,
   setHideSidebarOnPlayback,
+  landscapeShorts,
+  setLandscapeShorts,
   sidebar,
   setSidebar,
   setFolderVisibility
@@ -189,9 +193,6 @@ export function Preferences({
   const [advance, setAdvance] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
   const [resume, setResume] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
   const previews = usePreviewEnabled();
-  const [landscape, setLandscape] = useState(
-    () => localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes'
-  );
   const [resumeShorts, setResumeShorts] = useState(
     () => localStorage.getItem('virelo.desktop.resume-shorts') === 'yes'
   );
@@ -428,11 +429,8 @@ export function Preferences({
               <>
                 <Toggle
                   label={msg('Include landscape videos')}
-                  value={landscape}
-                  change={v => {
-                    setLandscape(v);
-                    localStorage.setItem('virelo.desktop.shorts-landscape', v ? 'yes' : 'no');
-                  }}
+                  value={landscapeShorts}
+                  change={setLandscapeShorts}
                 />
                 <Toggle
                   label={msg('Resume videos in Shorts')}

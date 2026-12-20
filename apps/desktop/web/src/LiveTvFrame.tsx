@@ -27,7 +27,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
   const actions = useRef({ onPlaying, onStopped, onRestore });
   actions.current = { onPlaying, onStopped, onRestore };
   const drag = useRef<{ x: number; y: number; bounds: DOMRect } | undefined>(undefined);
-  const picture = useRef<DOMRect | undefined>(undefined);
+  const picture = useRef<{ bounds: DOMRect; aspect: number } | undefined>(undefined);
   const previous = useRef(false);
 
   function update() {
@@ -45,7 +45,9 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
       previous.current = minimized;
       drag.current = undefined;
       host.style.removeProperty('transform');
-      if (minimized && picture.current) movePlaybackFrame(host, picture.current);
+      if (minimized && picture.current) {
+        movePlaybackFrame(host, picture.current.bounds, undefined, picture.current.aspect);
+      }
     }
     update();
   }, [minimized, locale, appearance, src]);
@@ -74,10 +76,13 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
           actions.current.onRestore();
           break;
         case 'virelo:tv-picture': {
-          if (display.current.minimized || ![data.x, data.y, data.width, data.height].every(Number.isFinite))
+          if (display.current.minimized || ![data.x, data.y, data.width, data.height, data.aspect].every(Number.isFinite))
             break;
           const bounds = frame.current.getBoundingClientRect();
-          picture.current = new DOMRect(bounds.x + data.x, bounds.y + data.y, data.width, data.height);
+          picture.current = {
+            bounds: new DOMRect(bounds.x + data.x, bounds.y + data.y, data.width, data.height),
+            aspect: data.aspect > 0 ? data.aspect : 16 / 9
+          };
           break;
         }
         case 'virelo:tv-corner':

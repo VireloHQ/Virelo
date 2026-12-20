@@ -100,8 +100,10 @@ export function CompactPlayer({
       }}
     >
       <div className="player">
-        <div ref={surface} className="video-stage">
-          {overlay && <CompactFrame item={item} state={state} session={session} />}
+        <div className="video-stage">
+          <div ref={surface} className="mini-video-surface">
+            {overlay && <CompactFrame item={item} state={state} session={session} />}
+          </div>
         </div>
         <MiniplayerControls
           title={item.title}

@@ -111,12 +111,30 @@ try {
   const seek = page.locator('.player-seek');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 0.25);
   const picture = page.locator('.screen .video-surface');
+  const nativePlacement = await page.evaluateHandle(() => {
+    const url = window.__TAURI_INTERNALS__.convertFileSrc('place', 'ipc');
+    const fetch = window.fetch;
+    let applied;
+    window.fetch = (...args) => {
+      if (args[0] !== url || typeof args[1]?.body !== 'string') return fetch(...args);
+      const placement = JSON.parse(args[1].body);
+      return fetch(...args).then(response => {
+        if (response.ok) applied = placement;
+        return response;
+      });
+    };
+    return { get applied() { return applied; }, restore() { window.fetch = fetch; } };
+  });
   async function assertNativePopover(popup, name) {
     await popup.and(page.locator('[data-over-native-video]')).waitFor();
     const [video, box] = await Promise.all([picture.boundingBox(), popup.boundingBox()]);
     const scale = await page.evaluate(() => devicePixelRatio);
     const x = ((Math.max(video.x, box.x) + Math.min(video.x + video.width, box.x + box.width)) / 2 - video.x) * scale;
     const y = ((Math.max(video.y, box.y) + Math.min(video.y + video.height, box.y + box.height)) / 2 - video.y) * scale;
+    await page.waitForFunction(({ placement, x, y }) =>
+      placement.applied?.cutouts.some(hole =>
+        x >= hole.x && x < hole.x + hole.width && y >= hole.y && y < hole.y + hole.height
+      ), { placement: nativePlacement, x, y });
     let lastError;
     for (let i = 0; i < 3; i++) {
       try {
@@ -189,6 +207,8 @@ try {
   };
   await openAudio();
   await assertNativePopover(audioMenu, 'native-audio');
+  await nativePlacement.evaluate(probe => probe.restore());
+  await nativePlacement.dispose();
   await audioMenu.locator('button[aria-pressed]').nth(1).click();
   await openAudio();
   await audioMenu.locator('button[aria-pressed]').nth(1).and(audioMenu.locator('button[aria-pressed="true"]')).waitFor();
@@ -224,11 +244,38 @@ try {
   await picture.focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
+  await page.mouse.move(10, 10);
+  // Sample a slowed transition so CI can observe intermediate native bounds.
+  await theater.evaluate(node => node.style.setProperty('--dur-player-mode', '750ms'));
+  const miniPlacement = await page.evaluateHandle(() => {
+    const url = window.__TAURI_INTERNALS__.convertFileSrc('place', 'ipc');
+    const fetch = window.fetch;
+    const frames = [];
+    window.fetch = (...args) => {
+      const animation = document.querySelector('.theater.mini')?.getAnimations()
+        .find(item => item.id === 'virelo-playback-mode');
+      if (args[0] === url && animation?.playState === 'running' && typeof args[1]?.body === 'string') {
+        const { rect } = JSON.parse(args[1].body);
+        if (rect.width && rect.height) frames.push(rect);
+      }
+      return fetch(...args);
+    };
+    return { finish() { window.fetch = fetch; return frames; } };
+  });
   await page.keyboard.press('d');
   const compact = page.getByRole('group', { name: 'Miniplayer', exact: true });
   await compact.waitFor();
   await page.mouse.move(10, 10);
   await page.locator('.mini[data-native-mini=true]').waitFor();
+  await compact.evaluate(node =>
+    Promise.all(node.closest('.playback-dock').getAnimations().map(animation => animation.finished))
+  );
+  const frames = await miniPlacement.evaluate(probe => probe.finish());
+  await miniPlacement.dispose();
+  await theater.evaluate(node => node.style.removeProperty('--dur-player-mode'));
+  assert.ok(frames.length >= 3, 'native video receives intermediate animation bounds: ' + JSON.stringify(frames));
+  assert.ok(frames.every(rect => Math.abs(rect.width / rect.height - 16 / 9) < 0.02));
+  assert.ok(frames.at(-1).width < frames[0].width * 0.85, 'the native picture shrinks continuously');
   assert.equal(await page.locator('.mini canvas').count(), 0);
   await compact.hover();
   await page.locator('.mini canvas[data-ready=true]').waitFor();
@@ -347,6 +394,64 @@ try {
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use horizontal queue' }).click(), 'horizontal');
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use vertical queue' }).click(), 'vertical');
   console.log('PASS native video stays clear of both queue layouts even when placement is delayed');
+  async function checkQueueAtViewport(width, height) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => {
+      const queue = document.querySelector('.theater > .playback-queue');
+      const picture = document.querySelector('.screen .video-surface');
+      return queue?.dataset.videoClear === 'vertical' &&
+        getComputedStyle(queue).visibility === 'visible' &&
+        picture.getBoundingClientRect().right < queue.getBoundingClientRect().left;
+    });
+    assert.ok(await queue.getByRole('button', { name: 'Hide queue', exact: true }).isVisible());
+    const clipped = await theater.locator('.screen .player-toolbar button').evaluateAll(buttons =>
+      buttons.find(button => {
+        const bounds = button.getBoundingClientRect();
+        const player = button.closest('.player').getBoundingClientRect();
+        return bounds.left < player.left || bounds.right > player.right ||
+          bounds.top < player.top || bounds.bottom > player.bottom;
+      })?.getAttribute('aria-label')
+    );
+    assert.equal(clipped, undefined, 'playback controls fit beside the queue');
+  }
+  await checkQueueAtViewport(820, original.height);
+  await checkQueueAtViewport(760, 480);
+  const narrowPicture = await picture.boundingBox();
+  await picture.click({ button: 'right', position: { x: narrowPicture.width - 8, y: narrowPicture.height - 8 } });
+  await menu.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+  const contextSettings = page.locator('.context-settings-menu:not([hidden])');
+  await contextSettings.getByRole('menuitem', { name: 'Picture', exact: true }).click();
+  const pictureSettings = contextSettings.getByRole('group', { name: 'Video fit' });
+  await pictureSettings.waitFor();
+  for (const popup of [menu, contextSettings]) {
+    const box = await popup.boundingBox();
+    assert.ok(box.x >= 8 && box.y >= 8 && box.x + box.width <= 752 && box.y + box.height <= 472);
+  }
+  const fit = pictureSettings.getByRole('button', { name: 'Fit', exact: true });
+  const fill = pictureSettings.getByRole('button', { name: 'Fill', exact: true });
+  const brightness = contextSettings.getByRole('slider', { name: 'Brightness' });
+  const reset = contextSettings.getByRole('button', { name: 'Reset adjustments' });
+  assert.equal(await fit.getAttribute('aria-pressed'), 'true');
+  assert.equal(await brightness.evaluate(input => getComputedStyle(input).appearance), 'none');
+  await fill.click();
+  assert.equal(await fill.getAttribute('aria-pressed'), 'true');
+  await contextSettings.getByRole('button', { name: 'Rotate clockwise', exact: true }).click();
+  await brightness.press('ArrowRight');
+  assert.equal(await brightness.getAttribute('aria-valuetext'), '101%');
+  await reset.click();
+  assert.equal(await fit.getAttribute('aria-pressed'), 'true');
+  assert.equal(await brightness.getAttribute('aria-valuetext'), '100%');
+  await contextSettings.getByRole('button', { name: 'Back to playback settings' }).click();
+  await contextSettings.getByRole('menuitem', { name: 'Advanced', exact: true }).click();
+  await contextSettings.getByRole('slider', { name: /Zoom/ }).waitFor();
+  await contextSettings.getByLabel('Hardware decoding', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  console.log('PASS the shared Picture settings fit at the window edge and keep native adjustments available');
+  await checkQueueAtViewport(original.width, original.height);
+  console.log('PASS the open queue and playback controls fit when the window narrows and expands');
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await page.locator('.shell[data-collapsed=true]').waitFor();
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });

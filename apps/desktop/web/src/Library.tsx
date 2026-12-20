@@ -122,7 +122,7 @@ function Preview({ item }: { item: Item }) {
   );
 }
 
-export function Grid({ items, onPlay, onMenu, onLike, list, previews }: GridProps) {
+export function Grid({ items, onPlay, onMenu, onLike, list, previews, shorts }: GridProps & { shorts?: boolean }) {
   const timer = useRef(0);
   const [hover, setHover] = useState<number>();
   function leave() {
@@ -150,6 +150,7 @@ export function Grid({ items, onPlay, onMenu, onLike, list, previews }: GridProp
         return (
           <article
             className="video-item"
+            data-landscape={shorts && item.width > item.height || undefined}
             key={item.id}
             onPointerEnter={event => {
               if (event.pointerType === 'mouse') enter(item.id);
@@ -239,10 +240,10 @@ export function Shelf({
     </section>
   );
 }
-export function VideoShelf({ title, action, portrait, ...grid }: GridProps & {
+export function VideoShelf({ title, action, shorts, ...grid }: GridProps & {
   title: string;
   action?: ReactNode;
-  portrait?: boolean;
+  shorts?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
@@ -283,7 +284,7 @@ export function VideoShelf({ title, action, portrait, ...grid }: GridProps & {
       </div>
     }>
       <div
-        className={portrait ? 'shelf-row shorts-shelf' : 'shelf-row continue-shelf'}
+        className={shorts ? 'shelf-row shorts-shelf' : 'shelf-row continue-shelf'}
         ref={ref}
         role="region"
         aria-label={t('{value0} titles', { value0: title })}
@@ -294,7 +295,7 @@ export function VideoShelf({ title, action, portrait, ...grid }: GridProps & {
           scroll(event.key === 'ArrowRight' ? 1 : -1);
         }}
       >
-        <Grid {...grid} list={false} />
+        <Grid {...grid} list={false} shorts={shorts} />
       </div>
     </Shelf>
   );

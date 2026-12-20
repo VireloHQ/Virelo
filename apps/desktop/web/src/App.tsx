@@ -167,7 +167,11 @@ export function App() {
   const [items, setItems] = useState<Video[]>([]),
     [total, setTotal] = useState(0);
   const [resume, setResume] = useState<Video[]>([]);
-  const [portrait, setPortrait] = useState<Video[]>([]);
+  const [homeShorts, setHomeShorts] = useState<Video[]>([]);
+  const [landscapeShorts, setLandscapeShorts] = useState(
+    () => localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes'
+  );
+  const shortsKind = landscapeShorts ? undefined : 'shorts';
   const [refresh, setRefresh] = useState(0),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
@@ -342,7 +346,7 @@ export function App() {
       sources(),
       browse && !explorerOverview ? catalog(filter) : null,
       page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null,
-      page === 'home' ? catalog({ kind: 'shorts', home: true, sort: 'random', limit: 6 }).catch(() => null) : null
+      page === 'home' ? catalog({ kind: shortsKind, home: true, shorts: true, sort: 'random', limit: 6 }).catch(() => null) : null
     ])
       .then(([[folders, playlists], data, recent, shorts]) => {
         if (seq !== generation.current) return;
@@ -351,7 +355,7 @@ export function App() {
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
         setResume(recent?.items ?? []);
-        setPortrait(shorts?.items ?? []);
+        setHomeShorts(shorts?.items ?? []);
       })
       .catch(e => {
         if (seq === generation.current) {
@@ -365,7 +369,7 @@ export function App() {
     return () => {
       generation.current++;
     };
-  }, [filter, refresh, obscured, page, browse, explorerOverview, fail]);
+  }, [filter, refresh, obscured, page, browse, explorerOverview, fail, shortsKind]);
   function show(
     videos: Video[],
     index: number,
@@ -404,9 +408,8 @@ export function App() {
   async function shortsFeed() {
     const seq = generation.current;
     try {
-      const landscape = localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes';
       const source = await catalog({
-        kind: !landscape ? 'shorts' : undefined, shorts: true, sort: 'random', limit: 200
+        kind: shortsKind, shorts: true, sort: 'random', limit: 200
       });
       if (seq !== generation.current) return;
       if (!source.items.length) {
@@ -678,7 +681,7 @@ export function App() {
   const waiting = <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />;
   const noLibrary = page === 'home' && !loading && !sourcesList.length && !error;
   const emptyHome =
-    page === 'home' && !items.length && !resume.length && !portrait.length && sourcesList.some(source => source.count > 0);
+    page === 'home' && !items.length && !resume.length && !homeShorts.length && sourcesList.some(source => source.count > 0);
   const title = filter.search
     ? msg('Search results')
     : (active?.name ?? (library && directory
@@ -977,6 +980,11 @@ export function App() {
                   appearance={look}
                   setAppearance={updateAppearance}
                   hideSidebarOnPlayback={hideSidebarOnPlayback}
+                  landscapeShorts={landscapeShorts}
+                  setLandscapeShorts={enabled => {
+                    localStorage.setItem('virelo.desktop.shorts-landscape', enabled ? 'yes' : 'no');
+                    setLandscapeShorts(enabled);
+                  }}
                   sidebar={sidebar}
                   setSidebar={updateSidebar}
                   setFolderVisibility={setFolderVisibility}
@@ -1030,13 +1038,13 @@ export function App() {
                   {resume.length > 0 && (
                     <VideoShelf {...grid} title={msg('Continue watching')} items={resume} />
                   )}
-                  {portrait.length > 0 && (
+                  {homeShorts.length > 0 && (
                     <VideoShelf
                       {...grid}
                       title={msg('Shorts')}
-                      items={portrait}
+                      items={homeShorts}
                       onPlay={playShorts}
-                      portrait
+                      shorts
                       action={
                         <button className="link" onClick={() => void shortsFeed()}>
                           {msg('Play as Shorts')}
