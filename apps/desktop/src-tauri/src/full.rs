@@ -135,6 +135,9 @@ pub async fn full_ui(
                 .target()
                 .is_some_and(|current| same_view(&current, &url))
             {
+                if !existing.is_visible().unwrap_or(false) {
+                    viewer::show_resumed_splash(&existing);
+                }
                 viewer::switch(&win, &existing)?;
                 return Ok(destination);
             }
@@ -155,6 +158,7 @@ pub async fn full_ui(
             .title("Virelo")
             .inner_size(1220., 790.)
             .min_inner_size(760., 480.)
+            .background_color(tauri::window::Color(13, 13, 15, 255))
             .visible(false)
             .on_new_window(|_, _| NewWindowResponse::Deny)
             .on_navigation(move |next| {

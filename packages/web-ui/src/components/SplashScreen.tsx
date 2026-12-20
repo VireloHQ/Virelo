@@ -1,8 +1,11 @@
 import { t, useLocale } from '@edition/i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { cssTimeToMilliseconds } from '../utils/motion-time';
+import './SplashScreen.css';
 
-export function SplashScreen({ onDone }: { onDone: () => void }) {
+export function SplashScreen({ onDone, artwork, className, hold = 600 }: {
+  onDone: () => void; artwork?: ReactElement; className?: string; hold?: number;
+}) {
   useLocale();
   const [leaving, setLeaving] = useState(false);
   const screen = useRef<HTMLDivElement>(null);
@@ -22,7 +25,7 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       leaveTimer = window.setTimeout(() => {
         setLeaving(true);
         finishTimer = window.setTimeout(onDone, duration);
-      }, 600);
+      }, hold);
     };
     // Nonblocking startup CSS can keep the mounted app hidden.
     const observer = new IntersectionObserver(entries => {
@@ -45,14 +48,14 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       window.clearTimeout(leaveTimer);
       window.clearTimeout(finishTimer);
     };
-  }, [onDone]);
+  }, [hold, onDone]);
 
-  return <div ref={screen} className={`splash-screen${leaving ? ' splash-phase-leaving' : ''}`} role="status" aria-label={t("Virelo")}>
+  return <div ref={screen} className={`splash-screen${className ? ' ' + className : ''}${leaving ? ' splash-phase-leaving' : ''}`} role="status" aria-label={t("Virelo")}>
     <div className="splash-content">
-      <div className="splash-logo" aria-hidden="true"><picture>
+      <div className="splash-logo" aria-hidden="true">{artwork ?? <picture>
         <source type="image/webp" srcSet="/virelo-icon-512.webp?v=ribbon-4 512w, /virelo-icon.webp?v=ribbon-4 1024w" sizes="(max-width:520px) clamp(180px,56vw,240px), clamp(220px,30vw,320px)" />
         <img src="/virelo-icon-512.png?v=ribbon-4" srcSet="/virelo-icon-512.png?v=ribbon-4 512w, /virelo-icon.png?v=ribbon-4 1024w" sizes="(max-width:520px) clamp(180px,56vw,240px), clamp(220px,30vw,320px)" alt="" width="512" height="512" fetchPriority="high" decoding="async" />
-      </picture></div>
+      </picture>}</div>
       <div className="splash-wordmark" aria-hidden="true">{t("Virelo")}</div>
     </div>
   </div>;

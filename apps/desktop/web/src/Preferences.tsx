@@ -208,6 +208,8 @@ export function Preferences({
     settingsItems.about
   ].map(s => ({ ...s, group: undefined, description: '' }));
   const [section, setSection] = useState(initialSection);
+  const customizedSidebar = !sidebar.showFolders ||
+    sidebar.items.some((item, index) => !item.visible || item.id !== defaultSidebar.items[index]?.id);
   const [hex, setHex] = useState(appearance.accentColor);
   const valid = /^#[0-9a-f]{6}$/i.test(hex);
   function color(value: string) {
@@ -394,33 +396,33 @@ export function Preferences({
               </>
             )}
             {section === 'sidebar' && (
-              <div className="header-setup sidebar-setup">
-                <div className="header-setup-toolbar">
-                  <strong>{msg('Show folders')}</strong>
-                  <Switch aria-label={msg('Show folders')} isSelected={sidebar.showFolders}
-                    onChange={showFolders => setSidebar({ ...sidebar, showFolders })}>
-                    <Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
-                  </Switch>
-                </div>
-                <p className="header-setup-note">{msg('Drag to reorder')}</p>
-                <div className="header-setup-columns" aria-hidden="true"><span>{msg('Show')}</span></div>
-                <NavigationOrderList
-                  label={msg('Sidebar')}
-                  items={sidebar.items.map(item => {
-                    const [name, Icon] = sidebarEntries[item.id];
-                    const label = msg(name);
-                    return { ...item, label, content: <><Icon className="header-nav-icon" aria-hidden="true" />{label}</> };
-                  })}
-                  onMove={(from, to) => setSidebar({ ...sidebar, items: moveHeaderItem(sidebar.items, from, to) })}
-                  onShow={(id, visible) => setSidebar({
-                    ...sidebar, items: sidebar.items.map(item => item.id === id ? { ...item, visible } : item)
-                  })}
-                />
-                <div className="header-setup-footer">
-                  <Button variant="secondary" onPress={() => setSidebar(defaultSidebar)}>
-                    <ArrowCounterClockwise aria-hidden="true" />{msg('Reset to default')}
-                  </Button>
-                </div>
+              <div className="sidebar-preferences">
+                <Toggle label={msg('Show folders')} value={sidebar.showFolders}
+                  change={showFolders => setSidebar({ ...sidebar, showFolders })} />
+                <section className="header-setup sidebar-setup" aria-labelledby="sidebar-items-heading">
+                  <header className="sidebar-setup-toolbar">
+                    <div>
+                      <h3 id="sidebar-items-heading">{msg('Sidebar items')}</h3>
+                      <p>{msg('Drag to reorder')}</p>
+                    </div>
+                    <Button variant="secondary" isDisabled={!customizedSidebar}
+                      onPress={() => setSidebar(defaultSidebar)}>
+                      <ArrowCounterClockwise aria-hidden="true" />{msg('Reset to default')}
+                    </Button>
+                  </header>
+                  <NavigationOrderList
+                    label={msg('Sidebar items')}
+                    items={sidebar.items.map(item => {
+                      const [name, Icon] = sidebarEntries[item.id];
+                      const label = msg(name);
+                      return { ...item, label, content: <><Icon className="header-nav-icon" aria-hidden="true" />{label}</> };
+                    })}
+                    onMove={(from, to) => setSidebar({ ...sidebar, items: moveHeaderItem(sidebar.items, from, to) })}
+                    onShow={(id, visible) => setSidebar({
+                      ...sidebar, items: sidebar.items.map(item => item.id === id ? { ...item, visible } : item)
+                    })}
+                  />
+                </section>
               </div>
             )}
             {section === 'shorts' && (

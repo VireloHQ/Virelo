@@ -19,9 +19,11 @@
   --text-muted: #aba9b7;
   --text: #f5f5f7;
   --foreground: var(--text);
+  --page: #0d0d0f;
   --control-hover: #ffffff12;
   --accent: var(--color-brand);
 }
+.splash-screen.desktop-switch-splash { --splash-exit-duration: 260ms; }
 body {
   margin: 0;
   user-select: none;

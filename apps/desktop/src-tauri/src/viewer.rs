@@ -16,7 +16,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
     sync::{
         atomic::{AtomicU64, Ordering},
-        mpsc, Arc, Mutex,
+        mpsc, Arc, Mutex, OnceLock,
     },
     time::Duration,
 };
@@ -211,6 +211,27 @@ pub fn switch(from: &WebviewWindow, to: &WebviewWindow) -> Result<()> {
     Ok(())
 }
 
+pub fn show_resumed_splash(win: &WebviewWindow) {
+    static STANDARD_ART: OnceLock<String> = OnceLock::new();
+    static RETINA_ART: OnceLock<String> = OnceLock::new();
+    let image = if win.scale_factor().unwrap_or(1.) >= 1.75 {
+        RETINA_ART.get_or_init(|| {
+            STANDARD.encode(include_bytes!(
+                "../../../server/web/public/virelo-icon.webp"
+            ))
+        })
+    } else {
+        STANDARD_ART.get_or_init(|| {
+            STANDARD.encode(include_bytes!(
+                "../../../server/web/public/virelo-icon-512.webp"
+            ))
+        })
+    };
+    let stylesheet = include_str!("../../../../packages/web-ui/src/components/SplashScreen.css");
+    let args = json!([format!("data:image/webp;base64,{image}"), stylesheet]);
+    let _ = win.eval(format!("window.__vireloMode?.showSplash?.(...{args})"));
+}
+
 fn finish(handle: &AppHandle, key: u32, back: bool) -> Result<()> {
     let app = handle.state::<App>();
     {
@@ -245,9 +266,8 @@ async fn switch_mode(win: WebviewWindow) -> Result<()> {
         return Err("access-denied".into());
     }
     let main = win.get_webview_window("main").ok_or("surface")?;
-    switch(&win, &main)?;
-    main.emit_to("main", "server-parked", ())
-        .map_err(|_| "surface".into())
+    let _ = main.emit_to("main", "server-parked", ());
+    switch(&win, &main)
 }
 
 #[tauri::command]

@@ -55,6 +55,47 @@ if (window === window.top) {
     switch: () => {
       document.querySelectorAll('video, audio').forEach(media => media.pause());
       return invoke('switch_mode', {});
+    },
+    showSplash: (image, stylesheet) => {
+      if (!document.body || document.querySelector('.splash-screen')) return;
+      const style = document.createElement('style');
+      style.textContent = stylesheet;
+      document.head.append(style);
+      const screen = document.createElement('div');
+      screen.className = 'splash-screen';
+      screen.dataset.desktopModeSplash = '';
+      screen.setAttribute('role', 'status');
+      screen.setAttribute('aria-label', 'Virelo');
+      screen.style.setProperty('--splash-exit-duration', '260ms');
+      const content = document.createElement('div');
+      content.className = 'splash-content';
+      content.setAttribute('aria-hidden', 'true');
+      const logo = document.createElement('div');
+      logo.className = 'splash-logo';
+      const picture = new Image();
+      picture.alt = '';
+      picture.src = image;
+      logo.append(picture);
+      const wordmark = document.createElement('div');
+      wordmark.className = 'splash-wordmark';
+      wordmark.textContent = 'Virelo';
+      content.append(logo, wordmark);
+      screen.append(content);
+      document.body.append(screen);
+      let timeout;
+      Promise.race([
+        picture.decode?.().catch(() => {}) ?? Promise.resolve(),
+        new Promise(resolve => { timeout = setTimeout(resolve, 300); })
+      ]).then(() => {
+        clearTimeout(timeout);
+        setTimeout(() => {
+          screen.classList.add('splash-phase-leaving');
+          setTimeout(() => {
+            screen.remove();
+            style.remove();
+          }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 260);
+        }, 180);
+      });
     }
   };
   // Stay in the existing navigation, including on older remote deployments.

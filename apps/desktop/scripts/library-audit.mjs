@@ -318,9 +318,14 @@ async function auditLibraryPreferences(page) {
   await page.getByRole('region', { name: 'Shorts titles' }).waitFor({ state: 'detached' });
   await navigate('Library');
   const portrait = page.getByRole('button', { name: 'Portrait 6', exact: true });
-  await portrait.click({ button: 'right' });
+  const openPortraitMenu = async () => {
+    await portrait.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await portrait.click({ button: 'right' });
+  };
+  await openPortraitMenu();
   await page.getByRole('menuitem', { name: 'Hide from Shorts', exact: true }).click();
-  await portrait.click({ button: 'right' });
+  await openPortraitMenu();
   await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await settings('Shorts');
@@ -352,7 +357,7 @@ async function auditLibraryPreferences(page) {
   await settings('Local folders');
   await toggle('Show Test clips on Home', false);
   await navigate('Library');
-  await portrait.click({ button: 'right' });
+  await openPortraitMenu();
   await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).click();
   await navigate('Home');
   await page.getByRole('region', { name: 'Shorts titles' }).getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
@@ -576,13 +581,27 @@ export async function auditServer(page, root, media) {
     await full.evaluate(() => {
       window.sameDocument = true;
     });
+    const watchSplash = (view, selector) => view.evaluate(selector => {
+      delete document.body.dataset.seenDesktopSplash;
+      const observer = new MutationObserver(() => {
+        if (document.querySelector(selector)) {
+          document.body.dataset.seenDesktopSplash = 'true';
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }, selector);
+    await watchSplash(page, '.desktop-switch-splash');
+    await watchSplash(full, '[data-desktop-mode-splash]');
     await local.click();
+    await page.locator('body[data-seen-desktop-splash]').waitFor();
     await page.locator('.continue-shelf').waitFor();
     await page.locator('.sidebar').getByRole('button', { name: 'Connect to server' }).click();
     const active = page.locator('.active-server .destination');
     await active.getByText('test', { exact: true }).waitFor();
     await page.screenshot({ path: join(root, 'connected-server.png'), animations: 'disabled' });
     await active.locator('button.link').click();
+    await full.locator('body[data-seen-desktop-splash]').waitFor();
     await full.waitForFunction(() => document.visibilityState === 'visible');
     assert.equal(await full.evaluate(() => window.sameDocument), true);
     assert.equal(new URL(full.url()).pathname, '/library');

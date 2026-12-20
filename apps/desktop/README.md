@@ -6,6 +6,8 @@ Development preview for Windows, macOS and Linux. Open a file directly, drop one
 
 The desktop player opens with your private local library. **Local server → Start and connect** opens the bundled server. **Connect to server** opens another server or a WebRTC invitation. Each connection uses the server's own Virelo interface, including sign-in, artwork, playlists, navigation, and settings. Add folders to the server only when you want accounts with access to see them.
 
+The shared Virelo splash appears at app startup and briefly when switching the active view. Returning to an open server restores its existing page after the transition.
+
 - **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
 - Use **On this device** in the server navigation or Settings to return to local files. The server window stays open in the background. Select its name in the desktop toolbar or in **Connect to server** to resume the same page. A valid login continues to work.
 - Desktop keeps one server window at a time. **Disconnect** closes that window. Sign out in the server's account menu to end the login on a shared device. The server webview can retain site cookies and device sign-ins.

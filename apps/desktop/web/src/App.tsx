@@ -55,6 +55,7 @@ import { appearanceVariables, normalizeAppearance, type Appearance } from '../..
 import icon from '../../src-tauri/icons/128x128.png';
 import { LiveTvFrame } from './LiveTvFrame';
 import { DesktopConfirmation, useDesktopConfirmations } from './DesktopConfirmation';
+import { DesktopSplash } from './DesktopSplash';
 import { readSidebar, sidebarEntries, sidebarStorageKey, type SidebarPreferences } from './sidebar';
 import './shell.css';
 
@@ -149,6 +150,8 @@ export function App() {
   const includeSubfolders = useLibraryLayout(state => state.includeSubfolders);
   const layout = useLibraryLayout(state => state.layout);
   const [look, setLook] = useState(appearance);
+  const [splash, setSplash] = useState<'startup' | 'switch' | undefined>('startup');
+  const finishSplash = useCallback(() => setSplash(undefined), []);
   const [page, setPage] = useState<Route>('home'),
     [playlist, setPlaylist] = useState<number>();
   const [sourcesList, setSources] = useState<Folder[]>([]),
@@ -286,6 +289,7 @@ export function App() {
     servers.active.label || (servers.active.address.includes('#') ? 'WebRTC' : destinationTitle(servers.active))
   );
   useEvent('server-parked', () => {
+    setSplash('switch');
     if (page === 'connect' || page === 'server') go('home');
   });
   const kind = page === 'favorites' ? 'favorites' : page === 'history' ? 'history' : undefined;
@@ -631,7 +635,7 @@ export function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog || folderName || confirmations.prompt || showing?.viewer || !(e.ctrlKey || e.metaKey)) return;
+      if (splash || dialog || folderName || confirmations.prompt || showing?.viewer || !(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'o') {
         e.preventDefault();
         if (e.shiftKey && !obscured) add();
@@ -1126,7 +1130,7 @@ export function App() {
             mini={mini}
             onPipChange={setPip}
             onMini={setMini}
-            covered={!!dialog || !!folderName || !!folderContext || !!context || !!confirmations.prompt || drag}
+            covered={!!splash || !!dialog || !!folderName || !!folderContext || !!context || !!confirmations.prompt || drag}
             onLike={(video, value) => {
               if (showing.viewer) {
                 void invoke('notify_full', {
@@ -1364,6 +1368,7 @@ export function App() {
           {msg('Open videos')}
         </div>
       )}
+      {splash && <DesktopSplash key={splash} mode={splash} onDone={finishSplash} />}
       {notice && (
         <div className="toast" role="status">
           {msg(notice)}
