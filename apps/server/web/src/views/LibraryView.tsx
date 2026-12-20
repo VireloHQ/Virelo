@@ -50,8 +50,8 @@ export function LibraryView() {
   const libraries = librariesQ.data ?? [];
   const explorer=layout==='explorer';
   const activeLibraryId = libraryId ?? (!explorer&&libraries.length === 1 ? libraries[0].id : null);
-  const mediaLibraryId = searching ? undefined : activeLibraryId ?? undefined;
-  const mediaFolder = searching ? undefined : folder ?? (activeLibraryId === null ? undefined : '');
+  const mediaLibraryId = searching ? undefined : (explorer ? activeLibraryId : libraryId) ?? undefined;
+  const mediaFolder = searching ? undefined : folder ?? (mediaLibraryId === undefined ? undefined : '');
   const exactFolder = mediaFolder !== undefined && !includeSubfolders;
   const mediaQ = useInfiniteQuery({
     queryKey:['media',searchQuery,mediaLibraryId,mediaFolder,exactFolder,sort,layout,sort==='random'?sortSeed:0],
