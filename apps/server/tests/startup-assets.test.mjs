@@ -10,12 +10,12 @@ test('the splash uses responsive lossless assets with a PNG fallback and matchin
     assert.equal(bytes.toString('ascii',0,4),'RIFF');
     assert.equal(bytes.toString('ascii',8,12),'WEBP');
     assert.ok(bytes.length<png.length*.8,name+': worthwhile lossless compression');
-    assert.ok(component.includes('/'+name+'?v=ribbon-3'));
-    assert.ok(html.includes('/'+name+'?v=ribbon-3'));
+    assert.ok(component.includes('/'+name+'?v=ribbon-4'));
+    assert.ok(html.includes('/'+name+'?v=ribbon-4'));
   }
   assert.match(component,/<picture>/);
   assert.match(component,/type="image\/webp"/);
-  assert.match(component,/src="\/virelo-icon-512\.png\?v=ribbon-3"/);
+  assert.match(component,/src="\/virelo-icon-512\.png\?v=ribbon-4"/);
   assert.match(html,/rel="preload" as="image" type="image\/webp"/);
 });
 
