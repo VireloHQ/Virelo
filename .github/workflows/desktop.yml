@@ -73,6 +73,13 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash scripts/linux-smoke.sh
+      - name: Capture Windows rendering failure
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-rendering
+          path: apps/desktop/.audit/windows-*/native*.png
+          include-hidden-files: true
       - name: Capture Linux rendering failure
         if: failure() && runner.os == 'Linux'
         uses: actions/upload-artifact@v7
