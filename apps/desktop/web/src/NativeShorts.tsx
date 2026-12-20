@@ -1,4 +1,4 @@
-import { type RefObject } from 'react';
+import { type ReactNode, type RefObject } from 'react';
 import { Queue } from '@phosphor-icons/react';
 import { FavoriteControl } from '@virelo/web-ui/components/FavoriteControl.tsx';
 import { ShortsViewport } from '@virelo/web-ui/components/ShortsViewport.tsx';
@@ -32,7 +32,10 @@ export function NativeShorts({
   error,
   retry,
   toggle,
-  onContext
+  onContext,
+  audioControls,
+  subtitleControls,
+  subtitleRequest
 }: {
   items: Video[];
   index: number;
@@ -58,6 +61,9 @@ export function NativeShorts({
   retry: () => void;
   toggle: () => void;
   onContext: (x: number, y: number) => void;
+  audioControls?: ReactNode;
+  subtitleControls: ReactNode;
+  subtitleRequest: number;
 }) {
   const tracks = (kind: string) =>
     details.tracks
@@ -150,6 +156,9 @@ export function NativeShorts({
                 audioTracks={tracks('audio')}
                 subtitleTracks={tracks('sub')}
                 selectedAudio={state.audio}
+                audioControls={audioControls}
+                subtitleControls={subtitleControls}
+                subtitleRequest={subtitleRequest}
                 selectedSubtitle={state.subtitle > 0 ? state.subtitle : null}
                 qualityOptions={quality ? [{ height: quality, label: quality + 'p', bitrate: 0 }] : []}
                 selectedQuality={null}

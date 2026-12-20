@@ -1,4 +1,3 @@
-import { Choice } from './Choice';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CompactPlayer } from './CompactPlayer';
 import { watchVideoPopovers } from './video-popovers';
@@ -12,8 +11,6 @@ import {
   FloppyDisk,
   ArrowsIn,
   ArrowsOut,
-  ClosedCaptioning,
-  Gear,
   Info,
   ListNumbers,
   PictureInPicture,
@@ -38,8 +35,7 @@ import {
   time,
   type Video,
   type Playing,
-  type Details,
-  type Track
+  type Details
 } from './model';
 import { invoke, useEvent, playControl } from './bridge';
 import { msg, useLocale } from './i18n';
@@ -66,7 +62,7 @@ type Props = {
   covered: boolean;
   onMini: (mini: boolean) => void;
 };
-type Pane = 'playback' | 'tracks' | 'info';
+type Pane = 'info';
 type Event<T> = { session: number; value: T };
 const blank: Playing = {
   position: 0,
@@ -105,15 +101,6 @@ function placeVideo(rect: VideoRect, cutouts: VideoRect[], isCurrent = () => tru
   return placed;
 }
 let nextSession = 0;
-function trackName(track: Track) {
-  return [
-    track.name || msg(track.kind === 'audio' ? 'Audio' : 'Subtitles') + ' ' + track.id,
-    track.lang,
-    track.codec
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
 
 export function Player({
   addToPlaylist,
@@ -147,6 +134,7 @@ export function Player({
   const index = queue.ids.indexOf(queue.selectedId),
     item = byId.get(queue.selectedId)!;
   const [pane, setPane] = useState<Pane | null>(null);
+  const [subtitleRequest, requestSubtitles] = useState(0);
   const [queueOpen, setQueueOpen] = useState(
     !shorts &&
       (!viewer || !!playAll || items.length > 1) &&
@@ -844,7 +832,7 @@ export function Player({
       else if (k === ',' || k === '.') action('frame', k === ',' ? -1 : 1);
       else if (k === '[' || k === ']') rate(speed + (k === '[' ? -0.25 : 0.25));
       else if (k === 'p' || k === 'n') advance(k === 'p' ? -1 : 1);
-      else if (k === 'c') toggle('tracks');
+      else if (k === 'c' && !mini) requestSubtitles(value => value + 1);
       else if (k === 'q') toggleQueue();
       else if (k === 'i') toggle('info');
       else if (k === 'd') {
@@ -883,6 +871,7 @@ export function Player({
       </span>
       <input
         type="range"
+        aria-label={msg(title)}
         style={{ '--range-fill': ((value - min) / (max - min)) * 100 + '%' } as React.CSSProperties}
         min={min}
         max={max}
@@ -896,8 +885,6 @@ export function Player({
       />
     </label>
   );
-  const audio = details.tracks.filter(t => t.kind === 'audio'),
-    captions = details.tracks.filter(t => t.kind === 'sub');
   const tracks = (kind: string) =>
     details.tracks
       .filter(t => t.kind === kind)
@@ -913,6 +900,68 @@ export function Player({
         forced: false,
         supported: true
       }));
+  const audioControls = details.tracks.some(track => track.kind === 'audio') ? (
+    <div className="native-settings native-track-controls">
+      {ratio('audioDelay', 'Audio delay', audioDelay, setAudioDelay, -5, 5, 0.05, 's')}
+    </div>
+  ) : undefined;
+  const subtitleControls = (
+    <div className="native-settings native-track-controls">
+      <button type="button" className="btn" disabled={!ready} onClick={() =>
+        void invoke('pick_subtitle', { session: session.current }).catch(() => flash(msg('Unavailable')))
+      }>{msg('Open subtitle file')}</button>
+      {ratio('subtitleDelay', 'Subtitle delay', subDelay, setSubDelay, -10, 10, 0.1, 's')}
+      {ratio('subtitleSize', 'Subtitle size', captionSize, setCaptionSize, 0.5, 3, 0.1, '×')}
+    </div>
+  );
+  function pictureOptions<T extends string | number>(
+    label: string, choices: readonly T[], value: T, name: (choice: T) => string, select: (choice: T) => void
+  ) {
+    return (
+      <div className="native-picture-options" role="group" aria-label={msg(label)}>
+        <strong>{msg(label)}</strong>
+        <div>
+          {choices.map(choice => (
+            <button type="button" key={choice} aria-pressed={value === choice} onClick={() => select(choice)}>
+              {name(choice)}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const pictureControls = (
+    <div className="video-settings-content native-settings">
+      {pictureOptions('Aspect ratio', ['-1', '16:9', '4:3', '1:1', '2.35:1'], aspect,
+        value => value === '-1' ? msg('Original') : value,
+        value => { setAspect(value); action('aspect', value); })}
+      {pictureOptions('Rotation', [0, 90, 180, 270], rotation, value => value + '°',
+        value => { setRotation(value); action('rotate', value); })}
+      {ratio('zoom', 'Zoom', zoom, setZoom, -1, 2, 0.05, '')}
+      {(['brightness', 'contrast', 'saturation'] as const).map(key => (
+        <div key={key}>
+          {ratio(key, key[0].toUpperCase() + key.slice(1), tone[key],
+            value => setTone(old => ({ ...old, [key]: value })), -100, 100, 1, '')}
+        </div>
+      ))}
+      <label className="check">
+        <input type="checkbox" checked={hardware} onChange={event => {
+          setHardware(event.target.checked);
+          localStorage.setItem('virelo.desktop.hwdec', event.target.checked ? 'yes' : 'no');
+          action('hardware', event.target.checked);
+        }} />
+        {msg('Hardware decoding')}
+      </label>
+      <button type="button" className="btn" onClick={() => {
+        for (const [key, value] of Object.entries({ brightness: 0, contrast: 0, saturation: 0, zoom: 0, rotate: 0, aspect: '-1' }))
+          action(key, value);
+        setZoom(0);
+        setRotation(0);
+        setAspect('-1');
+        setTone({ brightness: 0, contrast: 0, saturation: 0 });
+      }}>{msg('Reset video settings')}</button>
+    </div>
+  );
   const fullscreenAction = {
     label: msg(full ? 'Exit fullscreen' : 'Fullscreen'),
     icon: full ? <ArrowsIn /> : <ArrowsOut />,
@@ -925,6 +974,9 @@ export function Player({
       unified
       audioTracks={tracks('audio')}
       subtitleTracks={tracks('sub')}
+      audioControls={audioControls}
+      subtitleControls={subtitleControls}
+      subtitleRequest={context ? undefined : subtitleRequest}
       selectedAudio={state.audio}
       selectedSubtitle={state.subtitle > 0 ? state.subtitle : null}
       qualityOptions={[]}
@@ -938,39 +990,10 @@ export function Player({
       hasQueue={hasQueue}
       repeatMode={repeat}
       onRepeatChange={changeRepeat}
-      pictureControls={
-        <div className="native-settings">
-          <button
-            onClick={() => {
-              setActions(undefined);
-              setPane('playback');
-            }}
-          >
-            <Gear />
-            {msg('Playback settings')}
-          </button>
-          <button
-            onClick={() => {
-              setActions(undefined);
-              setPane('tracks');
-            }}
-          >
-            <ClosedCaptioning />
-            {msg('Audio and subtitles')}
-          </button>
-        </div>
-      }
+      pictureControls={pictureControls}
     />
   );
-  const title = msg(
-    pane === 'playback'
-      ? 'Playback settings'
-      : pane === 'info'
-        ? 'Video information'
-        : pane === 'tracks'
-          ? 'Audio and subtitles'
-          : 'Queue'
-  );
+  const title = msg('Video information');
   return (
     <div
       className={
@@ -1024,6 +1047,9 @@ export function Player({
             seek={seek}
             commit={position => save(item, { ...latest.current, position })}
             action={action}
+            audioControls={audioControls}
+            subtitleControls={subtitleControls}
+            subtitleRequest={subtitleRequest}
             pip={pip}
             togglePip={togglePip}
             ready={ready}
@@ -1051,9 +1077,6 @@ export function Player({
             <div className="feedback" role="status">
               {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
             </div>
-            <button className="icon" aria-label={msg('Audio and subtitles')} onClick={() => toggle('tracks')}>
-              <ClosedCaptioning />
-            </button>
             <button
               className={'icon' + (pin ? ' active' : '')}
               aria-pressed={pin}
@@ -1223,132 +1246,6 @@ export function Player({
             </button>
           </header>
           <div className="panel-body">
-            {pane === 'tracks' && (
-              <>
-                <label>
-                  {msg('Audio')}
-                  <Choice
-                    label={msg('Audio')}
-                    value={state.audio}
-                    disabled={!audio.length}
-                    onChange={v => action('audio', Number(v))}
-                    options={audio.length ? audio.map(t => [t.id, trackName(t)]) : [[0, msg('None')]]}
-                  />
-                </label>
-                {ratio('audioDelay', 'Audio delay', audioDelay, setAudioDelay, -5, 5, 0.05, 's')}
-                <label>
-                  {msg('Subtitles')}
-                  <Choice
-                    label={msg('Subtitles')}
-                    value={state.subtitle}
-                    onChange={v => action('subtitle', Number(v))}
-                    options={[
-                      [0, msg('Off')],
-                      ...captions.map((t): [number, string] => [t.id, trackName(t)])
-                    ]}
-                  />
-                </label>
-                <button
-                  className="btn"
-                  onClick={() =>
-                    void invoke('pick_subtitle', { session: session.current }).catch(() =>
-                      flash(msg('Unavailable'))
-                    )
-                  }
-                >
-                  {msg('Open subtitle file')}
-                </button>
-                {ratio('subtitleDelay', 'Subtitle delay', subDelay, setSubDelay, -10, 10, 0.1, 's')}
-                {ratio('subtitleSize', 'Subtitle size', captionSize, setCaptionSize, 0.5, 3, 0.1, '×')}
-              </>
-            )}
-            {pane === 'playback' && (
-              <>
-                <label>
-                  {msg('Playback speed')}
-                  <Choice
-                    label={msg('Playback speed')}
-                    value={speed}
-                    onChange={v => rate(Number(v))}
-                    options={Array.from({ length: 16 }, (_, i) => [(i + 1) * 0.25, (i + 1) * 0.25 + '×'])}
-                  />
-                </label>
-                <label>
-                  {msg('Aspect ratio')}
-                  <Choice
-                    label={msg('Aspect ratio')}
-                    value={aspect}
-                    onChange={v => {
-                      setAspect(v);
-                      action('aspect', v);
-                    }}
-                    options={['-1', '16:9', '4:3', '1:1', '2.35:1'].map(v => [
-                      v,
-                      v === '-1' ? msg('Original') : v
-                    ])}
-                  />
-                </label>
-                <label>
-                  {msg('Rotation')}
-                  <Choice
-                    label={msg('Rotation')}
-                    value={rotation}
-                    onChange={v => {
-                      setRotation(Number(v));
-                      action('rotate', Number(v));
-                    }}
-                    options={[0, 90, 180, 270].map(n => [n, n + '°'])}
-                  />
-                </label>
-                {ratio('zoom', 'Zoom', zoom, setZoom, -1, 2, 0.05, '')}
-                {(['brightness', 'contrast', 'saturation'] as const).map(key => (
-                  <div key={key}>
-                    {ratio(
-                      key,
-                      key[0].toUpperCase() + key.slice(1),
-                      tone[key],
-                      n => setTone(old => ({ ...old, [key]: n })),
-                      -100,
-                      100,
-                      1,
-                      ''
-                    )}
-                  </div>
-                ))}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={hardware}
-                    onChange={e => {
-                      setHardware(e.target.checked);
-                      localStorage.setItem('virelo.desktop.hwdec', e.target.checked ? 'yes' : 'no');
-                      action('hardware', e.target.checked);
-                    }}
-                  />
-                  {msg('Hardware decoding')}
-                </label>
-                <button
-                  className="btn"
-                  onClick={() => {
-                    for (const [k, v] of Object.entries({
-                      brightness: 0,
-                      contrast: 0,
-                      saturation: 0,
-                      zoom: 0,
-                      rotate: 0,
-                      aspect: '-1'
-                    }))
-                      action(k, v);
-                    setZoom(0);
-                    setRotation(0);
-                    setAspect('-1');
-                    setTone({ brightness: 0, contrast: 0, saturation: 0 });
-                  }}
-                >
-                  {msg('Reset video settings')}
-                </button>
-              </>
-            )}
             {pane === 'info' && (
               <>
                 <dl>

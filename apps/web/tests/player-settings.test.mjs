@@ -68,7 +68,8 @@ test('menu navigation preserves range controls and picture changes have no separ
   const menu = await source('components/PlaybackSettingsMenu.tsx');
   assert.match(menu, /Back to playback settings/);
   assert.match(menu, /event.target instanceof HTMLInputElement/);
-  assert.match(menu, /if\(open==='video'\|\|/);
+  assert.match(menu, /const dialog=isDialogSection\(shown\)/);
+  assert.match(menu, /if\(dialog\|\|/);
   const panel = await source('components/VideoSettingsPanel.tsx');
   assert.doesNotMatch(panel, /createPortal|useEffect|setOpen/);
   assert.match(panel, /Reset adjustments/);

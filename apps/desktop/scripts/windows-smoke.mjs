@@ -179,14 +179,30 @@ try {
   await page.waitForFunction(() => Math.abs(Number(document.querySelector('.player-seek')?.value) - 5) < 0.5);
   await page.keyboard.press('5');
   console.log('PASS video context menu, pointer alignment, settings, keyboard and rewind');
+  const settings = page.locator('.player-controls').getByRole('button', { name: 'Playback settings', exact: true });
+  const audioMenu = page.getByRole('dialog', { name: 'Audio', exact: true });
+  const subtitlesMenu = page.getByRole('dialog', { name: 'Subtitles', exact: true });
+  const openAudio = async () => {
+    await settings.click();
+    await page.getByRole('menu', { name: 'Settings', exact: true }).getByRole('menuitem', { name: 'Audio', exact: true }).click();
+    await audioMenu.getByRole('slider', { name: /Audio delay/ }).waitFor();
+  };
+  await openAudio();
+  await assertNativePopover(audioMenu, 'native-audio');
+  await audioMenu.locator('button[aria-pressed]').nth(1).click();
+  await openAudio();
+  await audioMenu.locator('button[aria-pressed]').nth(1).and(audioMenu.locator('button[aria-pressed="true"]')).waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('c');
-  await page.locator('.player-panel .choice').first().click();
-  await page.getByRole('option').nth(1).click();
-  await page.locator('.player-panel .choice').last().click();
-  await page.getByRole('option').nth(1).click();
-  await delay(450);
-  assert.equal(await page.locator('.player-panel .choice').first().getAttribute('data-value'), '2');
-  assert.equal(await page.locator('.player-panel .choice').last().getAttribute('data-value'), '1');
+  await subtitlesMenu.getByRole('button', { name: 'Open subtitle file', exact: true }).waitFor();
+  await subtitlesMenu.getByRole('slider', { name: /Subtitle delay/ }).waitFor();
+  await subtitlesMenu.locator('button[aria-pressed]').nth(1).click();
+  await page.keyboard.press('c');
+  await subtitlesMenu.locator('button[aria-pressed]').nth(1).and(subtitlesMenu.locator('button[aria-pressed="true"]')).waitFor();
+  assert.equal(await page.locator('.player-panel').count(), 0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('i');
   await page.locator('.player-panel dl').waitFor();
   await page.screenshot({ path: join(root, 'player.png') });
@@ -315,6 +331,8 @@ try {
     }
     await queue.waitFor();
     const box = await queue.boundingBox();
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    assert.ok(box && viewport.width - box.x - box.width >= 10 && viewport.height - box.y - box.height >= 10);
     const scale = await page.evaluate(() => devicePixelRatio);
     const bounds = [box.x, box.y, box.x + box.width, box.y + box.height]
       .map(value => Math.round(value * scale)).join(',');
