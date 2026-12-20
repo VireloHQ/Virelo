@@ -506,8 +506,8 @@ export async function auditController(page, root) {
     await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
     await page.keyboard.press('i');
     await page.locator('.player-panel').getByText('1280 × 720', { exact: true }).waitFor();
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
+    await page.locator('.player-panel').getByRole('button', { name: 'Close', exact: true }).click();
+    await page.locator('.screen > header').getByRole('button', { name: 'Back', exact: true }).click();
     await page.locator('.theater').waitFor({ state: 'detached' });
     await full.locator('.detail-actions button').first().waitFor();
     await full.waitForFunction(async id => {
