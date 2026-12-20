@@ -18,6 +18,7 @@
   --muted: #aba9b7;
   --text-muted: #aba9b7;
   --text: #f5f5f7;
+  --foreground: var(--text);
   --control-hover: #ffffff12;
   --accent: var(--color-brand);
 }
@@ -54,6 +55,12 @@ textarea {
 .desktop-confirm-detail {
   overflow-wrap: anywhere;
   user-select: text;
+}
+:is(.virelo-confirm-footer, .sidebar-setup, .desktop-update-settings) .button--secondary {
+  --button-bg: rgba(255, 255, 255, .12);
+  --button-bg-hover: rgba(255, 255, 255, .19);
+  --button-bg-pressed: rgba(255, 255, 255, .24);
+  --button-fg: var(--text);
 }
 .icon {
   height: 36px;
