@@ -1,10 +1,10 @@
 .shell[data-watching='true'] .workspace { display: none; }
-.shell[data-watching='true'] .sidebar { visibility:hidden; }
+.shell[data-watching='true'] :is(.sidebar, .sidebar-divider) { visibility:hidden; }
 @media(min-width:760px) {
-  .shell[data-watching='true'][data-collapsed=false]:has(~ .theater[data-local-shell=true][data-full=false]) .sidebar {
+  .shell[data-watching='true'][data-collapsed=false]:has(~ .theater[data-local-shell=true][data-full=false]) :is(.sidebar, .sidebar-divider) {
     visibility:visible;
   }
-  .shell[data-collapsed=false] ~ .theater[data-local-shell=true][data-full=false]:not(.mini) { left:226px; }
+  .shell[data-collapsed=false] ~ .theater[data-local-shell=true][data-full=false]:not(.mini) { left:var(--desktop-sidebar-width); }
   .shell[data-collapsed=false] ~ .theater .sidebar-toggle { display:none; }
   .theater[data-local-shell=true]:not(.mini) > .playback-queue[data-layout='vertical'] { width:clamp(306px,25vw,390px); }
 }
@@ -92,7 +92,6 @@
   .theater .short-actions button {min-height:46px;width:54px;}
 }
 @media(max-width:1000px) {
-  .shell[data-collapsed=false] ~ .theater[data-local-shell=true][data-full=false]:not(.mini) {left:192px;}
   .theater .short-info {left:10px; width:calc(50% - var(--short-frame-width)/2 - 15px);}
   .theater .short-info h2 { font-size:14px; }
   .theater .short-stage { width:min(calc(100dvh * 9/16),calc(100% - 224px)); }

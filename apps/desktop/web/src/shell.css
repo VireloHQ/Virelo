@@ -1,8 +1,27 @@
 .sidebar-heading { display:flex;align-items:center;justify-content:space-between; }
 .sidebar-toggle {font-size:20px;color:var(--text-muted);}
 .sidebar-heading .brand {padding-inline:6px;}
+:root { --desktop-sidebar-width: 226px; }
 .shell:not([hidden])[data-collapsed=true] {grid-template-columns:0px minmax(0,1fr);}
 .shell[data-collapsed=true] .sidebar {visibility:hidden;pointer-events:none}
+.shell[data-collapsed=true] > .sidebar-divider { display: none; }
+.sidebar-divider {
+  position: absolute;
+  grid-column: 1 / 2;
+  inset: 0 -5px 0 auto;
+  z-index: 25;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.sidebar-divider:is(:hover, :focus-visible, [data-dragging])::before {
+  position: absolute;
+  inset: 0 auto 0 4px;
+  width: 2px;
+  background: var(--accent);
+  content: '';
+}
 .shell .sidebar {overflow-x:hidden;}
 :is(.sidebar, .sidebar-middle) { scrollbar-width: none; }
 :is(.sidebar, .sidebar-middle)::-webkit-scrollbar { display: none; }
@@ -16,10 +35,11 @@
   height: 100%;
 }
 .shell:not([hidden]) {
+  position: relative;
   width: 100vw;
   height: 100dvh;
   display: grid;
-  grid-template-columns: 226px minmax(0, 1fr);
+  grid-template-columns: var(--desktop-sidebar-width) minmax(0, 1fr);
 }
 .sidebar {
   overflow-y: auto;
@@ -468,9 +488,7 @@ kbd {
   justify-content: space-between;
 }
 @media (max-width: 1000px) {
-  .shell:not([hidden]) {
-    grid-template-columns: 192px minmax(0, 1fr);
-  }
+  :root { --desktop-sidebar-width: 192px; }
   .sidebar {
     padding-inline: 9px;
   }

@@ -264,8 +264,24 @@ try {
   await page.locator('.shell[data-collapsed=true]').waitFor();
   await theater.getByRole('button', { name: 'Show sidebar', exact: true }).click();
   await page.locator('.shell[data-collapsed=false]').waitFor();
-  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
-  await page.locator('.shell[data-collapsed=true]').waitFor();
+  await page.locator('.shell').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+  const sidebarWidth = () => page.locator('#desktop-sidebar').evaluate(el => el.offsetWidth);
+  const initialWidth = await sidebarWidth();
+  const divider = page.getByRole('separator', { name: 'Resize sidebar', exact: true });
+  const handle = await divider.boundingBox();
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 32, y, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await sidebarWidth(), initialWidth + 32);
+  await divider.press('ArrowLeft');
+  await page.waitForFunction(width => document.getElementById('desktop-sidebar')?.offsetWidth === width, initialWidth + 16);
+  const resized = await sidebarWidth();
+  assert.equal(resized, initialWidth + 16);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem('virelo.desktop.sidebar-width'))), resized);
+  assert.ok(Math.abs((await picture.boundingBox()).x - resized - 16) < 1);
   const queue = page.locator('.theater > .playback-queue');
   async function checkQueuePlacement(open, layout) {
     // Slow down the compositor response to reproduce the native video covering
@@ -311,6 +327,8 @@ try {
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use horizontal queue' }).click(), 'horizontal');
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use vertical queue' }).click(), 'vertical');
   console.log('PASS native video stays clear of both queue layouts even when placement is delayed');
+  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+  await page.locator('.shell[data-collapsed=true]').waitFor();
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
   await page.getByRole('button', { name: 'Picture in Picture', exact: true }).click();
   const pip = await pipWindow;

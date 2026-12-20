@@ -1,6 +1,8 @@
 @media (prefers-reduced-motion:no-preference) {
   .shell { transition:grid-template-columns var(--dur-player-mode) var(--ease-in-out-soft); }
   .theater:not(.mini) { transition:left var(--dur-player-mode) var(--ease-in-out-soft); }
+  .shell:has(> .sidebar-divider[data-dragging]),
+  .shell:has(> .sidebar-divider[data-dragging]) ~ .theater:not(.mini) { transition: none; }
   .sidebar nav button { transition:background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); }
   .sidebar nav button[aria-current=page] svg { animation:nav-select var(--dur-short) var(--ease-out); }
   .theater > .player-panel { animation:panel-enter var(--dur-normal,220ms) var(--ease-out); }

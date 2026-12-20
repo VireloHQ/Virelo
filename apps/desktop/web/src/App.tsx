@@ -35,6 +35,7 @@ import { msg, useLocale } from './i18n';
 import { type Filter, type Folder, type Video, type Playlist, readableSize, time } from './model';
 import { Art, Grid, Start, CollectionHeader, Empty, Shelf, VideoShelf } from './Library';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
+import { ExplorerDivider } from '@virelo/web-ui/components/ExplorerDivider.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import type { MouseEvent } from 'react';
 import { type Connection } from './Servers';
@@ -52,6 +53,10 @@ const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage }))
 const Full = lazy(() => import('./Servers').then(m => ({ default: m.Full })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
+const defaultSidebarWidth = (available: number) => available <= 1000 ? 192 : 226;
+function applySidebarWidth(width: number) {
+  document.documentElement.style.setProperty('--desktop-sidebar-width', width + 'px');
+}
 type Route =
   | 'home'
   | 'library'
@@ -785,6 +790,17 @@ export function App() {
             </button>
           </nav>
         </aside>
+        <ExplorerDivider
+          className="sidebar-divider"
+          label={msg('Resize sidebar')}
+          controls="desktop-sidebar"
+          storageKey="virelo.desktop.sidebar-width"
+          minimum={180}
+          maximum={400}
+          contentMinimum={520}
+          defaultWidth={defaultSidebarWidth}
+          onWidthChange={applySidebarWidth}
+        />
         <div className="workspace">
           <div className="top">
             {collapsed && sidebarToggle}
