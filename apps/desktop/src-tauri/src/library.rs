@@ -5,7 +5,7 @@ use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -171,6 +171,31 @@ fn stamp(info: &fs::Metadata) -> i64 {
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |t| t.as_millis() as i64)
+}
+fn watchable(info: &fs::Metadata) -> bool {
+    if info.file_type().is_symlink() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if info.file_attributes() & 0x400 != 0 {
+            return false;
+        }
+    }
+    true
+}
+fn visible_entries(root: &Path) -> impl Iterator<Item = walkdir::Result<walkdir::DirEntry>> {
+    WalkDir::new(root)
+        .follow_links(false)
+        .follow_root_links(false)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !entry.file_name().to_string_lossy().starts_with('.')
+                    && !entry.file_type().is_symlink()
+                    && (!cfg!(windows) || entry.metadata().map_or(true, |info| watchable(&info)))
+        })
 }
 pub fn now() -> i64 {
     std::time::SystemTime::now()
@@ -404,6 +429,18 @@ impl Library {
             .map_err(err)?;
         Ok(())
     }
+    pub fn watch_roots(&self) -> Result<Vec<(i64, PathBuf)>> {
+        let conn = self.db()?;
+        let mut rows = conn.prepare("SELECT id,path FROM folders").map_err(err)?;
+        let roots = rows
+            .query_map([], |row| {
+                Ok((row.get(0)?, PathBuf::from(row.get::<_, String>(1)?)))
+            })
+            .map_err(err)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(err)?;
+        Ok(roots)
+    }
     pub fn folder_path(&self, id: i64, directory: Option<&str>) -> Result<PathBuf> {
         let root: String = self
             .db()?
@@ -474,53 +511,7 @@ impl Library {
         let mut batch = Vec::with_capacity(256);
         let mut count = 0;
         let mut incomplete = false;
-        let flush = |batch: &mut Vec<(PathBuf, fs::Metadata)>| -> Result<()> {
-            let mut conn = self.db()?;
-            let tx = conn.transaction().map_err(err)?;
-            {
-                let mut stmt=tx.prepare_cached("INSERT INTO videos(owner,file,title,folder,bytes,modified,generation)
-                VALUES(?,?,?,?,?,?,?) ON CONFLICT(file) DO UPDATE SET generation=excluded.generation,
-                bytes=excluded.bytes,modified=excluded.modified, duration=CASE WHEN bytes=excluded.bytes AND modified=excluded.modified THEN duration ELSE 0 END").map_err(err)?;
-                for (p, m) in batch.drain(..) {
-                    let parent = p
-                        .parent()
-                        .and_then(|d| d.strip_prefix(&root).ok())
-                        .ok_or("access-denied")?;
-                    stmt.execute(params![
-                        id,
-                        text(&p)?,
-                        title(&p),
-                        text(parent)?.replace('\\', "/"),
-                        m.len() as i64,
-                        stamp(&m),
-                        generation
-                    ])
-                    .map_err(err)?;
-                }
-            }
-            tx.commit().map_err(err)
-        };
-        for e in WalkDir::new(&root)
-            .follow_links(false)
-            .follow_root_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                if e.depth() == 0 {
-                    return true;
-                }
-                if e.file_type().is_symlink() || e.file_name().to_string_lossy().starts_with('.') {
-                    return false;
-                }
-                #[cfg(windows)]
-                {
-                    use std::os::windows::fs::MetadataExt;
-                    if e.metadata().is_ok_and(|m| m.file_attributes() & 0x400 != 0) {
-                        return false;
-                    }
-                }
-                true
-            })
-        {
+        for e in visible_entries(&root) {
             let Ok(e) = e else {
                 incomplete = true;
                 continue;
@@ -539,11 +530,11 @@ impl Library {
             count += 1;
             // Make the first results available quickly, then batch the rest.
             if count == 24 || count % 256 == 0 {
-                flush(&mut batch)?;
+                self.write_files(id, &root, &mut batch, Some(generation))?;
                 notify(count);
             }
         }
-        flush(&mut batch)?;
+        self.write_files(id, &root, &mut batch, Some(generation))?;
         if incomplete || canonical(&root)? != root {
             return Err("partial-scan".into());
         }
@@ -554,6 +545,119 @@ impl Library {
             )
             .map_err(err)?;
         Ok(count)
+    }
+    fn write_files(
+        &self,
+        id: i64,
+        root: &Path,
+        batch: &mut Vec<(PathBuf, fs::Metadata)>,
+        generation: Option<i64>,
+    ) -> Result<bool> {
+        if batch.is_empty() {
+            return Ok(false);
+        }
+        let mut conn = self.db()?;
+        let tx = conn.transaction().map_err(err)?;
+        let mut changed = false;
+        {
+            let mut stmt = tx.prepare_cached("INSERT INTO videos(owner,file,title,folder,bytes,modified,generation)
+                SELECT ?1,?2,?3,?4,?5,?6,coalesce(?7,0)
+                WHERE EXISTS(SELECT 1 FROM folders WHERE id=?1 AND path=?8)
+                ON CONFLICT(file) DO UPDATE SET
+                generation=coalesce(?7, videos.generation),
+                bytes=excluded.bytes, modified=excluded.modified,
+                duration=CASE WHEN bytes=excluded.bytes AND modified=excluded.modified THEN duration ELSE 0 END,
+                width=CASE WHEN bytes=excluded.bytes AND modified=excluded.modified THEN width ELSE 0 END,
+                height=CASE WHEN bytes=excluded.bytes AND modified=excluded.modified THEN height ELSE 0 END
+                WHERE ?7 IS NOT NULL OR bytes<>excluded.bytes OR modified<>excluded.modified").map_err(err)?;
+            for (path, info) in batch.drain(..) {
+                let parent = path
+                    .parent()
+                    .and_then(|dir| dir.strip_prefix(root).ok())
+                    .ok_or("access-denied")?;
+                changed |= stmt
+                    .execute(params![
+                        id,
+                        text(&path)?,
+                        title(&path),
+                        text(parent)?.replace('\\', "/"),
+                        info.len() as i64,
+                        stamp(&info),
+                        generation,
+                        text(root)?
+                    ])
+                    .map_err(err)?
+                    > 0;
+            }
+        }
+        tx.commit().map_err(err)?;
+        Ok(changed)
+    }
+    pub fn update_paths(&self, id: i64, paths: BTreeMap<PathBuf, bool>) -> Result<bool> {
+        let root = self.folder_path(id, None)?;
+        let mut changed = false;
+        let mut batch = Vec::with_capacity(256);
+        let mut visited = Vec::<PathBuf>::new();
+        for (path, include_children) in paths {
+            let Ok(relative) = path.strip_prefix(&root) else {
+                continue;
+            };
+            if relative.as_os_str().is_empty() || relative.components().any(|component|
+                !matches!(component, std::path::Component::Normal(name) if !name.to_string_lossy().starts_with('.')))
+                || path.to_str().is_none() || visited.iter().any(|dir| path.starts_with(dir)) {
+                continue;
+            }
+            match fs::symlink_metadata(&path) {
+                Ok(info) if watchable(&info) => {
+                    if info.is_file() && video_file(&path, Some(&root)).is_ok() {
+                        batch.push((path, info));
+                    } else if include_children
+                        && info.is_dir()
+                        && canonical(&path).ok().as_ref() == Some(&path)
+                    {
+                        for entry in visible_entries(&path).flatten() {
+                            if entry.file_type().is_file()
+                                && allowed(entry.path(), EXTENSIONS)
+                                && entry.path().to_str().is_some()
+                                && video_file(entry.path(), Some(&root)).is_ok()
+                            {
+                                if let Ok(info) = entry.metadata() {
+                                    batch.push((entry.into_path(), info));
+                                }
+                                if batch.len() >= 256 {
+                                    changed |= self.write_files(id, &root, &mut batch, None)?;
+                                }
+                            }
+                        }
+                        visited.push(path);
+                    }
+                }
+                Ok(_) => changed |= self.remove_indexed_path(id, &path)?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    changed |= self.remove_indexed_path(id, &path)?;
+                    visited.push(path);
+                }
+                Err(_) => continue,
+            }
+            if batch.len() >= 256 {
+                changed |= self.write_files(id, &root, &mut batch, None)?;
+            }
+        }
+        changed |= self.write_files(id, &root, &mut batch, None)?;
+        Ok(changed)
+    }
+    fn remove_indexed_path(&self, id: i64, path: &Path) -> Result<bool> {
+        let path = text(path)?;
+        let separator = std::path::MAIN_SEPARATOR;
+        let first = format!("{path}{separator}");
+        let end = format!("{path}{}", (separator as u8 + 1) as char);
+        self.db()?
+            .execute(
+                "DELETE FROM videos WHERE owner=?1 AND (file=?2 OR (file>=?3 AND file<?4))",
+                params![id, path, first, end],
+            )
+            .map(|count| count > 0)
+            .map_err(err)
     }
     pub fn page(&self, filter: Filter) -> Result<Page> {
         let search = format!(

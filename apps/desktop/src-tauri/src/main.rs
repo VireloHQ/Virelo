@@ -5,6 +5,7 @@ mod confirmation;
 mod full;
 mod host;
 mod library;
+mod library_watch;
 mod mpv;
 mod pip;
 mod player;
@@ -181,6 +182,8 @@ fn main() {
                 locale: Mutex::new("en".into()),
             });
             app.manage(artwork::Artwork::new(app.handle().clone()));
+            app.manage(library_watch::LibraryWatch::new(win.clone()));
+            library_watch::LibraryWatch::start_existing(win.clone());
             win.show()?;
             Ok(())
         })
@@ -312,6 +315,7 @@ fn main() {
                     .collect(),
             ),
             RunEvent::Exit => {
+                app.state::<library_watch::LibraryWatch>().shutdown();
                 app.state::<confirmation::Confirmations>().cancel_all();
                 let _ = app.state::<App>().player.send(player::Action::Shutdown);
                 if let Ok(mut host) = app.state::<App>().host.lock() {

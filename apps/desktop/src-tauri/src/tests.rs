@@ -1,6 +1,72 @@
 use super::library::*;
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 use tempfile::tempdir;
+
+#[test]
+fn watched_paths_only_update_changed_entries_and_keep_existing_video_ids() {
+    let root = tempdir().unwrap();
+    let library = Library::open(&root.path().join("data")).unwrap();
+    let folder = root.path().join("videos");
+    fs::create_dir(&folder).unwrap();
+    let folder = canonical(&folder).unwrap();
+    let existing = folder.join("Existing.mp4");
+    fs::write(&existing, b"initial").unwrap();
+    let grant = library.grant(&folder).unwrap();
+    library.scan(grant, |_| {}).unwrap();
+    let original = library.page(Filter::default()).unwrap().items.remove(0);
+    library.favorite(original.id, true).unwrap();
+    library.metadata(original.id, 12., 640, 480).unwrap();
+    library.cache(original.id, b"cached").unwrap();
+    assert!(library.thumbnail(original.id).unwrap().is_some());
+
+    let added = folder.join("New season");
+    fs::create_dir(&added).unwrap();
+    fs::write(added.join("New clip.mp4"), b"clip").unwrap();
+    fs::write(folder.join("Unreported.mp4"), b"other").unwrap();
+    let outsider = canonical(root.path()).unwrap().join("outside.mp4");
+    fs::write(&outsider, b"outside").unwrap();
+    fs::write(&existing, b"replaced video").unwrap();
+    assert!(library
+        .update_paths(
+            grant,
+            BTreeMap::from([
+                (existing.clone(), false),
+                (added.clone(), true),
+                (outsider, false)
+            ])
+        )
+        .unwrap());
+
+    let page = library
+        .page(Filter {
+            sort: Some("added".into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(page.total, 2);
+    assert_eq!(page.items[0].title, "New clip");
+    assert_eq!(page.items[1].id, original.id);
+    assert!(page.items[1].liked);
+    assert_eq!(
+        (
+            page.items[1].duration,
+            page.items[1].width,
+            page.items[1].height
+        ),
+        (0., 0, 0)
+    );
+    assert!(library.thumbnail(original.id).unwrap().is_none());
+    assert!(!library
+        .update_paths(grant, BTreeMap::from([(existing, false)]))
+        .unwrap());
+
+    fs::remove_file(added.join("New clip.mp4")).unwrap();
+    fs::remove_dir(&added).unwrap();
+    assert!(library
+        .update_paths(grant, BTreeMap::from([(added, false)]))
+        .unwrap());
+    assert_eq!(library.page(Filter::default()).unwrap().total, 1);
+}
 
 #[test]
 fn grants_are_scoped_and_deleting_is_non_destructive() {

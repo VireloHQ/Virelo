@@ -41,6 +41,14 @@ pub fn scan(win: WebviewWindow, ids: Vec<i64>) {
             return;
         };
         for id in ids {
+            if let Err(issue) =
+                win.state::<crate::library_watch::LibraryWatch>()
+                    .watch(&state.library, id, true)
+            {
+                if issue == "watch-missed" {
+                    let _ = win.emit("library-watch-missed", ());
+                }
+            }
             let report = |count: usize| {
                 let _ = win.emit("scan-progress", (id, count));
             };
@@ -111,8 +119,9 @@ pub async fn pick_library(win: WebviewWindow, app: State<'_, App>) -> Result<Opt
     Ok(Some(id))
 }
 #[tauri::command]
-pub async fn remove_folder(app: State<'_, App>, id: i64) -> Result<()> {
-    app.library.remove(id)
+pub async fn remove_folder(win: WebviewWindow, app: State<'_, App>, id: i64) -> Result<()> {
+    win.state::<crate::library_watch::LibraryWatch>()
+        .remove_folder(&app.library, id)
 }
 #[tauri::command]
 pub async fn rename_folder(

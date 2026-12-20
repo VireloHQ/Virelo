@@ -162,8 +162,12 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   const nextClip = 'Second sample';
   await link(media, join(dir, 'Season 1', nextClip + '.mkv'));
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
-  await page.getByRole('button', { name: 'Scan now', exact: true }).click();
   await page.getByRole('button', { name: nextClip, exact: true }).waitFor();
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Home', exact: true }).click();
+  const latest = page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) });
+  await latest.locator('.open-video').first().and(page.getByRole('button', { name: nextClip, exact: true })).waitFor();
+  console.log('PASS a new file in a watched folder appears in Library and Recently added');
+  await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
   await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
   await page.locator('.shell[data-collapsed=false] .sidebar').waitFor();
@@ -236,7 +240,6 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   );
   for (let i = 2; i <= 6; i++) await link(portrait, join(dir, `Portrait ${i}.mkv`));
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
-  await page.getByRole('button', { name: 'Scan now', exact: true }).click();
   await page.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
   const libraryDb = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
   try {
@@ -669,6 +672,9 @@ export async function auditServer(page, root, media) {
       border: getComputedStyle(node).borderTopWidth
     }));
     assert.ok(card.width <= 440 && card.border === '1px');
+    const input = page.getByRole('textbox', { name: 'Server address or WebRTC invitation' });
+    await input.focus();
+    assert.equal(await input.evaluate(node => getComputedStyle(node).outlineOffset), '-2px');
     await page.screenshot({ path: join(root, 'connected-server.png'), animations: 'disabled' });
     await active.locator('button.link').click();
     await full.locator('body[data-seen-desktop-splash]').waitFor();

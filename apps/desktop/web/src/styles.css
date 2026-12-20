@@ -42,10 +42,14 @@ button:disabled {
   opacity: 0.5;
 }
 button:focus-visible,
-.choice:focus-visible,
-input:focus-visible {
+.choice:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
 }
 button svg {
   flex-shrink: 0;

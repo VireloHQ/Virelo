@@ -6,6 +6,7 @@ import {
   ArrowSquareOut,
   ArrowsClockwise,
   BookmarkSimple,
+  CaretRight,
   CheckCircle,
   Desktop,
   FolderPlus,
@@ -116,14 +117,10 @@ export function Connect({ servers }: { servers: ServerList }) {
     return (
       <div className="destination" key={entry.address} data-current={current || undefined}>
         <button className="link" disabled={busy} onClick={() => void connect(entry)}>
-          {peer || current ? (
-            <PlugsConnected />
-          ) : entry.saved ? (
-            <BookmarkSimple />
-          ) : (
-            <ClockCounterClockwise />
-          )}
-          <span>
+          <span className="destination-glyph" aria-hidden="true">
+            {peer || current ? <PlugsConnected /> : entry.saved ? <BookmarkSimple /> : <ClockCounterClockwise />}
+          </span>
+          <span className="destination-identity">
             <strong>
               <bdi>{destinationTitle(entry)}</bdi>
             </strong>
@@ -132,12 +129,14 @@ export function Connect({ servers }: { servers: ServerList }) {
               {entry.lastUsed && !current ? ' · ' + new Date(entry.lastUsed).toLocaleDateString() : ''}
             </small>
           </span>
+          <CaretRight className="destination-open" aria-hidden="true" />
         </button>
         <div className="destination-actions">
           <button
             className="icon"
             disabled={busy}
             aria-label={msg(entry.saved ? 'Rename' : 'Save')}
+            data-tip={msg(entry.saved ? 'Rename' : 'Save')}
             onClick={() => setEditing({ ...entry, label: destinationTitle(entry) })}
           >
             <PencilSimple />
@@ -147,6 +146,7 @@ export function Connect({ servers }: { servers: ServerList }) {
               className="icon"
               disabled={busy}
               aria-label={msg('Disconnect')}
+              data-tip={msg('Disconnect')}
               onClick={() => void servers.disconnect()}
             >
               <SignOut />
@@ -157,6 +157,7 @@ export function Connect({ servers }: { servers: ServerList }) {
               className="icon"
               disabled={busy}
               aria-label={msg('Remove')}
+              data-tip={msg('Remove')}
               onClick={() => servers.remove(entry)}
             >
               <Trash />
@@ -186,7 +187,7 @@ export function Connect({ servers }: { servers: ServerList }) {
         }}
       >
         <div className="server-address-entry">
-          <label htmlFor={addressId}>{msg('Server address')} · {msg('WebRTC invitation or room code')}</label>
+          <label htmlFor={addressId}>{msg('Server address or WebRTC invitation')}</label>
           <input
             id={addressId}
             required
@@ -205,7 +206,7 @@ export function Connect({ servers }: { servers: ServerList }) {
           </button>
         </div>
         {url.trim() && (
-          <>
+          <div className="server-address-details">
             <label>
               {msg('Connection name')}
               <input
@@ -229,7 +230,7 @@ export function Connect({ servers }: { servers: ServerList }) {
               />
               {msg(share ? 'Save this invitation on this device' : 'Save to saved servers')}
             </label>
-          </>
+          </div>
         )}
         {confirm && (
           <p role="alert">

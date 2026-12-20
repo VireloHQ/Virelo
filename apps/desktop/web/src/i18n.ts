@@ -11,6 +11,7 @@ const errors: Record<string, string> = {
   overlap: 'This folder overlaps another library.',
   'no-videos': 'No supported videos were selected.',
   'partial-scan': 'Some files could not be read. Previous entries were kept.',
+  'watch-missed': 'Some folder changes could not be tracked. Run Scan now to catch up.',
   missing: 'The file is unavailable. Check the drive and access permissions.',
   'access-denied': 'The file is unavailable. Check the drive and access permissions.',
   'unsupported-path': 'The file is unavailable. Check the drive and access permissions.',

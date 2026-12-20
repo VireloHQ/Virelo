@@ -64,6 +64,7 @@ const Player = lazy(loadPlayer);
 const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
+const shortsLimitFor = (width: number) => Math.min(64, Math.max(18, Math.ceil(width / 135) + 5));
 const defaultSidebarWidth = (available: number) => (available <= 1000 ? 192 : 226);
 function applySidebarWidth(width: number) {
   document.documentElement.style.setProperty('--desktop-sidebar-width', width + 'px');
@@ -172,10 +173,16 @@ export function App() {
   const shortsSeed = useRef(Math.floor(Date.now() / 86400000)).current;
   const [resume, setResume] = useState<Video[]>([]);
   const [homeShorts, setHomeShorts] = useState<Video[]>([]);
+  const [homeShortsLimit, setHomeShortsLimit] = useState(() => shortsLimitFor(window.innerWidth));
   const [landscapeShorts, setLandscapeShorts] = useState(
     () => localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes'
   );
   const shortsKind = landscapeShorts ? undefined : 'shorts';
+  useEffect(() => {
+    const resize = () => setHomeShortsLimit(limit => Math.max(limit, shortsLimitFor(window.innerWidth)));
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
   const [refresh, setRefresh] = useState(0),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
@@ -370,10 +377,9 @@ export function App() {
     void Promise.all([
       sources(),
       browse && !explorerOverview ? catalog(filter) : null,
-      page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null,
-      page === 'home' ? catalog({ kind: shortsKind, home: true, shorts: true, sort: 'random', seed: shortsSeed, limit: 6 }).catch(() => null) : null
+      page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null
     ])
-      .then(([[folders, playlists], data, recent, shorts]) => {
+      .then(([[folders, playlists], data, recent]) => {
         if (seq !== generation.current) return;
         setSources(folders);
         setLists(playlists);
@@ -383,7 +389,6 @@ export function App() {
         if (page === 'home') {
           setHomeItems(data?.items ?? []);
           setResume(recent?.items ?? []);
-          if (shorts) setHomeShorts(shorts.items);
         }
       })
       .catch(e => {
@@ -398,7 +403,17 @@ export function App() {
     return () => {
       generation.current++;
     };
-  }, [filter, refresh, obscured, page, browse, explorerOverview, fail, shortsKind, shortsSeed]);
+  }, [filter, refresh, obscured, page, browse, explorerOverview, fail]);
+  useEffect(() => {
+    if (page !== 'home' || obscured) return;
+    let current = true;
+    void catalog({
+      kind: shortsKind, home: true, shorts: true, sort: 'random', seed: shortsSeed, limit: homeShortsLimit
+    }).then(({ items }) => {
+      if (current) setHomeShorts(items);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [page, obscured, refresh, shortsKind, shortsSeed, homeShortsLimit]);
   function show(
     videos: Video[],
     index: number,
@@ -505,6 +520,8 @@ export function App() {
     if (issue) fail(issue);
     refreshAll();
   });
+  useEvent('library-changed', refreshAll);
+  useEvent('library-watch-missed', () => fail('watch-missed'));
   useEvent<[number, number, number, number]>('metadata', ([id, duration, width, height]) => {
     const update = (videos: Video[]) => {
       const item = videos.find(video => video.id === id);
