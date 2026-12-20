@@ -391,6 +391,15 @@ export async function auditServer(page, root, media) {
       await full.getByRole('button', { name: 'Sign in', exact: true }).click();
       await full.locator('.topbar-inner').waitFor();
     };
+    const local = full.locator('[data-local-player]');
+    await local.waitFor();
+    assert.deepEqual(
+      await local.evaluate(button => {
+        const style = getComputedStyle(button);
+        return [style.appearance, style.borderTopWidth, style.boxShadow];
+      }),
+      ['none', '0px', 'none']
+    );
     await signIn('viewer');
     await full.goto(origin + '/library');
     await full.locator('.topbar-inner').waitFor();
@@ -409,8 +418,15 @@ export async function auditServer(page, root, media) {
     assert.equal(deniedCommand, true, 'server windows cannot access the local library');
     assert.equal(await page.locator('.connect-view [name=password],.online-dot').count(), 0);
     assert(!(await page.evaluate(pass => JSON.stringify({ ...localStorage }).includes(pass), secret)));
-    const local = full.locator('[data-local-player]');
     await full.locator('.splash-screen').waitFor({ state: 'hidden' });
+    const headerChrome = button => {
+      const style = getComputedStyle(button);
+      return [style.borderRadius, style.borderTopWidth, style.boxShadow, style.justifyContent];
+    };
+    assert.deepEqual(
+      await local.evaluate(headerChrome),
+      await full.locator('.topbar-actions .settings-button').evaluate(headerChrome)
+    );
     await full.locator('.media-card').first().click({ button: 'right' });
     await full.getByRole('menuitem', { name: 'Open details' }).waitFor();
     await full.getByRole('menuitem', { name: 'Add to playlist' }).waitFor();

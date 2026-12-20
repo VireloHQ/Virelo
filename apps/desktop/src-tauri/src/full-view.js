@@ -65,8 +65,12 @@ if (window === window.top) {
     button.onclick = window.__vireloMode.switch;
     const local = document.createElement('button');
     local.type = 'button';
-    local.className = 'icon-button';
+    // Match the ghost icon button rendered by AppNavigation in the server UI.
+    local.className = 'button button--icon-only button--md button--ghost icon-button';
+    local.dataset.slot = 'button';
     local.dataset.localPlayer = '';
+    local.style.appearance = 'none';
+    local.style.border = '0';
     local.onclick = window.__vireloMode.switch;
     local.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3M8 20h8M10 8l4 2.5-4 2.5z"/></svg>';
     function sync() {
