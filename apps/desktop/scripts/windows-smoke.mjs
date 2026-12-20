@@ -355,6 +355,11 @@ try {
   await assertFullPicture(true);
   await theater.and(page.locator('.hidden-transport')).waitFor();
   await assertFullPicture(false);
+  await delay(350);
+  assert.ok(await theater.and(page.locator('.hidden-transport')).isVisible());
+  await page.mouse.move(80, 80);
+  await fullscreen.waitFor();
+  await assertFullPicture(true);
   await page.keyboard.press('Escape');
   await page.waitForFunction(
     ({ trigger, label, width, height }) =>

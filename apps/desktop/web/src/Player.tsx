@@ -254,6 +254,8 @@ export function Player({
     lastNativeRect = useRef<VideoRect>(zero),
     session = useRef(0);
   const restoredTracks = useRef(0);
+  const lastFullscreenPointer = useRef<[number, number] | null>(null);
+  const readingPointer = useRef(false);
   const timer = useRef<number>(0),
     lastSaved = useRef(0),
     statusTimer = useRef(0);
@@ -346,6 +348,21 @@ export function Player({
     setIdle(false);
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setIdle(true), 2500);
+  }
+  function recordFullscreenPointer(point: [number, number] | null, reveal: boolean) {
+    if (!surface.current) return;
+    const previous = lastFullscreenPointer.current;
+    if (previous && point && Math.abs(previous[0] - point[0]) <= 1 &&
+      Math.abs(previous[1] - point[1]) <= 1) return;
+    lastFullscreenPointer.current = point;
+    if (reveal) wake();
+  }
+  function sampleFullscreenPointer(reveal: boolean) {
+    if (readingPointer.current) return;
+    readingPointer.current = true;
+    void invoke<[number, number] | null>('video_pointer')
+      .then(point => recordFullscreenPointer(point, reveal), () => recordFullscreenPointer(null, reveal))
+      .finally(() => { readingPointer.current = false; });
   }
   function toggle(p: Pane) {
     if (mini) onMini(false);
@@ -489,7 +506,10 @@ export function Player({
     }
     void invoke('fullscreen', { active: !full })
       .then(() => {
-        if (!full) setPane(null);
+        if (!full) {
+          setPane(null);
+          if (!shorts) sampleFullscreenPointer(false);
+        }
         setFull(!full);
         wake();
       })
@@ -532,6 +552,11 @@ export function Player({
     return () => scroller.removeEventListener('wheel', wheel);
   }, [shorts, mini, pip, index, pane]);
   function handleInput(input: string) {
+    if (full && !shorts && input === 'move') {
+      // Changing the native window region can report the same cursor position again.
+      sampleFullscreenPointer(true);
+      return;
+    }
     if (mini && input === 'move' && miniMotion.current?.playState !== 'running') setMiniOverlay(true);
     wake();
     if (shorts && !mini && !pip && !pane && (input === 'louder' || input === 'quieter')) {
@@ -1075,7 +1100,11 @@ export function Player({
       data-local-shell={!viewer}
       data-full={full}
       data-actions={overlay}
-      onMouseMove={wake}
+      onMouseMove={event => {
+        if (full && !shorts) {
+          recordFullscreenPointer([event.clientX * devicePixelRatio, event.clientY * devicePixelRatio], true);
+        } else wake();
+      }}
       data-player-ready={ready}
       data-latency={step}
     >
