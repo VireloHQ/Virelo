@@ -1,5 +1,11 @@
 # Player assets
 
+The 1200 × 630 PNG at `/share-cards/virelo-web-v1.png` is the Web player's link
+preview. It uses only the bundled ribbon, Inter, and vector curves.
+Regenerate it from the repository root with `npm run render:og -w apps/web`
+using Playwright Chromium or set `VIRELO_TEST_CHROMIUM` to a Chromium executable.
+The shared player shell never puts media titles, paths or invitation data in the card.
+
 The Web and npm players bundle the same ribbon logo, rasterized from the
 [maintainer-supplied SVG](../../packages/web-ui/assets/virelo-icon.svg) into
 both `web/public` directories. The player also bundles required font/icon
