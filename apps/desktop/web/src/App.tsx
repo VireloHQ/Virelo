@@ -762,12 +762,12 @@ export function App() {
   );
   const videos = !explorerOverview && (
     <>
-      {items.length ? (
+      {page === 'library' && loading ? waiting : items.length ? (
         <Grid {...grid} items={items} list={list} />
       ) : (page !== 'library' || !children.length) && (
         <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
       )}
-      {items.length < total && (
+      {!loading && items.length < total && (
         <button className="btn more" disabled={busy} onClick={() => void more()}>
           {msg('Show more')}
         </button>
@@ -992,7 +992,7 @@ export function App() {
                     {msg('Try again')}
                   </button>
                 </div>
-              ) : loading && items.length === 0 && lists.length === 0 ? (
+              ) : page !== 'library' && loading && items.length === 0 && lists.length === 0 ? (
                 waiting
               ) : noLibrary ? (
                 <Start open={open} add={add} connect={() => go('connect')} />
