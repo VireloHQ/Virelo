@@ -42,6 +42,7 @@ export type Track = { id: number; kind: string; name: string; codec: string; lan
 export type Details = {
   width: number;
   height: number;
+  displayAspect: number;
   tracks: Track[];
   chapters: Array<{ title: string; time: number }>;
   videoCodec: string;

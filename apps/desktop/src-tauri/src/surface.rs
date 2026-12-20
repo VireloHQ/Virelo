@@ -82,7 +82,48 @@ unsafe extern "system" fn surface_input(
     _: usize,
     _: usize,
 ) -> isize {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+    };
     use windows_sys::Win32::UI::{Shell::DefSubclassProc, WindowsAndMessaging::*};
+    static TRACKING: AtomicBool = AtomicBool::new(false);
+    if let Some(win) = INPUT.get() {
+        if matches!(msg, WM_LBUTTONDOWN | WM_LBUTTONUP)
+            && crate::pip::surface_button(
+                win,
+                msg == WM_LBUTTONDOWN,
+                (l as i16) as f64,
+                ((l >> 16) as i16) as f64,
+            )
+        {
+            return 0;
+        }
+        let pip_event = match msg {
+            WM_MOUSEMOVE => Some("move"),
+            WM_MOUSELEAVE => {
+                TRACKING.store(false, Ordering::Relaxed);
+                Some("leave")
+            }
+            WM_RBUTTONUP => Some("settings"),
+            _ => None,
+        };
+        if pip_event.is_some_and(|event| crate::pip::surface_input(win, event)) {
+            if msg == WM_MOUSEMOVE && !TRACKING.swap(true, Ordering::Relaxed) {
+                let mut request = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                if TrackMouseEvent(&mut request) == 0 {
+                    TRACKING.store(false, Ordering::Relaxed);
+                }
+            }
+            return 0;
+        }
+    }
     let event = match msg {
         WM_NCHITTEST => return HTCLIENT as isize,
         WM_LBUTTONUP => "toggle",
@@ -247,7 +288,10 @@ pub struct Surface {
 }
 #[cfg(not(windows))]
 extern "C" {
-    fn surface_new(window: *mut c_void, callback: extern "C" fn(*const std::ffi::c_char)) -> usize;
+    fn surface_new(
+        window: *mut c_void,
+        callback: extern "C" fn(*const std::ffi::c_char, f64, f64),
+    ) -> usize;
     fn surface_place(id: usize, rect: Rect, cutouts: *const Rect, count: usize);
     fn surface_reparent(id: usize, window: *mut c_void) -> bool;
     fn surface_attach(id: usize, mpv: usize, functions: *const usize) -> bool;
@@ -259,10 +303,17 @@ impl Surface {
         use tauri::Emitter;
         static MAIN: std::sync::OnceLock<WebviewWindow> = std::sync::OnceLock::new();
         let _ = MAIN.set(win.clone());
-        extern "C" fn input(event: *const std::ffi::c_char) {
+        extern "C" fn input(event: *const std::ffi::c_char, x: f64, y: f64) {
             let value = unsafe { std::ffi::CStr::from_ptr(event) }.to_string_lossy();
             if let Some(main) = MAIN.get() {
-                let _ = main.emit("native-input", &*value);
+                if matches!(&*value, "press" | "release") {
+                    if !crate::pip::surface_button(main, value == "press", x, y) && value == "press"
+                    {
+                        let _ = main.emit("native-input", "toggle");
+                    }
+                } else if !crate::pip::surface_input(main, &value) && value != "leave" {
+                    let _ = main.emit("native-input", &*value);
+                }
             }
         }
         #[cfg(target_os = "linux")]

@@ -13,7 +13,7 @@
 typedef struct {
     GtkWidget *area, *layer, *host; GdkRectangle box;
     mpv_render_context *ctx;
-    void (*input)(const char *);
+    void (*input)(const char *, double, double);
     int pending;
     gint64 last_move;
     bool software;
@@ -110,8 +110,16 @@ static gboolean paint(GtkWidget *area, cairo_t *cr, gpointer data) {
 static gboolean button(GtkWidget *widget, GdkEventButton *e, gpointer data) {
     Surface *s = data;
     (void)widget;
-    if (e->button == 1) s->input(e->type == GDK_2BUTTON_PRESS ? "fullscreen" : "toggle");
-    if (e->button == 3) s->input("settings");
+    if (e->button == 1) {
+        s->input(e->type == GDK_2BUTTON_PRESS ? "fullscreen" : "press", e->x, e->y);
+    }
+    if (e->button == 3) s->input("settings", e->x, e->y);
+    return TRUE;
+}
+static gboolean release(GtkWidget *widget, GdkEventButton *e, gpointer data) {
+    Surface *s = data;
+    (void)widget;
+    if (e->button == 1) s->input("release", e->x, e->y);
     return TRUE;
 }
 static gboolean motion(GtkWidget *widget, GdkEventMotion *e, gpointer data) {
@@ -119,13 +127,19 @@ static gboolean motion(GtkWidget *widget, GdkEventMotion *e, gpointer data) {
     (void)e;
     (void)widget;
     gint64 now = g_get_monotonic_time();
-    if (now - s->last_move > 120000) {s->last_move = now; s->input("move");}
+    if (now - s->last_move > 120000) {s->last_move = now; s->input("move", e->x, e->y);}
     return TRUE;
+}
+static gboolean leave(GtkWidget *widget, GdkEventCrossing *e, gpointer data) {
+    Surface *s = data;
+    (void)widget; (void)e;
+    s->input("leave", e->x, e->y);
+    return FALSE;
 }
 static gboolean wheel(GtkWidget *widget, GdkEventScroll *e, gpointer data) {
     Surface *s = data;
     (void)widget;
-    s->input(e->direction == GDK_SCROLL_UP || e->delta_y < 0 ? "louder" : "quieter");
+    s->input(e->direction == GDK_SCROLL_UP || e->delta_y < 0 ? "louder" : "quieter", e->x, e->y);
     return TRUE;
 }
 static void layout(GtkWidget *parent, GtkAllocation *allocated, gpointer data){
@@ -135,7 +149,7 @@ static void layout(GtkWidget *parent, GtkAllocation *allocated, gpointer data){
     gtk_widget_size_allocate(s->host,&s->box);
     if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
 }
-uintptr_t surface_new(void *window, void (*callback)(const char *)) {
+uintptr_t surface_new(void *window, void (*callback)(const char *, double, double)) {
     GtkWidget *content = gtk_bin_get_child(GTK_BIN(window));
     if (!content || !GTK_IS_BOX(content)) return 0;
     Surface *s = g_new0(Surface, 1);
@@ -160,9 +174,11 @@ uintptr_t surface_new(void *window, void (*callback)(const char *)) {
     gtk_container_add(GTK_CONTAINER(s->host),s->area);
     gtk_box_pack_end(GTK_BOX(content),s->host,FALSE,FALSE,0);
     g_signal_connect_after(content,"size-allocate",G_CALLBACK(layout),s);
-    gtk_widget_add_events(s->area, GDK_BUTTON_PRESS_MASK|GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK);
+    gtk_widget_add_events(s->area, GDK_BUTTON_PRESS_MASK|GDK_BUTTON_RELEASE_MASK|GDK_POINTER_MOTION_MASK|GDK_SCROLL_MASK|GDK_LEAVE_NOTIFY_MASK);
     g_signal_connect(s->area, "button-press-event", G_CALLBACK(button), s);
+    g_signal_connect(s->area, "button-release-event", G_CALLBACK(release), s);
     g_signal_connect(s->area, "motion-notify-event", G_CALLBACK(motion), s);
+    g_signal_connect(s->area, "leave-notify-event", G_CALLBACK(leave), s);
     g_signal_connect(s->area, "scroll-event", G_CALLBACK(wheel), s);
 
     gtk_widget_hide(s->host);

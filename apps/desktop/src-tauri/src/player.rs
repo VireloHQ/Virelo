@@ -108,6 +108,8 @@ pub enum Action {
     Control(u64, Command),
     Caption(u64, Input, String),
     Close(u64),
+    PipFill(bool),
+    PipOverlay(i32, i32, Option<String>),
     Compact(u64, mpsc::SyncSender<Result<Vec<u8>>>),
     Shutdown,
 }
@@ -140,6 +142,8 @@ impl Player {
                 let mut ready = false;
                 let mut ended = false;
                 let mut paused = false;
+                let mut pip_fill = false;
+                let mut pip_overlay = None::<(i32, i32, String)>;
                 let mut refreshed = Instant::now();
                 let mut origin = Instant::now();
                 let mut seek = None;
@@ -173,6 +177,18 @@ impl Player {
                     let mut changed = cmd.is_some();
                     match cmd {
                         Some(Action::Shutdown) => break,
+                        Some(Action::PipFill(fill)) => {
+                            pip_fill = fill;
+                            if let Some(e) = &engine {
+                                let _ = e.set("panscan", if fill { "1" } else { "0" });
+                            }
+                        }
+                        Some(Action::PipOverlay(width, height, data)) => {
+                            pip_overlay = data.map(|data| (width, height, data));
+                            if let Some(e) = &engine {
+                                e.pip_overlay(pip_overlay.as_ref());
+                            }
+                        }
                         Some(Action::Open(id, input, ext, options)) => {
                             if *wanted.lock().unwrap() != Some(id) {
                                 continue;
@@ -205,6 +221,10 @@ impl Player {
                             let _ = Command::Mute(options.muted).run(mpv);
                             let _ = Command::Hardware(options.hardware.unwrap_or(true)).run(mpv);
                             let _ = Command::Repeat(false).run(mpv);
+                            let _ = mpv.set("panscan", if pip_fill { "1" } else { "0" });
+                            if pip_fill {
+                                mpv.pip_overlay(pip_overlay.as_ref());
+                            }
                             if let Err(e) = mpv.play(input, &ext, options.start.max(0.)) {
                                 fault(id, e);
                                 session = 0;
@@ -306,7 +326,9 @@ impl Player {
                                     }
                                     last_move = Instant::now();
                                 }
-                                let _ = win.emit("native-input", value);
+                                if !crate::pip::surface_input(&win, &value) {
+                                    let _ = win.emit("native-input", value);
+                                }
                             }
                         }
                     }

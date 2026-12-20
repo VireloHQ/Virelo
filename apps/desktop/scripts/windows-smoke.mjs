@@ -332,8 +332,37 @@ try {
   const pipWindow = page.context().waitForEvent('page', { timeout: 20000 });
   await page.getByRole('button', { name: 'Picture in Picture', exact: true }).click();
   const pip = await pipWindow;
+  const pipPlayer = pip.locator('.pip-player');
+  await pipPlayer.waitFor();
   const restore = pip.getByRole('button', { name: 'Restore player' });
-  await restore.waitFor({ timeout: 20000 });
+  await pipPlayer.and(pip.locator('[data-controls-visible="false"]')).waitFor();
+  assert.equal(await pip.locator('footer').count(), 0);
+  assert.equal(await pipPlayer.locator('button').count(), 3);
+  assert.ok(await pipPlayer.locator('button').evaluateAll(buttons =>
+    buttons.every(button => getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)')
+  ));
+  const viewport = () => pip.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const initialPip = await viewport();
+  assert.ok(Math.abs(initialPip.width / initialPip.height - 16 / 9) < 0.02);
+  await pip.mouse.move(18, 18);
+  await pipPlayer.and(pip.locator('[data-controls-visible="true"]')).waitFor();
+  await pip.keyboard.press('Tab');
+  const corner = await pip.locator('.pip-resize').boundingBox();
+  await pip.mouse.move(corner.x + 5, corner.y + 5);
+  await pip.mouse.down();
+  await pip.mouse.move(corner.x + 61, corner.y + 37, { steps: 7 });
+  await pip.mouse.up();
+  await pip.waitForFunction(width => innerWidth > width + 20, initialPip.width);
+  const resizedPip = await viewport();
+  assert.ok(Math.abs(resizedPip.width / resizedPip.height - 16 / 9) < 0.02);
+  const [backBounds, closeBounds, playBounds] = await Promise.all([
+    restore.boundingBox(),
+    pip.getByRole('button', { name: 'Close', exact: true }).boundingBox(),
+    pipPlayer.locator('.pip-play').boundingBox()
+  ]);
+  assert.ok(backBounds.x < 12 && backBounds.y < 12);
+  assert.ok(closeBounds.y < 12 && closeBounds.x + closeBounds.width > resizedPip.width - 12);
+  assert.ok(playBounds.y + playBounds.height > resizedPip.height - 12);
   await delay(700);
   execFileSync(
     'pwsh',
@@ -349,6 +378,7 @@ try {
     ],
     { windowsHide: true, timeout: 25000, stdio: 'inherit' }
   );
+  await pip.mouse.move(18, 18);
   await restore.click();
   await page.locator('.theater[data-pip=false]').waitFor();
   console.log('PASS separate native PiP, restore, sidebar and queue toggles');

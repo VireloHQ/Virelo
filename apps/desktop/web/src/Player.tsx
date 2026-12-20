@@ -84,6 +84,7 @@ const blank: Playing = {
 const empty: Details = {
   width: 0,
   height: 0,
+  displayAspect: 0,
   fps: 0,
   tracks: [],
   chapters: [],
@@ -372,7 +373,7 @@ export function Player({
         await invoke('fullscreen', { active: false });
         setFull(false);
       }
-      await invoke('picture_in_picture', { active: enabled, portrait: details.height > details.width });
+      await invoke('picture_in_picture', { active: enabled, aspect: pipAspect });
       pipActive.current = enabled;
       setPip(enabled);
     } catch {
@@ -389,16 +390,17 @@ export function Player({
     if (!pipActive.current) return;
     if (input === 'close') close();
     if (input === 'restore') void togglePip();
-    if (input === 'mute') mute();
     if (input === 'toggle') togglePlay();
   });
+  const pipAspect = [details.displayAspect, details.width / details.height, item.width / item.height]
+    .find(ratio => Number.isFinite(ratio) && ratio >= 0.2 && ratio <= 5) ?? 16 / 9;
   useEffect(() => {
     if (!pip) return;
-    const sync = () => void invoke('pip_state', { paused: state.paused, muted: state.muted });
+    const sync = () => void invoke('pip_state', { paused: state.paused, aspect: pipAspect });
     sync();
     const timer = setTimeout(sync, 400);
     return () => clearTimeout(timer);
-  }, [pip, state.paused, state.muted]);
+  }, [pip, state.paused, pipAspect]);
   function action(type: string, value: number | boolean | string) {
     void playControl(session.current, type, value).catch(() => flash(msg('Unavailable')));
   }
@@ -679,7 +681,7 @@ export function Player({
     () => () => {
       clearTimeout(timer.current);
       clearTimeout(statusTimer.current);
-      if (pipActive.current) void invoke('picture_in_picture', { active: false, portrait: false });
+      if (pipActive.current) void invoke('picture_in_picture', { active: false });
       void invoke('fullscreen', { active: false });
       void invoke('always_on_top', { active: false });
     },

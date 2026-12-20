@@ -14,7 +14,7 @@
 @interface VireloSurface : NSOpenGLView {
 @public
     mpv_render_context *context;
-    void (*input)(const char *);
+    void (*input)(const char *, double, double);
     atomic_bool pending;
     NSTrackingArea *tracking;
     NSTimeInterval lastMotion;
@@ -24,6 +24,7 @@
 @implementation VireloSurface
 - (BOOL)isOpaque {return YES;}
 - (BOOL)acceptsFirstResponder {return NO;}
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {(void)event; return YES;}
 - (NSView *)hitTest:(NSPoint)point {
     NSPoint local = [self convertPoint:point fromView:self.superview];
     for (NSValue *value in inputCutouts) {
@@ -31,19 +32,27 @@
     }
     return [super hitTest:point];
 }
-- (void)mouseDown:(NSEvent *)event {input(event.clickCount==2 ? "fullscreen" : "toggle");}
-- (void)rightMouseDown:(NSEvent *)event {input("settings");}
+- (void)sendPointer:(const char *)kind event:(NSEvent *)event {
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    input(kind, point.x, self.isFlipped ? point.y : NSHeight(self.bounds) - point.y);
+}
+- (void)mouseDown:(NSEvent *)event {
+    [self sendPointer:(event.clickCount == 2 ? "fullscreen" : "press") event:event];
+}
+- (void)mouseUp:(NSEvent *)event {[self sendPointer:"release" event:event];}
+- (void)rightMouseDown:(NSEvent *)event {input("settings", 0, 0);}
 - (void)scrollWheel:(NSEvent *)event {
-    if (fabs(event.scrollingDeltaY)>0.1) input(event.scrollingDeltaY>0 ? "louder" : "quieter");
+    if (fabs(event.scrollingDeltaY)>0.1) input(event.scrollingDeltaY>0 ? "louder" : "quieter", 0, 0);
 }
 - (void)updateTrackingAreas {
     if(tracking) [self removeTrackingArea:tracking];
-    tracking=[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved|NSTrackingActiveInKeyWindow|NSTrackingInVisibleRect owner:self userInfo:nil];
+    tracking=[[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingMouseMoved|NSTrackingMouseEnteredAndExited|NSTrackingActiveAlways|NSTrackingInVisibleRect owner:self userInfo:nil];
     [self addTrackingArea:tracking];
     [super updateTrackingAreas];
 }
+- (void)mouseExited:(NSEvent *)event { (void)event; input("leave", 0, 0); }
 - (void)mouseMoved:(NSEvent *)event {
-    if (event.timestamp-lastMotion>0.12) {lastMotion=event.timestamp;input("move");}
+    if (event.timestamp-lastMotion>0.12) {lastMotion=event.timestamp;input("move", 0, 0);}
 }
 - (void)drawRect:(NSRect)dirty {
     [self.openGLContext makeCurrentContext];
@@ -71,7 +80,7 @@ static void update(void *data) {
         if (view->context && !view.hidden) [view setNeedsDisplay:YES];
     });
 }
-uintptr_t surface_new(void *window, void (*callback)(const char *)){
+uintptr_t surface_new(void *window, void (*callback)(const char *, double, double)){
     NSWindow *host=(__bridge NSWindow *)window;
     NSOpenGLPixelFormatAttribute attrs[]={NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core,
         NSOpenGLPFAAccelerated,NSOpenGLPFADoubleBuffer,NSOpenGLPFAColorSize,24,0};

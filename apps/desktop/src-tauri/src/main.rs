@@ -55,7 +55,12 @@ fn main_only(
 ) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     move |invoke| {
         let label = invoke.message.webview_ref().label();
-        if label != "main" && !(label == "pip" && invoke.message.command() == "pip_action") {
+        let pip_command = label == "pip"
+            && matches!(
+                invoke.message.command(),
+                "pip_action" | "pip_controls" | "pip_resize" | "pip_pointer_inside"
+            );
+        if label != "main" && !pip_command {
             invoke.resolver.reject("access-denied");
             return true;
         }
@@ -206,6 +211,9 @@ fn main() {
             pip::picture_in_picture,
             pip::pip_action,
             pip::pip_state,
+            pip::pip_controls,
+            pip::pip_resize,
+            pip::pip_pointer_inside,
             fullscreen,
             always_on_top,
             locale,

@@ -162,6 +162,7 @@ pub struct Details {
     chapters: Vec<Chapter>,
     pub width: i64,
     pub height: i64,
+    display_aspect: f64,
     video_codec: String,
     audio_codec: String,
     fps: f64,
@@ -398,6 +399,14 @@ impl Engine {
             chapters,
             width: self.integer("width"),
             height: self.integer("height"),
+            display_aspect: {
+                let height = self.integer("dheight");
+                if height > 0 {
+                    self.integer("dwidth") as f64 / height as f64
+                } else {
+                    0.
+                }
+            },
             video_codec: self.get("video-format"),
             audio_codec: self.get("audio-codec-name"),
             fps: self.seconds("container-fps"),
@@ -420,6 +429,21 @@ impl Engine {
     pub fn stop(&self) {
         self.tickets.clear();
         let _ = self.command(&["stop"]);
+    }
+
+    pub fn pip_overlay(&self, overlay: Option<&(i32, i32, String)>) {
+        if let Some((width, height, drawing)) = overlay {
+            let _ = self.command(&[
+                "osd-overlay",
+                "1",
+                "ass-events",
+                drawing,
+                &width.to_string(),
+                &height.to_string(),
+            ]);
+        } else {
+            let _ = self.command(&["osd-overlay", "1", "none", ""]);
+        }
     }
     pub fn notice(&self) -> Option<Notice> {
         loop {

@@ -95,15 +95,22 @@ try {
   $image.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
   $bright = 0
   $saturated = 0
+  $pipTop = 0
+  $pipBottom = 0
   for ($y = 0; $y -lt $rect.h; $y+=4) {
     for ($x = 0; $x -lt $rect.w; $x+=4) {
       $pixel = $image.GetPixel($x, $y)
       if ($y -ge $headerTop -and $y -lt ($headerTop + 80) -and $x -ge $headerLeft -and
           $x -lt $headerRight -and $pixel.R -gt 170 -and $pixel.G -gt 170 -and $pixel.B -gt 170) { $bright++ }
-      if ([Math]::Abs(([int]$pixel.R) - ([int]$pixel.B)) -gt 135) { $saturated++ }
+      if ([Math]::Abs(([int]$pixel.R) - ([int]$pixel.B)) -gt 135) {
+        $saturated++
+        if ($Pip -and $y -lt 8) { $pipTop++ }
+        if ($Pip -and $y -ge ($rect.h - 8)) { $pipBottom++ }
+      }
     }
   }
   if ((!$Pip -and $bright -lt 5) -or $saturated -lt 500) { throw 'The video or player controls are missing' }
+  if ($Pip -and ($pipTop -lt 8 -or $pipBottom -lt 8)) { throw 'The PiP video does not fill the window' }
   Write-Output 'PASS native picture and header controls'
 } finally {
   $image.Dispose()

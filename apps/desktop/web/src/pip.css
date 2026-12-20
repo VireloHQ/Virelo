@@ -1,5 +1,35 @@
-footer{position:fixed;top:0;inset-inline:0;height:38px;display:flex;align-items:center;padding:0 7px;gap:4px;color:#faf9fc;user-select:none}
-button,.move{display:grid;place-items:center;color:inherit;font-size:19px;border:0;background:transparent;border-radius:7px;height:30px;width:36px;cursor:pointer}
-button:hover{background:#ffffff15}
-.move{cursor:move;flex:1;color:#9999a5}
-.resize{position:fixed;right:0;bottom:0;width:13px;height:13px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 58%,#9999a5 60%,transparent 70%)}
+.pip-player {
+  position: fixed;
+  inset: 0;
+  color: #faf9fc;
+  cursor: move;
+  user-select: none;
+}
+.pip-player button {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+.pip-restore { top: 8px; left: 8px; }
+.pip-close { top: 8px; right: 8px; }
+.pip-play { bottom: 8px; left: calc(50% - 16px); }
+.pip-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #161619 51%, #a5a3ae 53%, #a5a3ae 62%, #161619 64%);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.pip-player[data-controls-visible='false'] :is(button, .pip-resize) {
+  opacity: 0;
+  pointer-events: none;
+}
