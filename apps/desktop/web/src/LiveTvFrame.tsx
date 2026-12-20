@@ -143,7 +143,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
       data-corner={corner}
     >
       <iframe
-        title={msg('Live TV')}
+        aria-label={msg('Live TV')}
         ref={frame}
         className="tv-frame"
         src={src}

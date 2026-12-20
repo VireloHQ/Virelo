@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CompactPlayer } from './CompactPlayer';
 import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
@@ -54,7 +55,7 @@ export type FullPlayback = { key: number; repeat: RepeatMode; automatic: boolean
 type Props = {
   addToPlaylist?: (item: Video) => void;
   onPipChange: (active: boolean) => void;
-  sidebarToggle?: ReactNode;
+  navigationTarget: HTMLElement | null;
   playlistName?: string;
   shorts?: boolean;
   shuffleShorts?: boolean;
@@ -114,7 +115,7 @@ let nextSession = 0;
 export function Player({
   addToPlaylist,
   onPipChange,
-  sidebarToggle,
+  navigationTarget,
   playlistName,
   shorts = false,
   shuffleShorts = false,
@@ -488,6 +489,7 @@ export function Player({
     }
     void invoke('fullscreen', { active: !full })
       .then(() => {
+        if (!full) setPane(null);
         setFull(!full);
         wake();
       })
@@ -841,7 +843,7 @@ export function Player({
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout, Boolean(actions), presentation.fit, zoom, aspect, pipAspect]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, hidden, renderQueue, queueLayout, Boolean(actions), presentation.fit, zoom, aspect, pipAspect]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
@@ -1077,6 +1079,12 @@ export function Player({
       data-player-ready={ready}
       data-latency={step}
     >
+      {navigationTarget && !mini && (!pip || viewer) && !full && createPortal(
+        <button type="button" className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
+          <ArrowLeft />
+        </button>,
+        navigationTarget
+      )}
       {mini ? (
         <CompactPlayer
           overlay={miniOverlay}
@@ -1091,7 +1099,6 @@ export function Player({
         />
       ) : shorts ? (
         <>
-          {!full && <div className="shorts-navigation">{sidebarToggle}</div>}
           <NativeShorts
             items={shortItems}
             index={index}
@@ -1131,11 +1138,7 @@ export function Player({
             openActions(event.clientX, event.clientY);
           }}
         >
-          <header>
-            {!full && sidebarToggle}
-            <button className="icon" onClick={close} data-tip={msg('Back')} aria-label={msg('Back')}>
-              <ArrowLeft />
-            </button>
+          {!full && <header>
             <strong data-tip={item.title}>{item.title}</strong>
             <div className="feedback" role="status">
               {notice || (state.buffering ? msg('Buffering…') : !ready && !error ? msg('Opening…') : '')}
@@ -1159,7 +1162,7 @@ export function Player({
             >
               <ListNumbers />
             </button>
-          </header>
+          </header>}
           <div
             className="video-surface"
             ref={surface}

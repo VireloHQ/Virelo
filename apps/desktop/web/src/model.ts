@@ -12,8 +12,6 @@ export type Video = {
   liked: boolean;
   width: number;
   height: number;
-  hideOnHome?: boolean;
-  hideInShorts?: boolean;
 };
 export type Folder = {
   id: number;

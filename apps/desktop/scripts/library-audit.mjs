@@ -368,15 +368,11 @@ async function auditLibraryPreferences(page) {
   await shortsShelf.waitFor({ state: 'detached' });
   await navigate('Library');
   const portrait = page.getByRole('button', { name: 'Portrait 6', exact: true });
-  const openPortraitMenu = async () => {
-    await portrait.scrollIntoViewIfNeeded();
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    await portrait.click({ button: 'right' });
-  };
-  await openPortraitMenu();
-  await page.getByRole('menuitem', { name: 'Hide from Shorts', exact: true }).click();
-  await openPortraitMenu();
-  await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).waitFor();
+  await portrait.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await portrait.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Play from beginning', exact: true }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: /^(Hide from|Show (on|in)) (Home|Shorts)$/ }).count(), 0);
   await page.keyboard.press('Escape');
   await settings('Shorts');
   await toggle('Show Test clips in Shorts', true);
@@ -408,9 +404,6 @@ async function auditLibraryPreferences(page) {
   await prefs.getByRole('button', { name: 'Reset to default', exact: true }).click();
   await settings('Local folders');
   await toggle('Show Test clips on Home', false);
-  await navigate('Library');
-  await openPortraitMenu();
-  await page.getByRole('menuitem', { name: 'Show in Shorts', exact: true }).click();
   await navigate('Home');
   await page.getByRole('region', { name: 'Shorts titles' }).getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
   console.log('PASS local feed visibility, folder controls and saved sidebar preferences');
@@ -816,7 +809,7 @@ export async function auditController(page, root) {
     await page.keyboard.press('i');
     await page.locator('.player-panel').getByText('1280 × 720', { exact: true }).waitFor();
     await page.locator('.player-panel').getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.screen > header').getByRole('button', { name: 'Back', exact: true }).click();
+    await page.locator('.desktop-window-bar').getByRole('button', { name: 'Back', exact: true }).click();
     await page.locator('.theater').waitFor({ state: 'detached' });
     await full.locator('.detail-actions button').first().waitFor();
     await full.waitForFunction(async id => {
@@ -933,8 +926,8 @@ export async function auditInvitations(page, root) {
   await first.dispose();
   await page.reload();
   await page.locator('.shell').waitFor();
-  if (await page.locator('.top .sidebar-toggle').isVisible())
-    await page.locator('.top .sidebar-toggle').click();
+  const showSidebar = page.locator('.desktop-window-bar').getByRole('button', { name: 'Show sidebar', exact: true });
+  if (await showSidebar.isVisible()) await showSidebar.click();
   await connect();
   await row.getByText('Studio WebRTC', { exact: true }).waitFor();
   assert.doesNotMatch(await row.innerText(), new RegExp(room));

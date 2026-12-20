@@ -1,0 +1,33 @@
+#root { --desktop-titlebar-height: 40px; }
+#root:has(> .theater[data-full=true]:not([hidden])) { --desktop-titlebar-height: 0px; }
+#root:has(> .theater[data-full=true]:not([hidden])) > .desktop-window-bar { display: none; }
+.desktop-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--desktop-titlebar-height);
+  padding-inline-start: 8px;
+  background: #131315;
+  color: var(--text);
+  border-bottom: 1px solid #232326;
+}
+.desktop-window-bar[data-mac=true] { padding-inline-start: 78px; }
+.desktop-window-navigation { display: flex; }
+.desktop-window-navigation:empty { display: none; }
+.desktop-window-bar .icon { width: 32px; height: 32px; font-size: 17px; }
+.desktop-window-brand {
+  height: 32px;
+  gap: 7px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.desktop-window-brand img { width: 18px; height: 18px; }
+.desktop-window-brand:hover { background: var(--control-hover); }
+.desktop-window-drag { flex: 1; align-self: stretch; min-width: 0; }
+.desktop-window-controls { display: flex; align-self: stretch; }
+.desktop-window-controls button { width: 44px; height: 100%; font-size: 14px; }
+.desktop-window-controls button:hover { background: var(--control-hover); }
+.desktop-window-controls .desktop-window-close:hover { background: #aa2835; color: white; }
+.desktop-window-bar button:focus-visible { outline-offset: -2px; }

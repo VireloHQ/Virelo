@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setInteractionModality } from 'react-aria';
 import { LocaleRoot } from '@virelo/web-ui/i18n/LocaleRoot.tsx';
 import { LiveTv } from '@virelo/web-ui/components/LiveTv.tsx';
 import { PlaybackDockContext } from '@virelo/web-ui/components/PlaybackDock.tsx';
@@ -36,9 +37,18 @@ function Tv() {
       if (lang) void setLocale(lang.value, false);
       setLook(normalizeAppearance(appearance));
     }
+    function enter(event: PointerEvent) {
+      // The first hover in the isolated frame can arrive before its first pointermove.
+      if (event.relatedTarget === null && (event.pointerType === 'mouse' || event.pointerType === 'pen'))
+        setInteractionModality('pointer');
+    }
     window.addEventListener('message', receive);
+    document.addEventListener('pointerover', enter, true);
     send('ready');
-    return () => window.removeEventListener('message', receive);
+    return () => {
+      window.removeEventListener('message', receive);
+      document.removeEventListener('pointerover', enter, true);
+    };
   }, []);
   useLayoutEffect(() => {
     for (const [name, value] of Object.entries(appearanceVariables(look.accentColor)))

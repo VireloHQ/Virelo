@@ -237,6 +237,15 @@ fn main() {
             full::close_server,
         ]));
     let context = tauri::generate_context!();
+    #[cfg(target_os = "macos")]
+    let context = {
+        let mut context = context;
+        let window = &mut context.config_mut().app.windows[0];
+        window.decorations = true;
+        window.title_bar_style = tauri::TitleBarStyle::Overlay;
+        window.hidden_title = true;
+        context
+    };
     #[cfg(all(windows, debug_assertions))]
     let context = {
         let mut context = context;

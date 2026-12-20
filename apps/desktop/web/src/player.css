@@ -5,7 +5,6 @@
     visibility:visible;
   }
   .shell[data-collapsed=false] ~ .theater[data-local-shell=true][data-full=false]:not(.mini) { left:var(--desktop-sidebar-width); }
-  .shell[data-collapsed=false] ~ .theater .sidebar-toggle { display:none; }
 }
 .screen { container-type:inline-size; }
 @container (max-width:720px) {
@@ -29,14 +28,14 @@
 .theater {
   overflow: clip;
   position: fixed;
-  inset: 0;
+  inset: var(--desktop-titlebar-height, 0px) 0 0;
   display: flex;
   background: black;
   z-index: 20;
 }
 .theater.app-shell {
   --page:#0d0d0f;
-  --topbar:0px;
+  --topbar:var(--desktop-titlebar-height, 0px);
   --progress-color:var(--accent);
   --favorite:#f19ab2;
   --line-strong:#ffffff1f;
@@ -46,7 +45,6 @@
 .theater.mini.playback-dock[data-minimized=true] {
   display:block;
   --navigation-rail:0px;
-  --topbar:0px;
 }
 .theater.mini:not([data-corner^='top-']) {top:auto;}
 .theater.mini:not([data-corner$='-left']) {left:auto;}
@@ -80,7 +78,7 @@
 .theater.mini .miniplayer-meta {min-width:0;}
 .theater.mini .player-seek {accent-color:var(--accent);}
 .theater .shorts-view {flex:1;min-width:0;background:var(--page);container-type:inline-size;}
-.theater .short-stage {width:min(calc(100dvh * 9 / 16),calc(100% - 160px));}
+.theater .short-stage {width:min(calc((100dvh - var(--topbar)) * 9 / 16),calc(100% - 160px));}
 .theater .short-player {position:relative;width:100%;height:100%;background:#000;}
 .theater .short-player .video-surface {position:absolute;inset:0 0 23px;overflow:hidden;border-radius:14px;}
 .theater .short-player .short-player-controls {position:absolute;color:#fff;}
@@ -90,14 +88,13 @@
   content:"";width:14px;height:16px;border-inline:5px solid currentColor;margin:0 auto 6px;
 }
 .theater .short-info {
-  --short-frame-width:min(calc(100dvh * 9 / 16),calc(100% - 160px));
+  --short-frame-width:min(calc((100dvh - var(--topbar)) * 9 / 16),calc(100% - 160px));
   left:max(14px,calc(50% - var(--short-frame-width) / 2 - min(340px,30vw) - 28px));
   width:min(340px,calc(50% - var(--short-frame-width) / 2 - 42px));
 }
 .theater .short-info h2 {overflow-wrap:anywhere;}
 .theater .short-actions button {justify-content:center;}
 .theater .short-actions .playback-quality-label {font-size:10px;}
-.shorts-navigation {position:absolute;z-index:2;top:12px;left:12px;}
 @media(max-height:570px){
   .theater .short-actions {display:grid;grid-template-columns:repeat(2,54px);gap:4px;right:-122px;width:112px;}
   .theater .short-actions .playback-settings {display:contents;}
@@ -106,8 +103,8 @@
 @media(max-width:1000px) {
   .theater .short-info {left:10px; width:calc(50% - var(--short-frame-width)/2 - 15px);}
   .theater .short-info h2 { font-size:14px; }
-  .theater .short-stage { width:min(calc(100dvh * 9/16),calc(100% - 224px)); }
-  .theater .short-info { --short-frame-width:min(calc(100dvh * 9/16),calc(100% - 224px)); }
+  .theater .short-stage { width:min(calc((100dvh - var(--topbar)) * 9/16),calc(100% - 224px)); }
+  .theater .short-info { --short-frame-width:min(calc((100dvh - var(--topbar)) * 9/16),calc(100% - 224px)); }
 }
 .screen {
   display: grid;
@@ -120,6 +117,18 @@
 .theater[data-full=false] .screen {padding:14px 16px 4px;}
 .theater[data-full=false] .screen .video-surface {border-radius:15px 15px 0 0;}
 .theater[data-full=false] .screen .player {border-radius:0 0 15px 15px;overflow:hidden;}
+.theater[data-full=true] .screen {position:relative;grid-template-rows:minmax(0,1fr);background:#000;}
+.theater[data-full=true] .screen > .player {
+  position:absolute;
+  inset:auto 0 0;
+  z-index:1;
+  overflow:hidden;
+}
+.theater[data-full=true] .screen .player-controls {
+  background:#18181c;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
 .screen > header {grid-row:3;}
 .screen > .video-surface {position:relative;overflow:hidden;grid-row:1;cursor:pointer;}
 .screen > .player {grid-row:2;}
@@ -209,7 +218,6 @@
   accent-color: var(--color-brand);
 }
 .hidden-transport .screen {
-  grid-template-rows: minmax(0,1fr) 0 0;
   cursor: none;
 }
 .hidden-transport .screen > :not(.video-surface) {

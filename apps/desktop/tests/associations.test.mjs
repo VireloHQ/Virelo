@@ -36,7 +36,16 @@ test('privileged capabilities are limited to the local webview', async () => {
   const permissions = JSON.parse(await read('capabilities/desktop.json'));
   assert.deepEqual(permissions.windows, ['main']);
   assert.equal(permissions.remote, undefined);
-  assert.deepEqual(permissions.permissions, ['core:event:allow-listen', 'core:event:allow-unlisten']);
+  assert.deepEqual(permissions.permissions, [
+    'core:event:allow-listen',
+    'core:event:allow-unlisten',
+    'core:window:allow-start-dragging',
+    'core:window:allow-internal-toggle-maximize',
+    'core:window:allow-is-maximized',
+    'core:window:allow-toggle-maximize',
+    'core:window:allow-minimize',
+    'core:window:allow-close'
+  ]);
   const { app } = JSON.parse(await read('tauri.conf.json'));
   assert.doesNotMatch(app.security.csp, /unsafe-eval|file:|https:\/\/\*/);
   assert.equal(app.security.csp.split(';').map(rule => rule.trim()).find(rule => rule.startsWith('frame-src')),

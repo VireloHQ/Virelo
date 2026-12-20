@@ -52,7 +52,7 @@ import { DesktopLibraryView } from './DesktopLibraryView';
 import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
-import icon from '../../src-tauri/icons/128x128.png';
+import { WindowBar } from './WindowBar';
 import { LiveTvFrame } from './LiveTvFrame';
 import { DesktopConfirmation, useDesktopConfirmations } from './DesktopConfirmation';
 import { DesktopSplash } from './DesktopSplash';
@@ -191,6 +191,7 @@ export function App() {
     [search, setSearch] = useState(''),
     [query, setQuery] = useState('');
   const [showing, setShowing] = useState<Showing>();
+  const [windowNavigation, setWindowNavigation] = useState<HTMLDivElement | null>(null);
   const activeLook = showing?.appearance ?? look;
   const [mini, setMini] = useState(false);
   const [tvPlaying, setTvPlaying] = useState(false);
@@ -592,15 +593,9 @@ export function App() {
       .catch(fail);
   }
   async function setFolderVisibility(id: number, surface: VisibilitySurface, hidden: boolean) {
-    await invoke('set_visibility', { target: 'folder', id, surface, hidden });
+    await invoke('set_visibility', { id, surface, hidden });
     setSources(old => old.map(folder => folder.id === id ? { ...folder, [visibilityField[surface]]: hidden } : folder));
     refreshAll();
-  }
-  function setVideoVisibility(video: Video, surface: VisibilitySurface, hidden: boolean) {
-    void invoke('set_visibility', { target: 'video', id: video.id, surface, hidden }).then(() => {
-      setItems(old => old.map(item => item.id === video.id ? { ...item, [visibilityField[surface]]: hidden } : item));
-      if (page === 'home') refreshAll();
-    }).catch(fail);
   }
   function updateSidebar(value: SidebarPreferences) {
     setSidebar(value);
@@ -678,7 +673,7 @@ export function App() {
     })} />;
   }
   function canShowInShorts(video: Video) {
-    return !video.hideInShorts && !sourcesList.find(source => source.id === video.libraryId)?.hideInShorts;
+    return !sourcesList.find(source => source.id === video.libraryId)?.hideInShorts;
   }
   function edit(
     action: 'create' | 'rename' | 'add' | 'remove' | 'delete' | 'replace',
@@ -843,6 +838,12 @@ export function App() {
 
   return (
     <AppearanceContext.Provider value={{ value: activeLook }}>
+      <WindowBar
+        navigationRef={setWindowNavigation}
+        sidebar={obscured && showing?.viewer ? null : sidebarToggle}
+        onHome={() => go('home')}
+        onError={fail}
+      />
       <div
         className="shell app-shell"
         data-collapsed={collapsed}
@@ -851,13 +852,6 @@ export function App() {
         data-mini={(!!showing && mini) || (tvPlaying && page !== 'tv')}
       >
         <aside className="sidebar" id="desktop-sidebar" aria-label={msg('Navigation')} inert={collapsed}>
-          <div className="sidebar-heading">
-            <button className="brand" onClick={() => go('home')}>
-              <img src={icon} alt="" />
-              Virelo
-            </button>
-            {sidebarToggle}
-          </div>
           <nav>
             {sidebar.items.filter(item => item.visible).map(({ id }) => {
               const [label, Icon] = sidebarEntries[id];
@@ -943,7 +937,6 @@ export function App() {
         />
         <div className="workspace">
           <div className="top">
-            {collapsed && sidebarToggle}
             <div className="search-bar">
               <MagnifyingGlass />
               <input
@@ -1186,7 +1179,7 @@ export function App() {
             shorts={showing.shorts}
             shuffleShorts={showing.shuffleShorts}
             addToPlaylist={!showing.viewer ? video => setDialog({ kind: 'pick', video }) : undefined}
-            sidebarToggle={!showing.viewer ? sidebarToggle : null}
+            navigationTarget={windowNavigation}
             playlistName={showing.sourcePlaylist === active?.id ? active?.name : undefined}
             onSaveQueue={
               !showing.viewer && showing.items.every(item => item.id > 0)
@@ -1301,16 +1294,6 @@ export function App() {
                 playShorts(queue, queue.findIndex(video => video.id === context.video.id));
               }
             }] : []),
-            {
-              label: msg(context.video.hideOnHome ? 'Show on Home' : 'Hide from Home'),
-              icon: context.video.hideOnHome ? <Eye /> : <EyeSlash />,
-              action: () => setVideoVisibility(context.video, 'home', !context.video.hideOnHome)
-            },
-            {
-              label: msg(context.video.hideInShorts ? 'Show in Shorts' : 'Hide from Shorts'),
-              icon: context.video.hideInShorts ? <Eye /> : <EyeSlash />,
-              action: () => setVideoVisibility(context.video, 'shorts', !context.video.hideInShorts)
-            },
             ...(active
               ? [
                   {

@@ -47,6 +47,12 @@ export async function auditLiveTv(page, root) {
   const tv = page.frameLocator('.tv-frame');
   const addPlaylist = tv.getByRole('button', { name: 'Add playlist', exact: true });
   assert.equal(await addPlaylist.evaluate(button => getComputedStyle(button).borderTopLeftRadius), '10px');
+  await addPlaylist.hover();
+  const tooltip = tv.getByRole('tooltip', { name: 'Add playlist', exact: true });
+  await tooltip.locator('[data-slot="overlay-arrow"]').waitFor();
+  const [buttonBox, tipBox] = await Promise.all([addPlaylist.boundingBox(), tooltip.boundingBox()]);
+  assert.ok(tipBox.x < buttonBox.x + buttonBox.width && tipBox.x + tipBox.width > buttonBox.x);
+  assert.ok(tipBox.y + tipBox.height <= buttonBox.y + 1 || tipBox.y >= buttonBox.y + buttonBox.height - 1);
   await addPlaylist.click();
   const add = tv.getByRole('form', { name: 'Add playlist', exact: true });
   await add.getByRole('button', { name: 'Paste text', exact: true }).click();

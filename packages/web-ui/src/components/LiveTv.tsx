@@ -9,6 +9,7 @@ import { Select } from './Select';
 import { LiveTvPlayback } from './LiveTvPlayback';
 import { PlayerActionMenu } from './PlayerActionMenu';
 import { MediaEmptyState } from './MediaEmptyState';
+import { ControlTooltip } from './TooltipButton';
 import { usePlaybackDock } from './PlaybackDock';
 import { useIptvChecks } from '../hooks/useIptvChecks';
 import { useCompactDialog } from '../hooks/useCompactDialog';
@@ -207,10 +208,12 @@ export function LiveTv({service,settingsLink}:{service:LiveTvService;settingsLin
     {!minimized && <header className="content-heading">
       <div><h1>{t("Live TV")}</h1><p>{t("Watch channels from your own M3U or M3U8 playlists.")}</p>
         {settingsLink&&<div className="live-tv-settings-link">{settingsLink}</div>}</div>
-      {canAdd && <Button ref={importTrigger} variant="secondary" aria-expanded={adding}
-        aria-haspopup={compact?'dialog':undefined} aria-controls={adding?importId:undefined} onPress={() => changeAdding(!adding)}>
-        <Plus size={18} aria-hidden="true"/>{t("Add playlist")}
-      </Button>}
+      {canAdd && <ControlTooltip tooltip={t("Add playlist")} isDisabled={adding}>
+        <Button ref={importTrigger} variant="secondary" aria-expanded={adding}
+          aria-haspopup={compact?'dialog':undefined} aria-controls={adding?importId:undefined} onPress={() => changeAdding(!adding)}>
+          <Plus size={18} aria-hidden="true"/>{t("Add playlist")}
+        </Button>
+      </ControlTooltip>}
     </header>}
     <div className="live-tv-body">
     {!minimized && adding && <PlaylistImport id={importId} compact={compact} pending={add.isPending} error={add.error}

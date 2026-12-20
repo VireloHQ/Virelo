@@ -170,12 +170,11 @@ pub async fn catalog(app: State<'_, App>, filter: Filter) -> Result<Page> {
 #[tauri::command]
 pub async fn set_visibility(
     app: State<'_, App>,
-    target: VisibilityTarget,
     id: i64,
     surface: VisibilitySurface,
     hidden: bool,
 ) -> Result<()> {
-    app.library.set_visibility(target, id, surface, hidden)
+    app.library.set_visibility(id, surface, hidden)
 }
 #[tauri::command]
 pub async fn favorite(app: State<'_, App>, id: i64, liked: bool) -> Result<()> {

@@ -6,7 +6,7 @@ const menuSelector = [
   '.media-context-menu',
   '.context-playlist-panel'
 ].join(',');
-const selector = menuSelector + ',.desktop-tip';
+const selector = menuSelector + ',.desktop-tip,.theater[data-full=true] .screen > .player';
 
 // The native surface is above the WebView. Expose only the DOM popover's
 // rounded bounds while the rest of the video keeps rendering in place.

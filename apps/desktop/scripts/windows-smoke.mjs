@@ -211,8 +211,6 @@ try {
   };
   await openAudio();
   await assertNativePopover(audioMenu, 'native-audio');
-  await nativePlacement.evaluate(probe => probe.restore());
-  await nativePlacement.dispose();
   await audioMenu.locator('button[aria-pressed]').nth(1).click();
   await openAudio();
   await audioMenu.locator('button[aria-pressed]').nth(1).and(audioMenu.locator('button[aria-pressed="true"]')).waitFor();
@@ -305,13 +303,28 @@ try {
     'expand and close align to the top corners'
   );
   // On small displays the default layout starts with the sidebar collapsed.
-  const showSidebar = page.locator('.top').getByRole('button', { name: 'Show sidebar', exact: true });
+  const windowBar = page.locator('.desktop-window-bar');
+  const showSidebar = windowBar.getByRole('button', { name: 'Show sidebar', exact: true });
   if (await showSidebar.isVisible()) await showSidebar.click();
   await page.locator('.sidebar nav button').nth(1).click();
   await compact.hover();
   await compact.locator('.miniplayer-expand').click();
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
   const original = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await windowBar.getByRole('button', { name: 'Maximize window', exact: true }).click();
+  await windowBar.getByRole('button', { name: 'Restore window', exact: true }).click();
+  await windowBar.getByRole('button', { name: 'Maximize window', exact: true }).waitFor();
+  await page.waitForFunction(({ width,height }) => innerWidth === width && innerHeight === height, original);
+  await windowBar.getByRole('button', { name: 'Back', exact: true }).waitFor();
+  const footer = page.locator('.screen > header');
+  const frame = await picture.boundingBox();
+  assert.ok((await footer.boundingBox()).y >= frame.y + frame.height);
+  // Leave enough playback time to observe the idle controls on slow runners.
+  await picture.focus();
+  await page.keyboard.press('0');
+  await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) < 3);
+  const play = page.locator('.player-transport').getByRole('button', { name: 'Play', exact: true });
+  if (await play.isVisible()) await play.click();
   const fullscreen = page.locator(
     '.player-tools > button:is([aria-label="Fullscreen"],[aria-label="Exit fullscreen"])'
   );
@@ -325,16 +338,38 @@ try {
       innerHeight === screen.height,
     { trigger: await fullscreen.elementHandle(), label: enterLabel }
   );
+  await windowBar.waitFor({ state: 'hidden' });
+  await footer.waitFor({ state: 'detached' });
+  async function assertFullPicture(controlsVisible) {
+    await page.waitForFunction(({ probe, controlsVisible }) => {
+      const placement = probe.applied;
+      if (!placement) return false;
+      const { rect, cutouts } = placement;
+      const fillsViewport = rect.x === 0 && rect.y === 0 &&
+        rect.width === Math.round(innerWidth * devicePixelRatio) &&
+        rect.height === Math.round(innerHeight * devicePixelRatio);
+      const bottomControls = cutouts.some(hole => hole.width === rect.width && hole.y + hole.height === rect.height);
+      return fillsViewport && (controlsVisible ? bottomControls : cutouts.length === 0);
+    }, { probe: nativePlacement, controlsVisible });
+  }
+  await assertFullPicture(true);
+  await theater.and(page.locator('.hidden-transport')).waitFor();
+  await assertFullPicture(false);
   await page.keyboard.press('Escape');
   await page.waitForFunction(
     ({ trigger, label, width, height }) =>
       trigger.getAttribute('aria-label') === label && innerWidth === width && innerHeight === height,
     { trigger: await fullscreen.elementHandle(), label: enterLabel, ...original }
   );
+  await windowBar.waitFor();
+  await footer.waitFor();
+  await nativePlacement.evaluate(probe => probe.restore());
+  await nativePlacement.dispose();
+  console.log('PASS window bar controls and full-size native picture with no fullscreen title bars');
   await page.getByRole('button', { name: 'Hide queue', exact: true }).click();
   await page.locator('.playback-queue').waitFor({ state: 'detached' });
   await page.locator('.shell[data-collapsed=true]').waitFor();
-  await theater.getByRole('button', { name: 'Show sidebar', exact: true }).click();
+  await showSidebar.click();
   await page.locator('.shell[data-collapsed=false]').waitFor();
   await page.locator('.shell').evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
   const sidebarWidth = () => page.locator('#desktop-sidebar').evaluate(el => el.offsetWidth);

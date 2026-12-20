@@ -76,20 +76,12 @@ pub struct Video {
     pub liked: bool,
     pub width: i64,
     pub height: i64,
-    #[serde(flatten)]
-    pub visibility: Visibility,
 }
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Visibility {
     pub hide_on_home: bool,
     pub hide_in_shorts: bool,
-}
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum VisibilityTarget {
-    Folder,
-    Video,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,7 +241,6 @@ impl Library {
           CREATE INDEX IF NOT EXISTS video_played ON videos(played DESC);
           CREATE TABLE IF NOT EXISTS folder_visibility(id INTEGER PRIMARY KEY REFERENCES folders ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS folder_labels(owner INTEGER REFERENCES folders ON DELETE CASCADE, folder TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY(owner,folder));
-          CREATE TABLE IF NOT EXISTS video_visibility(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS file_positions(key BLOB PRIMARY KEY,position REAL NOT NULL,duration REAL NOT NULL,played INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS covers(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, content BLOB NOT NULL);
           CREATE TRIGGER IF NOT EXISTS invalidate_cover AFTER UPDATE OF bytes,modified ON videos
@@ -309,7 +300,6 @@ impl Library {
                 liked: false,
                 width: 0,
                 height: 0,
-                visibility: Visibility::default(),
             };
             session.files.insert(id, (file, item.clone()));
             list.push(item);
@@ -690,12 +680,12 @@ impl Library {
             ("", "?3 IS NULL")
         };
         let home = if filter.home {
-            " AND coalesce(vp.hide_home,0)=0 AND coalesce(fp.hide_home,0)=0"
+            " AND coalesce(fp.hide_home,0)=0"
         } else {
             ""
         };
         let shorts = if filter.shorts || filter.kind.as_deref() == Some("shorts") {
-            " AND coalesce(vp.hide_shorts,0)=0 AND coalesce(fp.hide_shorts,0)=0"
+            " AND coalesce(fp.hide_shorts,0)=0"
         } else {
             ""
         };
@@ -706,7 +696,6 @@ impl Library {
         };
         let from = format!(
             r"videos v {playlist_join}
-            LEFT JOIN video_visibility vp ON vp.id=v.id
             LEFT JOIN folder_visibility fp ON fp.id=v.owner
             WHERE {playlist_filter} AND (?1 IS NULL OR v.owner=?1)
             AND (?2='%%' OR v.title LIKE ?2 ESCAPE '\' OR v.folder LIKE ?2 ESCAPE '\')
@@ -727,7 +716,7 @@ impl Library {
                 |r| r.get::<_, i64>(0),
             )
             .map_err(err)?;
-        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file,coalesce(vp.hide_home,0),coalesce(vp.hide_shorts,0) FROM {from} ORDER BY {order},v.id LIMIT ?6 OFFSET ?7")).map_err(err)?;
+        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file FROM {from} ORDER BY {order},v.id LIMIT ?6 OFFSET ?7")).map_err(err)?;
         let items = query
             .query_map(
                 params![
@@ -749,17 +738,7 @@ impl Library {
             total: total as usize,
         })
     }
-    pub fn set_visibility(
-        &self,
-        target: VisibilityTarget,
-        id: i64,
-        surface: VisibilitySurface,
-        hidden: bool,
-    ) -> Result<()> {
-        let (source, table) = match target {
-            VisibilityTarget::Folder => ("folders", "folder_visibility"),
-            VisibilityTarget::Video => ("videos", "video_visibility"),
-        };
+    pub fn set_visibility(&self, id: i64, surface: VisibilitySurface, hidden: bool) -> Result<()> {
         let field = match surface {
             VisibilitySurface::Home => "hide_home",
             VisibilitySurface::Shorts => "hide_shorts",
@@ -768,7 +747,7 @@ impl Library {
             .db()?
             .execute(
                 &format!(
-                    "INSERT INTO {table}(id,{field}) SELECT id,?2 FROM {source} WHERE id=?1
+                    "INSERT INTO folder_visibility(id,{field}) SELECT id,?2 FROM folders WHERE id=?1
                 ON CONFLICT(id) DO UPDATE SET {field}=excluded.{field}"
                 ),
                 params![id, hidden],
@@ -949,9 +928,5 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Video> {
         width: r.get(10)?,
         height: r.get(11)?,
         filename: label(Path::new(&r.get::<_, String>(12)?)),
-        visibility: Visibility {
-            hide_on_home: r.get(13)?,
-            hide_in_shorts: r.get(14)?,
-        },
     })
 }

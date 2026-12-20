@@ -145,7 +145,7 @@ fn individual_files_are_never_indexed_implicitly() {
 }
 
 #[test]
-fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
+fn only_folder_visibility_filters_home_and_shorts() {
     let root = tempdir().unwrap();
     let data = root.path().join("data");
     let library = Library::open(&data).unwrap();
@@ -169,36 +169,20 @@ fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
         ids.push((id, video));
     }
     library
-        .set_visibility(
-            VisibilityTarget::Folder,
-            ids[0].0,
-            VisibilitySurface::Shorts,
-            true,
-        )
+        .set_visibility(ids[0].0, VisibilitySurface::Shorts, true)
         .unwrap();
-    library
-        .set_visibility(
-            VisibilityTarget::Video,
-            ids[1].1,
-            VisibilitySurface::Home,
-            true,
-        )
+    let legacy = rusqlite::Connection::open(data.join("desktop.sqlite")).unwrap();
+    legacy.execute_batch(
+        "CREATE TABLE video_visibility(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE,
+         hide_home INTEGER NOT NULL, hide_shorts INTEGER NOT NULL);"
+    )
         .unwrap();
-    library
-        .set_visibility(
-            VisibilityTarget::Video,
-            ids[1].1,
-            VisibilitySurface::Shorts,
-            true,
-        )
+    legacy
+        .execute("INSERT INTO video_visibility VALUES (?1,1,1)", [ids[1].1])
         .unwrap();
+    drop(legacy);
     library
-        .set_visibility(
-            VisibilityTarget::Folder,
-            ids[2].0,
-            VisibilitySurface::Home,
-            true,
-        )
+        .set_visibility(ids[2].0, VisibilitySurface::Home, true)
         .unwrap();
     library.scan(ids[1].0, |_| {}).unwrap();
     drop(library);
@@ -215,6 +199,7 @@ fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
         Filter {
             home: true,
             kind: Some("resume".into()),
+            sort: Some("name".into()),
             limit: Some(1),
             ..Default::default()
         },
@@ -223,18 +208,20 @@ fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
     check(
         Filter {
             kind: Some("shorts".into()),
+            sort: Some("name".into()),
             limit: Some(1),
             ..Default::default()
         },
-        [ids[2].1],
+        [ids[1].1],
     );
     check(
         Filter {
             shorts: true,
+            sort: Some("name".into()),
             limit: Some(1),
             ..Default::default()
         },
-        [ids[2].1],
+        [ids[1].1],
     );
     assert_eq!(
         library
@@ -245,29 +232,12 @@ fn hidden_videos_are_filtered_before_home_and_shorts_are_paginated() {
             })
             .unwrap()
             .total,
-        0
+        1
     );
     assert_eq!(library.page(Filter::default()).unwrap().total, 3);
-    library
-        .set_visibility(
-            VisibilityTarget::Video,
-            ids[1].1,
-            VisibilitySurface::Shorts,
-            false,
-        )
-        .unwrap();
-    check(
-        Filter {
-            shorts: true,
-            sort: Some("name".into()),
-            limit: Some(1),
-            ..Default::default()
-        },
-        [ids[1].1],
-    );
     assert!(library.folders().unwrap()[0].visibility.hide_in_shorts);
     assert!(library
-        .set_visibility(VisibilityTarget::Video, -1, VisibilitySurface::Home, true)
+        .set_visibility(-1, VisibilitySurface::Home, true)
         .is_err());
 }
 
