@@ -150,7 +150,7 @@ pub async fn sources(app: State<'_, App>) -> Result<(Vec<Folder>, Vec<Playlist>)
     Ok((app.library.folders()?, app.library.playlists()?))
 }
 #[tauri::command]
-pub async fn subfolders(app: State<'_, App>, id: i64) -> Result<Vec<Entry>> {
+pub async fn subfolders(app: State<'_, App>, id: Option<i64>) -> Result<Vec<Entry>> {
     app.library.entries(id)
 }
 #[tauri::command]

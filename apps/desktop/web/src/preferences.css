@@ -72,7 +72,7 @@
   height: 1px;
   transform-origin: top;
   background: var(--surface-3);
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--text-muted);
 }
 .prefs .settings-content {
   min-width: 0;

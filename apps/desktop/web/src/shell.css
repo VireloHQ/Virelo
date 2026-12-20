@@ -104,11 +104,11 @@
 }
 .sidebar nav [aria-current='page'],
 .sidebar nav [aria-current='page']:hover {
-  background: #26222f;
-  color: var(--accent);
+  background: #25252a;
+  color: var(--text);
 }
 .sidebar nav [aria-current='location'] {
-  color: var(--accent);
+  color: var(--text);
 }
 .sidebar nav button span {
   white-space: nowrap;
@@ -152,7 +152,6 @@
 .sidebar-folders-toggle svg { width: 12px; height: 12px; transition: transform var(--dur-micro) var(--ease-out); }
 .sidebar-folders-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
 .sidebar nav[hidden] { display: none; }
-.library-roots h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .muted-action {
   font-size: 13px;
   color: #a09fae;
@@ -190,9 +189,14 @@
   min-width: 0;
   max-width: min(25%, 220px);
   min-height: 38px;
-  color: var(--accent);
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
   font-size: 13px;
 }
+.top .resume-server:hover { background: #2c2c33; }
+.top .resume-server svg { width: 17px; height: 17px; color: var(--text-muted); }
 .top .resume-server bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top .open svg {
   font-size: 18px;

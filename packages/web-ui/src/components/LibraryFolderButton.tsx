@@ -8,13 +8,16 @@ import type { Library } from '@edition/types';
 import type { ContextMenuPosition } from '../utils/context-menu';
 import { libraryName } from '@virelo/core/library-names';
 import { ConfirmationDialog } from './ConfirmationDialog';
-import { PlayerActionMenu } from './PlayerActionMenu';
+import { PlayerActionMenu, type PlayerAction } from './PlayerActionMenu';
 import './LibraryFolderButton.css';
 
-export function LibraryFolderButton({library,folder='',label,active=false,crumb=false,canRename,onClick,children}:{
+export interface LibraryFolderButtonProps {
   library:Library;folder?:string;label:string;active?:boolean;crumb?:boolean;canRename:boolean;onClick:()=>void;children?:ReactNode;
-}) {
+  actions?:PlayerAction[];
+}
+export function LibraryFolderButton({library,folder='',label,active=false,crumb=false,canRename,onClick,children,actions}:LibraryFolderButtonProps) {
   useLocale();
+  const hasMenu=canRename||Boolean(actions?.length);
   const targetName=folder?library.label+' / '+label:label;
   const returnFocus=useRef<HTMLElement|null>(null);
   const [menu,setMenu]=useState<{position:ContextMenuPosition;trigger:HTMLElement}|null>(null);
@@ -49,15 +52,15 @@ export function LibraryFolderButton({library,folder='',label,active=false,crumb=
     requestAnimationFrame(()=>{if(returnFocus.current?.isConnected)returnFocus.current.focus({preventScroll:true});});
   };
   return <>
-    <span className="folder-control" data-rename={canRename||undefined}>
+    <span className="folder-control" data-rename={hasMenu||undefined}>
       <button type="button" className={'folder-chip'+(active?' active':'')+(crumb?' crumb':'')} data-holding={holding||undefined}
-        aria-haspopup={canRename?'menu':undefined} aria-expanded={canRename?Boolean(menu):undefined}
+        aria-haspopup={hasMenu?'menu':undefined} aria-expanded={hasMenu?Boolean(menu):undefined}
         onClick={event=>{if(suppressClick.current&&event.detail!==0){event.preventDefault();suppressClick.current=false;return;}suppressClick.current=false;onClick();}}
         onPointerDown={event=>{
           if(!event.isPrimary){suppressClick.current=true;stopPress();return;}
           suppressClick.current=false;
           stopPress();
-          if(!canRename||event.pointerType!=='touch'&&event.pointerType!=='pen')return;
+          if(!hasMenu||event.pointerType!=='touch'&&event.pointerType!=='pen')return;
           if(event.button!==0)return;
           const trigger=event.currentTarget,x=event.clientX,y=event.clientY;
           press.current={id:event.pointerId,x,y,timer:window.setTimeout(()=>{suppressClick.current=true;guardRelease();stopPress();open(trigger,{x,y});},520)};
@@ -67,13 +70,13 @@ export function LibraryFolderButton({library,folder='',label,active=false,crumb=
         onPointerUp={stopPress}
         onPointerCancel={()=>{if(press.current)suppressClick.current=true;stopPress();}}
         onPointerLeave={()=>{if(press.current){suppressClick.current=true;stopPress();}}}
-        onContextMenu={canRename?event=>{event.preventDefault();event.stopPropagation();if(menu)return;if(press.current){suppressClick.current=true;guardRelease();}stopPress();const keyboard=event.clientX===0&&event.clientY===0;open(event.currentTarget,keyboard?undefined:{x:event.clientX,y:event.clientY},keyboard);}:undefined}
-        onKeyDown={canRename?event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();event.stopPropagation();open(event.currentTarget,undefined,true);}}:undefined}>
+        onContextMenu={hasMenu?event=>{event.preventDefault();event.stopPropagation();if(menu)return;if(press.current){suppressClick.current=true;guardRelease();}stopPress();const keyboard=event.clientX===0&&event.clientY===0;open(event.currentTarget,keyboard?undefined:{x:event.clientX,y:event.clientY},keyboard);}:undefined}
+        onKeyDown={hasMenu?event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();event.stopPropagation();open(event.currentTarget,undefined,true);}}:undefined}>
         {children??label}
       </button>
     </span>
     {menu&&<PlayerActionMenu position={menu.position} label={t('{value0} actions',{value0:targetName})} returnFocus={menu.trigger} onClose={()=>setMenu(null)}
-      actions={[{label:t('Rename'),icon:<PencilSimple/>,action:()=>setEditing(menu.position.keyboard?'keyboard':'pointer')}]}/>}
+      actions={actions??[{label:t('Rename'),icon:<PencilSimple/>,action:()=>setEditing(menu.position.keyboard?'keyboard':'pointer')}]}/>}
     {editing&&<LibraryNameDialog library={library} folder={folder} label={label} mode={editing} onClose={close}/>}
   </>;
 }

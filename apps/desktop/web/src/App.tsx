@@ -34,7 +34,9 @@ import {
 } from './model';
 import { Art, Grid, Start, CollectionHeader, Empty, Shelf, VideoShelf } from './Library';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
-import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { PlayerActionMenu, type PlayerAction } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { LibraryFolderButton, type LibraryFolderButtonProps } from '@virelo/web-ui/components/LibraryFolderButton.tsx';
+import { useLibraryHistory } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { t } from '@edition/i18n';
 import { ExplorerDivider } from '@virelo/web-ui/components/ExplorerDivider.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
@@ -46,6 +48,7 @@ import { destinationTitle } from './connections';
 import type { FullPlayback } from './Player';
 import { folderDisplayName, libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
 import { FolderNameDialog } from './FolderNameDialog';
+import { DesktopLibraryView } from './DesktopLibraryView';
 import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
@@ -144,16 +147,19 @@ export function App() {
   const locale = useLocale();
   const previews = usePreviewEnabled();
   const includeSubfolders = useLibraryLayout(state => state.includeSubfolders);
+  const layout = useLibraryLayout(state => state.layout);
   const [look, setLook] = useState(appearance);
   const [page, setPage] = useState<Route>('home'),
-    [folder, setFolder] = useState<number>(),
     [playlist, setPlaylist] = useState<number>();
   const [sourcesList, setSources] = useState<Folder[]>([]),
     [lists, setLists] = useState<Playlist[]>([]);
   const [sidebar, setSidebar] = useState(readSidebar);
   const [foldersOpen, setFoldersOpen] = useState(() => localStorage.getItem('virelo.desktop.folders-open') !== 'no');
   const [settingsSection, setSettingsSection] = useState('appearance');
-  const [directory, setDirectory] = useState<string>();
+  const navigation = useLibraryHistory(sourcesList);
+  const folder = page === 'library' ? navigation.location.libraryId ?? undefined : undefined;
+  const directory = page === 'library' ? navigation.location.folder ?? undefined : undefined;
+  const librarySources = useMemo(() => sourcesList.map(source => ({ ...source, label: source.name })), [sourcesList]);
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
     [total, setTotal] = useState(0);
@@ -250,15 +256,13 @@ export function App() {
     for (const [name, value] of Object.entries(appearanceVariables(activeLook.accentColor)))
       document.documentElement.style.setProperty(name, value);
   }, [activeLook]);
-  function go(route: Route, id?: number) {
+  function go(route: Route, id?: number, path: string | null = null) {
     if (obscured && !showing?.viewer) setMini(true);
     setContext(undefined);
     setFolderContext(undefined);
-    setDirectory(undefined);
-    setTree([]);
     setNotice('');
     setPage(route);
-    setFolder(route === 'library' ? id : undefined);
+    if (route === 'library') navigation.goTo({ libraryId: id ?? null, folder: path });
     setPlaylist(route === 'playlists' ? id : undefined);
     setSearch('');
     setQuery('');
@@ -278,17 +282,21 @@ export function App() {
     setDialog(undefined);
     setContext(undefined);
   }, fail);
+  const activeServerName = servers.active && (
+    servers.active.label || (servers.active.address.includes('#') ? 'WebRTC' : destinationTitle(servers.active))
+  );
   useEvent('server-parked', () => {
     if (page === 'connect' || page === 'server') go('home');
   });
   const kind = page === 'favorites' ? 'favorites' : page === 'history' ? 'history' : undefined;
   const browse = page === 'home' || page === 'library' || !!kind || !!playlist;
+  const explorerOverview = page === 'library' && layout === 'explorer' && folder === undefined && !query;
   const filter: Filter = useMemo(
     () => ({
       kind,
-      folder,
+      folder: query ? undefined : folder,
       playlist,
-      directory: page === 'library' && folder != null ? directory ?? '' : undefined,
+      directory: page === 'library' && !query ? directory ?? (folder === undefined ? undefined : '') : undefined,
       recursive: includeSubfolders,
       search: query,
       home: page === 'home',
@@ -298,17 +306,15 @@ export function App() {
     [kind, folder, playlist, directory, query, page, sort, includeSubfolders]
   );
   const active = lists.find(l => l.id === playlist);
-  const library = sourcesList.find(l => l.id === folder);
+  const library = librarySources.find(l => l.id === folder);
   const children = useMemo(
-    () => (folder ? libraryFolderChildren(tree, sourcesList, folder, directory ?? null)
-      .map(child => ({ ...child, name: folderDisplayName(library, child.folder, child.name) }))
-      .sort((a, b) => a.name.localeCompare(b.name)) : []),
-    [folder, tree, sourcesList, directory, library]
+    () => libraryFolderChildren(tree, librarySources, folder ?? null, directory ?? null),
+    [folder, tree, librarySources, directory]
   );
   useEffect(() => {
-    if (!folder) return;
+    if (page !== 'library') return;
     let current = true;
-    void invoke<FolderEntry[]>('subfolders', { id: folder })
+    void invoke<FolderEntry[]>('subfolders')
       .then(rows => {
         if (current) setTree(rows);
       })
@@ -318,7 +324,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, [folder, refresh, fail]);
+  }, [page, refresh, fail]);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 155);
     return () => clearTimeout(timer);
@@ -330,7 +336,7 @@ export function App() {
     setLoading(true);
     void Promise.all([
       sources(),
-      browse ? catalog(filter) : null,
+      browse && !explorerOverview ? catalog(filter) : null,
       page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null,
       page === 'home' ? catalog({ kind: 'shorts', home: true, sort: 'random', limit: 6 }).catch(() => null) : null
     ])
@@ -355,7 +361,7 @@ export function App() {
     return () => {
       generation.current++;
     };
-  }, [filter, refresh, obscured, page, browse, fail]);
+  }, [filter, refresh, obscured, page, browse, explorerOverview, fail]);
   function show(
     videos: Video[],
     index: number,
@@ -558,6 +564,52 @@ export function App() {
       }
     };
   }
+  function folderActions(target: FolderTarget): PlayerAction[] {
+    return [
+      {
+        label: msg('Open folder'),
+        icon: <FolderOpen />,
+        action: () => go('library', target.folder.id, target.directory ?? null)
+      },
+      {
+        label: msg('Rename'),
+        icon: <PencilSimple />,
+        action: (_, keyboard) => setFolderName({ target, keyboard })
+      },
+      {
+        label: msg('Open in file manager'),
+        icon: <FileVideo />,
+        disabled: target.folder.missing,
+        action: () => void invoke('reveal_folder', {
+          id: target.folder.id, directory: target.directory
+        }).catch(fail)
+      },
+      ...(!target.directory ? [
+        ...(['home', 'shorts'] as const).map(surface => {
+          const hidden = target.folder[visibilityField[surface]];
+          return {
+            label: msg(surface === 'home'
+              ? hidden ? 'Show on Home' : 'Hide from Home'
+              : hidden ? 'Show in Shorts' : 'Hide from Shorts'),
+            icon: hidden ? <Eye /> : <EyeSlash />,
+            action: () => void setFolderVisibility(target.folder.id, surface, !hidden).catch(fail)
+          };
+        }),
+        {
+          label: msg('Remove folder'),
+          icon: <Trash />,
+          action: () => setDialog({ kind: 'forget', folder: target.folder })
+        }
+      ] : [])
+    ];
+  }
+  function renderFolder(props: LibraryFolderButtonProps) {
+    return <LibraryFolderButton {...props} actions={folderActions({
+      folder: props.library,
+      directory: props.folder || undefined,
+      name: props.label
+    })} />;
+  }
   function canShowInShorts(video: Video) {
     return !video.hideInShorts && !sourcesList.find(source => source.id === video.libraryId)?.hideInShorts;
   }
@@ -625,7 +677,9 @@ export function App() {
     page === 'home' && !items.length && !resume.length && !portrait.length && sourcesList.some(source => source.count > 0);
   const title = filter.search
     ? msg('Search results')
-    : (active?.name ?? library?.name ?? msg(page in sidebarEntries
+    : (active?.name ?? (library && directory
+        ? folderDisplayName(library, directory, directory.split('/').at(-1) || library.name)
+        : library?.name) ?? msg(page in sidebarEntries
         ? sidebarEntries[page as keyof typeof sidebarEntries][0] : 'Library'));
   const dialogTitle =
     dialog &&
@@ -640,6 +694,82 @@ export function App() {
         history: 'Clear watch history'
       }[dialog.kind]
     );
+
+  const toolbar = (
+    <div className="toolbar">
+      {active && (
+        <button className="btn" onClick={() => setDialog({ kind: 'rename' })}>
+          <PencilSimple />
+          {msg('Rename')}
+        </button>
+      )}
+      {items.length > 0 && (
+        <button className="btn" disabled={busy} onClick={() => void more(true, true)}>
+          <FilmStrip />
+          {msg('Play as Shorts')}
+        </button>
+      )}
+      {!playlist && page !== 'history' && (
+        <Choice
+          label={msg('Sort')}
+          value={sort}
+          onChange={setSort}
+          options={['newest', 'oldest', 'name', 'duration'].map((v, i) => [
+            v,
+            msg(['Newest', 'Oldest', 'Title', 'Longest'][i])
+          ])}
+        />
+      )}
+      <button
+        className="icon"
+        aria-label={msg('Scan now')}
+        onClick={() => {
+          refreshAll();
+          void invoke('rescan').catch(fail);
+        }}
+      >
+        <ArrowsClockwise />
+      </button>
+      <div className="toggle">
+        <button
+          className="icon"
+          aria-label={msg('Grid')}
+          aria-pressed={!list}
+          onClick={() => {
+            setList(false);
+            localStorage.setItem('virelo.desktop.layout', 'grid');
+          }}
+        >
+          <SquaresFour />
+        </button>
+        <button
+          className="icon"
+          aria-label={msg('List')}
+          aria-pressed={list}
+          onClick={() => {
+            setList(true);
+            localStorage.setItem('virelo.desktop.layout', 'list');
+          }}
+        >
+          <List />
+        </button>
+      </div>
+    </div>
+  );
+  const videos = !explorerOverview && (
+    <>
+      {items.length ? (
+        <Grid {...grid} items={items} list={list} />
+      ) : (page !== 'library' || !children.length) && (
+        <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
+      )}
+      {items.length < total && (
+        <button className="btn more" disabled={busy} onClick={() => void more()}>
+          {msg('Show more')}
+        </button>
+      )}
+    </>
+  );
 
   return (
     <AppearanceContext.Provider value={{ value: activeLook }}>
@@ -753,7 +883,7 @@ export function App() {
                 placeholder={msg('Search videos')}
                 value={search}
                 onChange={e => {
-                  if (page !== 'library' || folder) go('library');
+                  if (page !== 'library') go('library');
                   setSearch(e.target.value);
                 }}
               />
@@ -781,10 +911,11 @@ export function App() {
                 className="btn resume-server"
                 disabled={servers.busy}
                 data-tip={msg('Open connected server')}
+                aria-label={msg('Open connected server') + ' · ' + activeServerName}
                 onClick={() => void servers.resume().catch(fail)}
               >
-                <PlugsConnected />
-                <bdi>{destinationTitle(servers.active)}</bdi>
+                <PlugsConnected aria-hidden="true" />
+                <bdi>{activeServerName}</bdi>
               </button>
             )}
             <button className="btn open" onClick={open}>
@@ -926,6 +1057,31 @@ export function App() {
                     )}
                   </Shelf>
                 </>
+              ) : page === 'library' ? (
+                <DesktopLibraryView
+                  title={title}
+                  count={explorerOverview ? 0 : total}
+                  libraries={librarySources}
+                  entries={tree}
+                  location={navigation.location}
+                  searching={!!filter.search}
+                  toolbar={
+                    <div className="heading-controls">
+                      {items.length > 0 && (
+                        <button className="btn primary" disabled={busy} onClick={() => void more(true)}>
+                          <Play weight="fill" />{msg('Play all')}
+                        </button>
+                      )}
+                      {toolbar}
+                    </div>
+                  }
+                  canBack={navigation.canBack}
+                  canForward={navigation.canForward}
+                  onBack={navigation.onBack}
+                  onForward={navigation.onForward}
+                  onNavigate={({ libraryId, folder }) => go('library', libraryId ?? undefined, folder)}
+                  renderFolder={renderFolder}
+                >{videos}</DesktopLibraryView>
               ) : (
                 <>
                   <CollectionHeader
@@ -934,126 +1090,8 @@ export function App() {
                     onDelete={active ? () => setDialog({ kind: 'delete' }) : undefined}
                     play={items.length && !busy ? () => void more(true) : undefined}
                   />
-                  <div className="toolbar">
-                    {active && (
-                      <button className="btn" onClick={() => setDialog({ kind: 'rename' })}>
-                        <PencilSimple />
-                        {msg('Rename')}
-                      </button>
-                    )}
-                    {items.length > 0 && (
-                      <button className="btn" disabled={busy} onClick={() => void more(true, true)}>
-                        <FilmStrip />
-                        {msg('Play as Shorts')}
-                      </button>
-                    )}
-                    {!playlist && page !== 'history' && (
-                      <Choice
-                        label={msg('Sort')}
-                        value={sort}
-                        onChange={setSort}
-                        options={['newest', 'oldest', 'name', 'duration'].map((v, i) => [
-                          v,
-                          msg(['Newest', 'Oldest', 'Title', 'Longest'][i])
-                        ])}
-                      />
-                    )}
-                    <button
-                      className="icon"
-                      aria-label={msg('Scan now')}
-                      onClick={() => {
-                        refreshAll();
-                        void invoke('rescan').catch(fail);
-                      }}
-                    >
-                      <ArrowsClockwise />
-                    </button>
-                    <div className="toggle">
-                      <button
-                        className="icon"
-                        aria-label={msg('Grid')}
-                        aria-pressed={!list}
-                        onClick={() => {
-                          setList(false);
-                          localStorage.setItem('virelo.desktop.layout', 'grid');
-                        }}
-                      >
-                        <SquaresFour />
-                      </button>
-                      <button
-                        className="icon"
-                        aria-label={msg('List')}
-                        aria-pressed={list}
-                        onClick={() => {
-                          setList(true);
-                          localStorage.setItem('virelo.desktop.layout', 'list');
-                        }}
-                      >
-                        <List />
-                      </button>
-                    </div>
-                  </div>
-                  {page === 'library' && !library && !filter.search && sourcesList.length > 0 && (
-                    <section className="directories library-roots" aria-label={msg('Folders')}>
-                      <h2>{msg('Folders')}</h2>
-                      <div>
-                        {sourcesList.map(source => (
-                          <button key={source.id} onClick={() => go('library', source.id)}
-                            {...folderMenu({ folder: source, name: source.name })}>
-                            <FolderOpen /><span>{source.name}</span><small>{source.count}</small>
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                  {library && (directory || children.length > 0) && (
-                    <section className="directories">
-                      {directory && (
-                        <nav aria-label={msg('Folders')}>
-                          <button onClick={() => setDirectory(undefined)}
-                            {...folderMenu({ folder: library, name: library.name })}>{library.name}</button>
-                          {directory.split('/').map((part, i, all) => {
-                            const path = all.slice(0, i + 1).join('/');
-                            const name = folderDisplayName(library, path, part);
-                            return (
-                            <span key={i}>
-                              <CaretRight aria-hidden="true" />
-                              <button
-                                aria-current={i === all.length - 1 ? 'location' : undefined}
-                                onClick={() => setDirectory(path)}
-                                {...folderMenu({ folder: library, directory: path, name })}
-                              >
-                                {name}
-                              </button>
-                            </span>
-                            );
-                          })}
-                        </nav>
-                      )}
-                      <div>
-                        {children.map(child => (
-                          <button key={child.folder} onClick={() => setDirectory(child.folder)}
-                            {...folderMenu({ folder: library, directory: child.folder, name: child.name })}>
-                            <FolderOpen />
-                            <span>{child.name}</span>
-                            <small>{child.count}</small>
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                  {items.length ? (
-                    <Grid {...grid} items={items} list={list} />
-                  ) : (
-                    !children.length && (
-                      <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
-                    )
-                  )}
-                  {items.length < total && (
-                    <button className="btn more" disabled={busy} onClick={() => void more()}>
-                      {msg('Show more')}
-                    </button>
-                  )}
+                  {toolbar}
+                  {videos}
                 </>
               )}
             </Suspense>
@@ -1114,47 +1152,7 @@ export function App() {
           position={folderContext.position}
           returnFocus={folderContext.anchor}
           onClose={() => setFolderContext(undefined)}
-          actions={[
-            {
-              label: msg('Open folder'),
-              icon: <FolderOpen />,
-              action: () => {
-                go('library', folderContext.target.folder.id);
-                setDirectory(folderContext.target.directory);
-              }
-            },
-            {
-              label: msg('Rename'),
-              icon: <PencilSimple />,
-              action: (_, keyboard) => setFolderName({ target: folderContext.target, keyboard })
-            },
-            {
-              label: msg('Open in file manager'),
-              icon: <FileVideo />,
-              disabled: folderContext.target.folder.missing,
-              action: () => void invoke('reveal_folder', {
-                id: folderContext.target.folder.id, directory: folderContext.target.directory
-              }).catch(fail)
-            },
-            ...(!folderContext.target.directory ? [
-              ...(['home', 'shorts'] as const).map(surface => {
-                const target = folderContext.target.folder;
-                const hidden = target[visibilityField[surface]];
-                return {
-                  label: msg(surface === 'home'
-                    ? hidden ? 'Show on Home' : 'Hide from Home'
-                    : hidden ? 'Show in Shorts' : 'Hide from Shorts'),
-                  icon: hidden ? <Eye /> : <EyeSlash />,
-                  action: () => void setFolderVisibility(target.id, surface, !hidden).catch(fail)
-                };
-              }),
-              {
-                label: msg('Remove folder'),
-                icon: <Trash />,
-                action: () => setDialog({ kind: 'forget', folder: folderContext.target.folder })
-              }
-            ] : [])
-          ]}
+          actions={folderActions(folderContext.target)}
         />
       )}
       {folderName && (

@@ -1,24 +1,23 @@
 import { t, useLocale } from '../i18n';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Button, buttonVariants } from '@heroui/react';
-import { FolderSimple, Play } from '@phosphor-icons/react';
+import { Play } from '@phosphor-icons/react';
 import { LibraryShortcuts } from '@virelo/web-ui/components/LibraryShortcuts.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { api } from '../api';
 import { useUIStore } from '@virelo/web-ui/store.ts';
 import { MediaCard } from '../components/MediaCard';
 import { Select } from '@virelo/web-ui/components/Select.tsx';
-import { useRowWheel } from '@virelo/web-ui/hooks/useRowWheel.ts';
 import { useLibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
-import { LibraryFolderButton } from '@virelo/web-ui/components/LibraryFolderButton.tsx';
+import { LibraryFolderNavigation } from '@virelo/web-ui/components/LibraryFolderNavigation.tsx';
 import { libraryFolderChildren, folderDisplayName } from '@virelo/web-ui/utils/library-folder-children.ts';
 import { LibraryExplorer } from '@virelo/web-ui/components/LibraryExplorer.tsx';
 import { explorerFolders } from '@virelo/web-ui/utils/library-explorer.ts';
 import { useLibraryHistory } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { useAccount } from '../components/AccountSession';
-import type { Library, SortKey } from '../types';
+import type { SortKey } from '../types';
 
 const SORT_OPTIONS = [
   { value: 'title', label: 'Title' },
@@ -46,7 +45,6 @@ export function LibraryView() {
   const librariesQ = useQuery({queryKey:['libraries'],queryFn:api.libraries});
   const foldersQ = useQuery({queryKey:['folders'],queryFn:api.folders});
   const {location:{libraryId,folder},goTo,canBack,canForward,onBack,onForward}=useLibraryHistory(librariesQ.data);
-  const setFolder=(next:string|null)=>goTo({libraryId,folder:next});
   const libraries = librariesQ.data ?? [];
   const explorer=layout==='explorer';
   const activeLibraryId = libraryId ?? (!explorer&&libraries.length === 1 ? libraries[0].id : null);
@@ -72,9 +70,6 @@ export function LibraryView() {
   const childFolders = libraryFolderChildren(folderEntries,libraries,activeLibraryId,folder);
   const title = segments.length ? folderDisplayName(currentLibrary,folder!,segments[segments.length-1]) : (folder === ''&&!explorer ? t('Root') : currentLibrary?.label ?? t('Library'));
 
-  const jumpTo = (depth:number) => {
-    setFolder(depth === 0 ? null : segments.slice(0,depth).join('/'));
-  };
   const playAll = () => {
     const first = media[0];
     if (!first) return;
@@ -119,44 +114,9 @@ export function LibraryView() {
     {explorer&&!noLibraries?<LibraryExplorer roots={tree.roots} nodes={tree.nodes} location={{libraryId:activeLibraryId,folder}} canRename={canRename} searching={searching}
       canBack={canBack} canForward={canForward} onBack={onBack} onForward={onForward}
       onNavigate={goTo}>{videos}</LibraryExplorer>:<>
-    {!searching&&libraries.length > 0 && <nav className="folder-nav" aria-label={t("Library selection")}>
-      <FolderRow>
-        {(libraries.length > 1 || libraryId!==null) && <button className={`folder-chip ${libraryId===null ? 'active' : ''}`} onClick={()=>goTo({libraryId:null,folder:null})}>{t("All libraries")}</button>}
-        {libraries.map((library:Library)=><LibraryFolderButton key={library.id} library={library} label={library.label} active={activeLibraryId===library.id} canRename={canRename}
-          onClick={()=>goTo({libraryId:library.id,folder:null})}/>)}
-      </FolderRow>
-    </nav>}
-
-    {!searching&&libraries.length > 0&&<nav className="folder-nav" aria-label={t("Folder navigation")}>
-      <FolderRow className="crumbs">
-        <button className={`folder-chip crumb ${folder===null ? 'active' : ''}`} onClick={()=>jumpTo(0)}>{t("All folders")}</button>
-        {segments.map((segment,i)=>{
-          const path=segments.slice(0,i+1).join('/'),label=folderDisplayName(currentLibrary,path,segment);
-          return currentLibrary?<LibraryFolderButton key={path} library={currentLibrary} folder={path} label={label} active={i===segments.length-1} crumb canRename={canRename} onClick={()=>jumpTo(i+1)}/>
-            :<button key={path} className="folder-chip crumb" onClick={()=>jumpTo(i+1)}>{label}</button>;
-        })}
-        {folder==='' && <span className="folder-chip crumb active">{t("Root")}</span>}
-      </FolderRow>
-      {childFolders.length > 0 && <FolderRow>
-        {childFolders.map(child=>{
-          const library=libraries.find(item=>item.id===child.libraryId)!,label=folderDisplayName(library,child.folder,child.name);
-          return <LibraryFolderButton key={child.libraryId+':'+child.folder} library={library} folder={child.folder} label={label} canRename={canRename}
-            onClick={()=>goTo({libraryId:child.libraryId,folder:child.folder})}>
-            <FolderSimple/><span>{activeLibraryId===null?library.label+' / ':''}{label}</span><em>{child.count}</em>
-          </LibraryFolderButton>;
-        })}
-      </FolderRow>}
-      {rootCount > 0 && folder === null && <FolderRow>
-        <button className="folder-chip" onClick={()=>setFolder('')}><FolderSimple/> {t("Root")} <em>{rootCount}</em></button>
-      </FolderRow>}
-    </nav>}
-
+    {!searching && <LibraryFolderNavigation libraries={libraries} location={{libraryId,folder}}
+      currentLibrary={currentLibrary} childFolders={childFolders} rootCount={rootCount} canRename={canRename}
+      onNavigate={goTo}/>}
     {videos}</>}
   </div>;
-}
-
-function FolderRow({children,className=''}:{children:ReactNode;className?:string}){
-  const ref=useRef<HTMLDivElement>(null);
-  useRowWheel(ref);
-  return <div ref={ref} className={`folder-row${className?` ${className}`:''}`}>{children}</div>;
 }

@@ -339,57 +339,6 @@
     grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   }
 }
-.directories {
-  margin-bottom: 20px;
-}
-.directories nav,
-.directories nav > span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.directories nav {
-  flex-wrap: wrap;
-  color: var(--muted);
-  margin-bottom: 5px;
-}
-.directories nav > span,
-.directories nav button {
-  min-width: 0;
-}
-.directories nav button {
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.directories nav svg { flex: none; }
-.directories nav button:hover {
-  color: var(--accent);
-}
-.directories > div {
-  display: flex;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-.directories > div button {
-  background: #1e1e24;
-  padding: 9px 14px;
-  border-radius: 8px;
-  max-width: 100%;
-}
-.directories > div button:hover {
-  background: #2a2a31;
-}
-.directories > div button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.directories > div button small {
-  color: var(--muted);
-}
-.directories svg {
-  color: var(--accent);
-}
 @media (hover: none) {
   .card-tools button {
     opacity: 1;

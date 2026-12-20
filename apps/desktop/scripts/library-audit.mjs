@@ -31,27 +31,26 @@ export async function auditLibrary(page, root, media) {
       : preview?.naturalWidth > 0;
   });
   await page.locator('.sidebar-middle nav button').first().click();
-  await page.locator('.directories>div button').first().click();
-  const breadcrumbs = page.locator('.directories nav');
+  const folderNavigation = page.getByRole('navigation', { name: 'Folder navigation', exact: true });
+  const seasonFolder = folderNavigation.locator('.folder-row:not(.crumbs)')
+    .getByRole('button', { name: /Season 1/ });
+  await seasonFolder.click();
+  const breadcrumbs = folderNavigation.locator('.crumbs');
   await breadcrumbs.getByRole('button', { name: 'Season 1', exact: true }).waitFor();
-  const centers = await breadcrumbs.locator('button, svg').evaluateAll(elements =>
+  const centers = await breadcrumbs.locator('button').evaluateAll(elements =>
     elements.map(element => {
       const box = element.getBoundingClientRect();
       return box.top + box.height / 2;
     })
   );
-  assert.equal(centers.length, 3);
+  assert.equal(centers.length, 2);
   assert.ok(
     Math.max(...centers) - Math.min(...centers) < 1,
-    'the root, separator and folder are vertically aligned'
+    'the root and active folder chips are vertically aligned'
   );
   await breadcrumbs.screenshot({ path: join(root, 'breadcrumbs.png') });
-  await breadcrumbs.getByRole('button', { name: 'Test clips', exact: true }).click();
-  await breadcrumbs.waitFor({ state: 'detached' });
-  await page
-    .locator('.directories > div')
-    .getByRole('button', { name: /Season 1/ })
-    .click();
+  await breadcrumbs.getByRole('button', { name: 'All folders', exact: true }).click();
+  await seasonFolder.click();
   await local.waitFor();
   await page.locator('.card-tools .heart').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
@@ -93,7 +92,7 @@ export async function auditLibrary(page, root, media) {
   const folder = page.locator('.sidebar-middle').getByRole('button', { name: 'Test clips' });
   await folder.waitFor();
   await folder.click();
-  await page.locator('.directories>div button').first().waitFor();
+  await seasonFolder.waitFor();
   await page.locator('.side-bottom button').last().click();
   assert.equal(await page.locator('select').count(), 0);
   await page.locator('.prefs .choice').first().focus();
@@ -368,12 +367,14 @@ async function auditFolderNavigation(page) {
   await folderToggle.click();
   await page.locator('#desktop-sidebar-folders').waitFor({ state: 'visible' });
   const library = () => sidebar.getByRole('button', { name: 'Library', exact: true }).click();
-  const folder = page.locator('.library-roots').getByRole('button', { name: /^Test clips/ });
+  const folder = page.getByRole('navigation', { name: 'Library selection', exact: true })
+    .getByRole('button', { name: 'Test clips', exact: true });
+  const folders = page.getByRole('navigation', { name: 'Folder navigation', exact: true });
   const sample = page.getByRole('button', { name: 'Local sample', exact: true });
   await library();
   await folder.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open folder', exact: true }).click();
-  const season = page.locator('.directories').getByRole('button', { name: /^Season 1/ });
+  const season = folders.getByRole('button', { name: /^Season 1/ });
   await season.waitFor();
   await sample.waitFor({ state: 'detached' });
   await season.focus();
@@ -382,11 +383,11 @@ async function auditFolderNavigation(page) {
   const rename = page.getByRole('dialog', { name: 'Rename folder', exact: true });
   await rename.getByRole('textbox', { name: 'Display name' }).fill('First season');
   await rename.getByRole('button', { name: 'Save' }).click();
-  const renamed = page.locator('.directories').getByRole('button', { name: /^First season/ });
+  const renamed = folders.getByRole('button', { name: /^First season/ });
   await renamed.waitFor();
   await renamed.click();
   await sample.waitFor();
-  await page.locator('.directories nav').getByRole('button', { name: 'First season', exact: true }).waitFor();
+  await folders.locator('.crumbs').getByRole('button', { name: 'First season', exact: true }).waitFor();
   const toggle = async () => {
     await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.prefs').getByRole('button', { name: 'Local folders', exact: true }).click();
@@ -397,9 +398,31 @@ async function auditFolderNavigation(page) {
   await folder.click();
   await sample.waitFor();
   await toggle();
+  const changeView = async name => {
+    await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('.prefs').getByRole('button', { name: 'Appearance', exact: true }).click();
+    await page.getByRole('button', { name: 'Library view', exact: true }).click();
+    await page.getByRole('option', { name, exact: true }).click();
+  };
+  await changeView('Explorer view');
+  await library();
+  const explorer = page.getByRole('region', { name: 'Explorer view', exact: true });
+  const address = explorer.getByRole('combobox', { name: 'Path', exact: true });
+  await explorer.getByRole('button', { name: 'Expand Test clips', exact: true }).waitFor();
+  await address.fill('/Test clips/Season 1');
+  await address.press('Enter');
+  await sample.waitFor();
+  await page.getByRole('heading', { name: 'First season', exact: true }).waitFor();
+  await explorer.getByRole('button', { name: 'Parent folder', exact: true }).click();
+  await sample.waitFor({ state: 'detached' });
+  await explorer.getByRole('button', { name: 'Back', exact: true }).click();
+  await sample.waitFor();
+  await changeView('Grid view');
+  await library();
+  await folder.waitFor();
   await sidebar.getByRole('button', { name: 'Home', exact: true }).click();
   await page.locator('.continue-shelf').waitFor();
-  console.log('PASS library folder cards, collapse, context actions, and descendant filter');
+  console.log('PASS shared Grid navigation, Explorer address/history, folder context actions, and descendant filter');
 }
 
 export async function auditServer(page, root, media) {
@@ -807,6 +830,7 @@ export async function auditInvitations(page, root) {
   await page.getByLabel('Connection name', { exact: true }).fill('Studio WebRTC');
   await joinRoom.click();
   await row.waitFor();
+  await page.locator('.resume-server').getByText('Studio WebRTC', { exact: true }).waitFor();
   assert.deepEqual(await first.evaluate(state => state.calls), [base]);
   await first.evaluate(state => state.close());
   await first.dispose();
@@ -839,6 +863,9 @@ export async function auditInvitations(page, root) {
     await save.uncheck();
     await joinRoom.click();
     await page.waitForFunction(state => state.calls.length === 3, second);
+    const shortcut = page.locator('.resume-server');
+    await shortcut.getByText('WebRTC', { exact: true }).waitFor();
+    assert.doesNotMatch(await shortcut.innerText(), /bbbbbbbb/);
     assert.equal(
       (await history()).some(item => item.address.includes('#share=')),
       false

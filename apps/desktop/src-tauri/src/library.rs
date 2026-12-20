@@ -337,17 +337,17 @@ impl Library {
             .map_err(err)?;
         Ok(items)
     }
-    pub fn entries(&self, id: i64) -> Result<Vec<Entry>> {
+    pub fn entries(&self, id: Option<i64>) -> Result<Vec<Entry>> {
         let conn = self.db()?;
         let mut stmt = conn
-            .prepare("SELECT folder,count(*) FROM videos WHERE owner=? GROUP BY folder")
+            .prepare("SELECT owner,folder,count(*) FROM videos WHERE (?1 IS NULL OR owner=?1) GROUP BY owner,folder")
             .map_err(err)?;
         let items = stmt
             .query_map([id], |r| {
                 Ok(Entry {
-                    library_id: id,
-                    folder: r.get(0)?,
-                    count: r.get(1)?,
+                    library_id: r.get(0)?,
+                    folder: r.get(1)?,
+                    count: r.get(2)?,
                 })
             })
             .map_err(err)?

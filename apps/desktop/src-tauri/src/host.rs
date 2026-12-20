@@ -369,7 +369,8 @@ fn operation(win: WebviewWindow, app: &App, request: Request) -> Result<Value> {
     Ok(state)
 }
 pub fn full_address(app: &App, identity: &str) -> Result<url::Url> {
-    let host = app.host.try_lock().map_err(|_| "busy")?;
+    // Opening the current server may overlap with a background status poll.
+    let host = app.host.lock().map_err(|_| "busy")?;
     let data = host
         .profile
         .clone()

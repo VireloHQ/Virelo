@@ -7,6 +7,8 @@ import {
 } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
 import { ArrowCounterClockwise, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
 import { NavigationOrderList } from '@virelo/web-ui/components/NavigationOrderList.tsx';
+import { Select } from '@virelo/web-ui/components/Select.tsx';
+import { useLibraryLayout, type LibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
 import { moveHeaderItem } from '@virelo/web-ui/utils/header-navigation.ts';
 import { t } from '@edition/i18n';
 import './preferences.css';
@@ -182,6 +184,8 @@ export function Preferences({
   setFolderVisibility
 }: Props) {
   const locale = useLocale();
+  const libraryLayout = useLibraryLayout(state => state.layout);
+  const setLibraryLayout = useLibraryLayout(state => state.setLayout);
   const { layout, setLayout } = useQueueLayout();
   const [advance, setAdvance] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
   const [resume, setResume] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
@@ -248,6 +252,17 @@ export function Preferences({
                     value={locale}
                     onChange={v => void setLocale(v as Locale)}
                     options={languages.map(l => [l.value, l.label])}
+                  />
+                </div>
+                <div className="pref-line">
+                  <span>{msg('Library view')}</span>
+                  <Select
+                    label={msg('Library view')} value={libraryLayout} align="end"
+                    onChange={value => setLibraryLayout(value as LibraryLayout)}
+                    options={[
+                      { value: 'grid', label: msg('Grid view') },
+                      { value: 'explorer', label: msg('Explorer view') }
+                    ]}
                   />
                 </div>
                 <fieldset className="pref-block">
