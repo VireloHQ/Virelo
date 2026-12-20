@@ -25,7 +25,6 @@ type Result<T> = std::result::Result<T, String>;
 struct App {
     pip: pip::Pip,
     viewer: viewer::Viewer,
-    connections: remote::Connections,
     host: Mutex<host::Host>,
     library: library::Library,
     player: player::Player,
@@ -171,7 +170,6 @@ fn main() {
             app.manage(App {
                 pip: pip::Pip::default(),
                 viewer: viewer::Viewer::default(),
-                connections: remote::Connections::default(),
                 host: Mutex::default(),
                 library,
                 player,
@@ -218,15 +216,10 @@ fn main() {
             always_on_top,
             locale,
             host::manage_server,
-            host::save_server_folder,
             open_defaults,
             open_about_link,
             reveal,
-            remote::probe,
-            remote::connect,
-            remote::disconnect,
-            remote::check_session,
-            remote::remote_scan_running
+            full::close_server,
         ]));
     let context = tauri::generate_context!();
     #[cfg(all(windows, debug_assertions))]
@@ -269,6 +262,9 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "main" => {
+                if let Some(server) = app.get_webview_window("full") {
+                    let _ = server.destroy();
+                }
                 if let Some(win) = app.get_webview_window("pip") {
                     let _ = win.destroy();
                 }
@@ -288,8 +284,11 @@ fn main() {
             } if label == "full" => {
                 app.state::<App>().viewer.destroy(app);
                 if let Some(main) = app.get_webview_window("main") {
-                    let _ = main.show();
-                    let _ = main.set_focus();
+                    let _ = main.emit_to("main", "server-closed", ());
+                    if !main.is_visible().unwrap_or(true) {
+                        let _ = main.show();
+                        let _ = main.set_focus();
+                    }
                 }
             }
             #[cfg(target_os = "macos")]

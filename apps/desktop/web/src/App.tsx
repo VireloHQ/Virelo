@@ -6,7 +6,7 @@ import {
   FilmStrip,
   CaretRight,
   ClockCounterClockwise,
-  Desktop,
+  PlugsConnected,
   FileVideo,
   FolderOpen,
   FolderPlus,
@@ -16,7 +16,6 @@ import {
   House,
   List,
   ListBullets,
-  MonitorPlay,
   MagnifyingGlass,
   MinusCircle,
   Play,
@@ -24,7 +23,6 @@ import {
   PencilSimple,
   Plug,
   Plus,
-  SignOut,
   SquaresFour,
   SidebarSimple,
   Trash,
@@ -38,22 +36,22 @@ import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
 import { ExplorerDivider } from '@virelo/web-ui/components/ExplorerDivider.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import type { MouseEvent } from 'react';
-import { type Connection } from './Servers';
+import { useServers } from './useServers';
+import { destinationTitle } from './connections';
 import type { FullPlayback } from './Player';
 import { libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
 import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
 import icon from '../../src-tauri/icons/128x128.png';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { LiveTvFrame } from './LiveTvFrame';
 import './shell.css';
 
 const Player = lazy(() => import('./Player').then(m => ({ default: m.Player })));
 const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage })));
-const Full = lazy(() => import('./Servers').then(m => ({ default: m.Full })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
-const defaultSidebarWidth = (available: number) => available <= 1000 ? 192 : 226;
+const defaultSidebarWidth = (available: number) => (available <= 1000 ? 192 : 226);
 function applySidebarWidth(width: number) {
   document.documentElement.style.setProperty('--desktop-sidebar-width', width + 'px');
 }
@@ -66,7 +64,6 @@ type Route =
   | 'settings'
   | 'connect'
   | 'server'
-  | 'full'
   | 'tv'
   | 'shorts';
 const entries = [
@@ -92,15 +89,10 @@ type Showing = {
   key: number;
   items: Video[];
   start: number;
-  remote?: number;
   fromStart: boolean;
   viewer?: FullPlayback;
   appearance?: Appearance;
 };
-function tvUrl(lang: string, look: Appearance) {
-  const params = new URLSearchParams({ lang, accent: look.accentColor, style: look.controllerStyle });
-  return convertFileSrc('tv.html', 'virelotv') + '?' + params;
-}
 let mediaKey = 0;
 
 function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
@@ -150,13 +142,8 @@ export function App() {
   const [page, setPage] = useState<Route>('home'),
     [folder, setFolder] = useState<number>(),
     [playlist, setPlaylist] = useState<number>();
-  const [connection, setConnection] = useState<Connection>(),
-    [online, setOnline] = useState(false);
-  const [address, setAddress] = useState('');
-  const remote = online ? connection?.id : undefined;
   const [sourcesList, setSources] = useState<Folder[]>([]),
     [lists, setLists] = useState<Playlist[]>([]);
-  const [localFolders, setLocalFolders] = useState<Folder[]>([]);
   const [directory, setDirectory] = useState<string>();
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
@@ -173,6 +160,7 @@ export function App() {
   const [showing, setShowing] = useState<Showing>();
   const activeLook = showing?.appearance ?? look;
   const [mini, setMini] = useState(false);
+  const [tvPlaying, setTvPlaying] = useState(false);
   const [librarySidebarCollapsed, setLibrarySidebarCollapsed] = useState(
     () =>
       (localStorage.getItem('virelo.desktop.sidebar') ?? (innerWidth < 1050 ? 'closed' : 'open')) === 'closed'
@@ -183,11 +171,12 @@ export function App() {
   );
   const [playbackSidebar, setPlaybackSidebar] = useState<{ key: number; collapsed: boolean }>();
   const playbackKey = showing && !showing.viewer && !mini && !pip ? showing.key : undefined;
-  const collapsed = playbackKey === undefined
-    ? librarySidebarCollapsed
-    : playbackSidebar?.key === playbackKey
-      ? playbackSidebar.collapsed
-      : hideSidebarOnPlayback || librarySidebarCollapsed;
+  const collapsed =
+    playbackKey === undefined
+      ? librarySidebarCollapsed
+      : playbackSidebar?.key === playbackKey
+        ? playbackSidebar.collapsed
+        : hideSidebarOnPlayback || librarySidebarCollapsed;
   const sidebarToggle = (
     <button
       className="icon sidebar-toggle"
@@ -219,7 +208,6 @@ export function App() {
     [error, setError] = useState('');
   const [scan, setScan] = useState<number>(),
     [drag, setDrag] = useState(false);
-  const [serverScan, setServerScan] = useState<{ remote: number }>();
   const input = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     timed = useRef(0);
@@ -234,20 +222,6 @@ export function App() {
   const fail = useCallback(
     (e: unknown) => {
       if (e === 'cancelled') return;
-      if (e === 'signed-out') {
-        setConnection(undefined);
-        setOnline(false);
-        setServerScan(undefined);
-        setShowing(undefined);
-        setDialog(undefined);
-        setPage('home');
-        setFolder(undefined);
-        setPlaylist(undefined);
-        setItems([]);
-        setSources([]);
-        setLists([]);
-        setResume([]);
-      }
       inform(String(e));
     },
     [inform]
@@ -277,63 +251,19 @@ export function App() {
     setQuery('');
     setError('');
     setDialog(undefined);
-    setAddress('');
     scroller.current?.scrollTo(0, 0);
   }
-  function switchSource(useServer: boolean) {
-    generation.current++;
+  const servers = useServers(() => {
+    if (page === 'tv') go('home');
+    setTvPlaying(false);
     setShowing(undefined);
     setMini(false);
-    setOnline(useServer);
-    setServerScan(undefined);
-    setItems([]);
-    setResume([]);
-    setPortrait([]);
-    setSources([]);
-    setLists([]);
-    setTotal(0);
-    setLoading(true);
-    go('home');
-    refreshAll();
-  }
-  function connect(value: string) {
-    go('connect');
-    setAddress(value);
-  }
-  function enter(server: Connection) {
-    setConnection(server);
-    switchSource(true);
-  }
-  function logout() {
-    if (connection) void invoke('disconnect', { remote: connection.id }).catch(fail);
-    setConnection(undefined);
-    switchSource(false);
-  }
-  useEffect(() => {
-    if (!connection || showing?.viewer) return;
-    let alive = true,
-      pending = false,
-      misses = 0;
-    async function verify() {
-      if (pending) return;
-      pending = true;
-      try {
-        await invoke('check_session', { remote: connection!.id });
-        misses = 0;
-      } catch (e) {
-        if (alive && (e === 'signed-out' || e === 'permission' || ++misses >= 3)) fail('signed-out');
-      } finally {
-        pending = false;
-      }
-    }
-    const id = setInterval(verify, showing?.remote ? 2500 : 15000);
-    window.addEventListener('focus', verify);
-    return () => {
-      alive = false;
-      clearInterval(id);
-      window.removeEventListener('focus', verify);
-    };
-  }, [connection, showing?.remote, showing?.viewer, fail]);
+    setDialog(undefined);
+    setContext(undefined);
+  }, fail);
+  useEvent('server-parked', () => {
+    if (page === 'connect' || page === 'server') go('home');
+  });
   const kind = page === 'favorites' ? 'favorites' : page === 'history' ? 'history' : undefined;
   const browse = page === 'home' || page === 'library' || !!kind || !!playlist;
   const filter: Filter = useMemo(
@@ -343,10 +273,10 @@ export function App() {
       playlist,
       directory,
       search: query,
-      sort: page === 'history' ? 'played' : page === 'home' ? (remote ? 'newest' : 'added') : sort,
+      sort: page === 'history' ? 'played' : page === 'home' ? 'added' : sort,
       limit: page === 'home' ? 12 : 100
     }),
-    [kind, folder, playlist, directory, query, page, sort, remote]
+    [kind, folder, playlist, directory, query, page, sort]
   );
   const active = lists.find(l => l.id === playlist);
   const library = sourcesList.find(l => l.id === folder);
@@ -357,7 +287,7 @@ export function App() {
   useEffect(() => {
     if (!folder) return;
     let current = true;
-    void invoke<FolderEntry[]>('subfolders', { remote, id: folder })
+    void invoke<FolderEntry[]>('subfolders', { id: folder })
       .then(rows => {
         if (current) setTree(rows);
       })
@@ -367,7 +297,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, [folder, remote, refresh, fail]);
+  }, [folder, refresh, fail]);
   useEffect(() => {
     const timer = setTimeout(() => setQuery(search.trim()), 155);
     return () => clearTimeout(timer);
@@ -378,16 +308,14 @@ export function App() {
     setError('');
     setLoading(true);
     void Promise.all([
-      sources(remote),
-      browse ? catalog(filter, remote) : null,
-      page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }, remote) : null,
-      remote && page === 'settings' ? sources() : null,
-      page === 'home' ? catalog({ kind: 'shorts', sort: 'random', limit: 6 }, remote).catch(() => null) : null
+      sources(),
+      browse ? catalog(filter) : null,
+      page === 'home' ? catalog({ kind: 'resume', sort: 'played', limit: 8 }) : null,
+      page === 'home' ? catalog({ kind: 'shorts', sort: 'random', limit: 6 }).catch(() => null) : null
     ])
-      .then(([[folders, playlists], data, recent, local, shorts]) => {
+      .then(([[folders, playlists], data, recent, shorts]) => {
         if (seq !== generation.current) return;
         setSources(folders);
-        if (local) setLocalFolders(local[0]);
         setLists(playlists);
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
@@ -406,32 +334,27 @@ export function App() {
     return () => {
       generation.current++;
     };
-  }, [filter, remote, refresh, obscured, page, browse, fail]);
+  }, [filter, refresh, obscured, page, browse, fail]);
   function show(
     videos: Video[],
     index: number,
-    source = remote,
     fromStart = false,
     playAll = false,
     shorts = false,
     shuffleShorts = false
   ) {
     if (!videos.length) return;
-    if (source && !connection?.play) {
-      fail('permission');
-      return;
-    }
     setDialog(undefined);
     setMini(false);
     const sourcePlaylist =
       active && videos.length === active.count && !filter.search && (videos === items || playAll)
         ? active.id
         : undefined;
+    setTvPlaying(false);
     setShowing({
       items: videos,
       start: index,
       key: ++mediaKey,
-      remote: source,
       fromStart,
       playAll,
       shorts,
@@ -445,16 +368,13 @@ export function App() {
       return;
     }
     const fromStart = localStorage.getItem('virelo.desktop.resume-shorts') !== 'yes';
-    show(videos, index, remote, fromStart, false, true, shuffle);
+    show(videos, index, fromStart, false, true, shuffle);
   }
   async function shortsFeed() {
     const seq = generation.current;
     try {
       const landscape = localStorage.getItem('virelo.desktop.shorts-landscape') === 'yes';
-      const source = await catalog(
-        { kind: remote || !landscape ? 'shorts' : undefined, sort: 'random', limit: 200 },
-        remote
-      );
+      const source = await catalog({ kind: !landscape ? 'shorts' : undefined, sort: 'random', limit: 200 });
       if (seq !== generation.current) return;
       if (!source.items.length) {
         go('shorts');
@@ -462,7 +382,11 @@ export function App() {
       }
       const first = source.items[0].id;
       const ordered = [...source.items].sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
-      playShorts(ordered, ordered.findIndex(video => video.id === first), true);
+      playShorts(
+        ordered,
+        ordered.findIndex(video => video.id === first),
+        true
+      );
     } catch (e) {
       fail(e);
     }
@@ -471,6 +395,7 @@ export function App() {
     if (!videos.length) return;
     setMini(false);
     setDialog(undefined);
+    setTvPlaying(false);
     setShowing({ items: videos, start: 0, key: ++mediaKey, fromStart: false });
   }
   function incoming() {
@@ -484,6 +409,7 @@ export function App() {
       const { items, start, appearance, shorts, ...viewer } = data;
       setDialog(undefined);
       setMini(false);
+      setTvPlaying(false);
       setShowing({
         items,
         start,
@@ -503,41 +429,14 @@ export function App() {
   useEvent('tauri://drag-drop', () => setDrag(false));
   useEvent<[number, number]>('scan-progress', ([, count]) => {
     setScan(count);
-    if (count === 256 && !online) refreshAll();
+    if (count === 256) refreshAll();
   });
   useEvent<[number, string | null]>('scan-finished', ([, issue]) => {
     setScan(undefined);
     if (issue) fail(issue);
-    if (!online) refreshAll();
+    refreshAll();
   });
-  useEffect(() => {
-    if (!serverScan || serverScan.remote !== remote) return;
-    let active = true;
-    let timer = 0;
-    async function checkScan() {
-      try {
-        const running = await invoke<boolean>('remote_scan_running', { remote });
-        if (!active) return;
-        if (running) {
-          timer = window.setTimeout(checkScan, 1000);
-        } else {
-          setServerScan(pending => pending === serverScan ? undefined : pending);
-          refreshAll();
-        }
-      } catch (error) {
-        if (!active) return;
-        setServerScan(pending => pending === serverScan ? undefined : pending);
-        fail(error);
-      }
-    }
-    void checkScan();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [serverScan, remote, refreshAll, fail]);
   useEvent<[number, number, number, number]>('metadata', ([id, duration, width, height]) => {
-    if (remote) return;
     setItems(old => old.map(v => (v.id === id ? { ...v, duration, width, height } : v)));
     // Portrait eligibility may first become known while the Home cards load.
     if (page === 'home' && !obscured && width > 0 && height >= width) {
@@ -545,7 +444,7 @@ export function App() {
       portraitRefresh.current = window.setTimeout(refreshAll, 200);
     }
   });
-  useEffect(() => () => window.clearTimeout(portraitRefresh.current), [page, obscured, remote]);
+  useEffect(() => () => window.clearTimeout(portraitRefresh.current), [page, obscured]);
   useEffect(incoming, []);
   async function more(all = false, shorts = false) {
     const seq = generation.current;
@@ -554,14 +453,14 @@ export function App() {
     try {
       let n = total;
       do {
-        const part = await catalog({ ...filter, limit: all ? 200 : 100, offset: videos.length }, remote);
+        const part = await catalog({ ...filter, limit: all ? 200 : 100, offset: videos.length });
         if (seq !== generation.current) return;
         if (!part.items.length) break;
         n = part.total;
         videos.push(...part.items);
       } while (all && videos.length < n && videos.length < 10000);
       if (shorts) playShorts(videos, 0);
-      else if (all) show(videos, 0, remote, !!playlist, true);
+      else if (all) show(videos, 0, !!playlist, true);
       else {
         setTotal(n);
         setItems(videos);
@@ -579,30 +478,17 @@ export function App() {
     void folders()
       .then(id => {
         if (id != null) {
-          if (online) switchSource(false);
           go('library', id);
           refreshAll();
         }
       })
       .catch(fail);
   }
-  function saveServerFolder() {
-    if (remote === undefined) return;
-    void invoke<boolean>('save_server_folder', { remote })
-      .then(saved => {
-        if (!saved) return;
-        refreshAll();
-        setServerScan({ remote });
-      })
-      .catch(fail);
-  }
-  function onLike(item: Video, liked = !item.liked, source = remote) {
-    void invoke('favorite', { remote: source, id: item.id, liked })
+  function onLike(item: Video, liked = !item.liked) {
+    void invoke('favorite', { id: item.id, liked })
       .then(() => {
-        if (source === remote) {
-          setItems(old => old.map(v => (v.id === item.id ? { ...v, liked } : v)));
-          if (page === 'favorites' && !obscured) refreshAll();
-        }
+        setItems(old => old.map(v => (v.id === item.id ? { ...v, liked } : v)));
+        if (page === 'favorites' && !obscured) refreshAll();
         setShowing(old =>
           old ? { ...old, items: old.items.map(v => (v.id === item.id ? { ...v, liked } : v)) } : undefined
         );
@@ -617,7 +503,7 @@ export function App() {
   ) {
     const ids = selection ?? dialog?.ids ?? (dialog?.video ? [dialog.video.id] : []);
     setDialog(undefined);
-    void invoke('playlist', { remote, action, id: target?.id, revision: target?.revision, name, ids })
+    void invoke('playlist', { action, id: target?.id, name, ids })
       .then(() => {
         if (action === 'delete') go('playlists');
         inform(action === 'delete' ? 'Playlist deleted' : 'Saved');
@@ -643,8 +529,7 @@ export function App() {
     return () => window.removeEventListener('keydown', key);
   });
   const grid = {
-    remote,
-    previews: !showing && !dialog && !context && (!remote || !!connection?.play) && previews,
+    previews: !tvPlaying && !showing && !dialog && !context && previews,
     onLike,
     onPlay: (videos: Video[], index: number) => show(videos, index),
     onMenu: (video: Video, event: MouseEvent<HTMLElement>, items: Video[], index: number) => {
@@ -669,7 +554,7 @@ export function App() {
   };
   const action = dialog?.video;
   const waiting = <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />;
-  const noLibrary = page === 'home' && !remote && !loading && !sourcesList.length && !error;
+  const noLibrary = page === 'home' && !loading && !sourcesList.length && !error;
   const title = filter.search
     ? msg('Search results')
     : (active?.name ?? library?.name ?? msg(entries.find(e => e[0] === page)?.[1] ?? 'Library'));
@@ -694,7 +579,7 @@ export function App() {
         data-collapsed={collapsed}
         hidden={obscured && !!showing?.viewer}
         data-watching={obscured}
-        data-mini={!!showing && mini}
+        data-mini={(!!showing && mini) || (tvPlaying && page !== 'tv')}
       >
         <aside className="sidebar" id="desktop-sidebar" aria-label={msg('Navigation')} inert={collapsed}>
           <div className="sidebar-heading">
@@ -721,16 +606,14 @@ export function App() {
           <div className="sidebar-middle">
             <div className="group-title">
               {msg('Folders')}
-              {!remote && (
-                <button
-                  className="icon"
-                  onClick={add}
-                  data-tip={msg('Add folder')}
-                  aria-label={msg('Add folder')}
-                >
-                  <Plus />
-                </button>
-              )}
+              <button
+                className="icon"
+                onClick={add}
+                data-tip={msg('Add folder')}
+                aria-label={msg('Add folder')}
+              >
+                <Plus />
+              </button>
             </div>
             <nav>
               {sourcesList.map(f => (
@@ -746,7 +629,7 @@ export function App() {
                 </button>
               ))}
             </nav>
-            {!remote && !sourcesList.length && (
+            {!sourcesList.length && (
               <button className="muted-action" onClick={add}>
                 <FolderPlus />
                 {msg('Add folder')}
@@ -754,32 +637,10 @@ export function App() {
             )}
           </div>
           <nav className="side-bottom">
-            <button aria-current={page === 'full' ? 'page' : undefined} onClick={() => go('full')}>
-              <MonitorPlay />
-              {msg('Full Virelo')}
-            </button>
-            {connection && (
-              <>
-                <button aria-current={!online ? 'location' : undefined} onClick={() => switchSource(false)}>
-                  <Desktop />
-                  {msg('On this device')}
-                </button>
-                <button aria-current={online ? 'location' : undefined} onClick={() => switchSource(true)}>
-                  <span className="online-dot" />
-                  <span>{connection.name}</span>
-                </button>
-              </>
-            )}
-            <button aria-current={page === 'connect' ? 'page' : undefined} onClick={() => connect('')}>
+            <button aria-current={page === 'connect' ? 'page' : undefined} onClick={() => go('connect')}>
               <Plug />
               {msg('Connect to server')}
             </button>
-            {connection && (
-              <button onClick={logout}>
-                <SignOut />
-                {msg('Disconnect')}
-              </button>
-            )}
             <button aria-current={page === 'server' ? 'page' : undefined} onClick={() => go('server')}>
               <HardDrives />
               {msg('Local server')}
@@ -836,37 +697,44 @@ export function App() {
                 {msg('Scanning…')} {scan}
               </span>
             )}
-            {remote && (
-              <span className="server-name" data-tip={connection?.address}>
-                {connection?.address}
-              </span>
+            {servers.active && (
+              <button
+                className="btn resume-server"
+                disabled={servers.busy}
+                data-tip={msg('Open connected server')}
+                onClick={() => void servers.resume().catch(fail)}
+              >
+                <PlugsConnected />
+                <bdi>{destinationTitle(servers.active)}</bdi>
+              </button>
             )}
             <button className="btn open" onClick={open}>
               <FileVideo />
               {msg('Open file')}
             </button>
-            {!remote && (
-              <button
-                className="icon"
-                onClick={add}
-                aria-label={msg('Add folder')}
-                data-tip={msg('Add folder')}
-              >
-                <FolderPlus />
-              </button>
-            )}
-            {remote && connection?.canAdd && (
-              <button
-                className="icon"
-                onClick={saveServerFolder}
-                aria-label={msg('Add server folder')}
-                data-tip={msg('Add server folder')}
-              >
-                <FolderPlus />
-              </button>
-            )}
+            <button
+              className="icon"
+              onClick={add}
+              aria-label={msg('Add folder')}
+              data-tip={msg('Add folder')}
+            >
+              <FolderPlus />
+            </button>
           </div>
           <main className="content" ref={scroller}>
+            {((page === 'tv' && !obscured) || tvPlaying) && (
+              <LiveTvFrame
+                minimized={page !== 'tv'}
+                appearance={look}
+                onPlaying={() => {
+                  setShowing(undefined);
+                  setMini(false);
+                  setTvPlaying(true);
+                }}
+                onStopped={() => setTvPlaying(false)}
+                onRestore={() => go('tv')}
+              />
+            )}
             <Suspense fallback={waiting}>
               {page === 'shorts' ? (
                 <div className="state">
@@ -875,31 +743,17 @@ export function App() {
                   <button className="btn" onClick={() => go('library')}>
                     {msg('Browse library')}
                   </button>
-                  {!remote && (
-                    <button className="link" onClick={() => go('settings')}>
-                      {msg('Settings')}
-                    </button>
-                  )}
+                  <button className="link" onClick={() => go('settings')}>
+                    {msg('Settings')}
+                  </button>
                 </div>
-              ) : page === 'tv' && !obscured ? (
-                <iframe
-                  title={msg('Live TV')}
-                  className="tv-frame"
-                  sandbox="allow-scripts allow-same-origin allow-forms"
-                  allowFullScreen
-                  referrerPolicy="no-referrer"
-                  src={tvUrl(locale, look)}
-                />
-              ) : page === 'tv' ? null : page === 'full' ? (
-                <Full connection={connection} playing={!!showing} />
-              ) : page === 'connect' ? (
-                <Connect address={address} onDone={enter} />
+              ) : page === 'tv' ? null : page === 'connect' ? (
+                <Connect servers={servers} />
               ) : page === 'server' ? (
-                <Manage connect={connect} />
+                <Manage servers={servers} />
               ) : page === 'settings' ? (
                 <Preferences
-                  folders={remote ? localFolders : sourcesList}
-                  full={() => go('full')}
+                  folders={sourcesList}
                   add={add}
                   remove={folder => setDialog({ kind: 'forget', folder })}
                   clear={() => setDialog({ kind: 'history' })}
@@ -922,7 +776,7 @@ export function App() {
               ) : loading && items.length === 0 && lists.length === 0 ? (
                 waiting
               ) : noLibrary ? (
-                <Start open={open} add={add} connect={() => connect('')} />
+                <Start open={open} add={add} connect={() => go('connect')} />
               ) : page === 'playlists' && !playlist ? (
                 <>
                   <CollectionHeader title={title} onCreate={() => setDialog({ kind: 'new' })} />
@@ -979,11 +833,7 @@ export function App() {
                     {items.length ? (
                       <Grid {...grid} items={items} />
                     ) : (
-                      <Empty
-                        filter={filter}
-                        retry={() => (remote ? refreshAll() : void invoke('rescan').catch(fail))}
-                        remote={remote}
-                      />
+                      <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
                     )}
                   </Shelf>
                 </>
@@ -991,7 +841,7 @@ export function App() {
                 <>
                   <CollectionHeader
                     title={title}
-                    count={remote ? undefined : total}
+                    count={total}
                     onDelete={active ? () => setDialog({ kind: 'delete' }) : undefined}
                     play={items.length && !busy ? () => void more(true) : undefined}
                   />
@@ -1021,10 +871,10 @@ export function App() {
                     )}
                     <button
                       className="icon"
-                      aria-label={msg(remote ? 'Refresh' : 'Scan now')}
+                      aria-label={msg('Scan now')}
                       onClick={() => {
                         refreshAll();
-                        if (!remote) void invoke('rescan').catch(fail);
+                        void invoke('rescan').catch(fail);
                       }}
                     >
                       <ArrowsClockwise />
@@ -1087,11 +937,7 @@ export function App() {
                     <Grid {...grid} items={items} list={list} />
                   ) : (
                     !children.length && (
-                      <Empty
-                        filter={filter}
-                        retry={() => (remote ? refreshAll() : void invoke('rescan').catch(fail))}
-                        remote={remote}
-                      />
+                      <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
                     )
                   )}
                   {items.length < total && (
@@ -1112,27 +958,23 @@ export function App() {
             items={showing.items}
             shorts={showing.shorts}
             shuffleShorts={showing.shuffleShorts}
-            addToPlaylist={
-              !showing.viewer && showing.remote === remote
-                ? video => setDialog({ kind: 'pick', video })
-                : undefined
-            }
+            addToPlaylist={!showing.viewer ? video => setDialog({ kind: 'pick', video }) : undefined}
             sidebarToggle={!showing.viewer ? sidebarToggle : null}
             playlistName={showing.sourcePlaylist === active?.id ? active?.name : undefined}
             onSaveQueue={
-              !showing.viewer && showing.items.every(item => item.id > 0) && remote === showing.remote
+              !showing.viewer && showing.items.every(item => item.id > 0)
                 ? ids => setDialog({ kind: 'new', ids })
                 : undefined
             }
             onSaveOrder={
-              active && active.id === showing.sourcePlaylist && !showing.viewer && showing.remote === remote
+              active && active.id === showing.sourcePlaylist && !showing.viewer
                 ? ids => edit('replace', active, undefined, ids)
                 : undefined
             }
             playAll={showing.playAll}
             start={showing.start}
             viewer={showing.viewer}
-            remote={showing.remote}
+
             fromStart={showing.fromStart}
             mini={mini}
             onPipChange={setPip}
@@ -1144,7 +986,7 @@ export function App() {
                   key: showing.viewer.key,
                   event: { type: 'like', id: video.id, liked: value }
                 }).catch(fail);
-              } else onLike(video, value, showing.remote);
+              } else onLike(video, value);
             }}
             onBack={() => {
               if (showing.viewer) {
@@ -1200,7 +1042,7 @@ export function App() {
             {
               label: msg('Play from beginning'),
               icon: <PlayCircle />,
-              action: () => show([context.video], 0, remote, true)
+              action: () => show([context.video], 0, true)
             },
             {
               label: msg('Play as Shorts'),
@@ -1216,15 +1058,11 @@ export function App() {
                   }
                 ]
               : []),
-            ...(!remote
-              ? [
-                  {
-                    label: msg('Show in folder'),
-                    icon: <FolderOpen />,
-                    action: () => void invoke('reveal', { id: context.video.id }).catch(fail)
-                  }
-                ]
-              : [])
+            {
+              label: msg('Show in folder'),
+              icon: <FolderOpen />,
+              action: () => void invoke('reveal', { id: context.video.id }).catch(fail)
+            }
           ]}
         />
       )}
@@ -1233,7 +1071,7 @@ export function App() {
           {action && (
             <div className="dialog-video">
               <div className="poster">
-                <Art item={action} remote={remote} />
+                <Art item={action} />
               </div>
               <div>
                 <strong>{action.title}</strong>
@@ -1314,7 +1152,7 @@ export function App() {
                   className="btn danger"
                   onClick={() => {
                     if (dialog.kind === 'delete') return edit('delete', active);
-                    if (dialog.kind === 'forget' && showing && !showing.remote) setShowing(undefined);
+                    if (dialog.kind === 'forget' && showing && !showing.viewer) setShowing(undefined);
                     void invoke(dialog.kind === 'forget' ? 'remove_folder' : 'clear_history', {
                       id: dialog.folder?.id
                     })

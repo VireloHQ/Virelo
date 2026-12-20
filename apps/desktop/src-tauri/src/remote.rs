@@ -1,39 +1,30 @@
 //! An untrusted server only supplies typed data. No remote document, cookies
 //! or redirect target are passed to the privileged desktop WebView or libmpv.
 use crate::{
-    library::{Filter, Folder, Page, Playlist, Video, EXTENSIONS},
-    App, Result,
+    library::{Video, EXTENSIONS},
+    Result,
 };
 use reqwest::{
     blocking::{Client, RequestBuilder, Response},
-    header::{CONTENT_RANGE, COOKIE, RANGE, SET_COOKIE},
+    header::{CONTENT_RANGE, COOKIE, RANGE},
     redirect::Policy,
 };
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{
     io::{Read, Seek, SeekFrom},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+        Arc,
     },
     time::Duration,
 };
-use tauri::{Manager, WebviewWindow};
 use url::{Host, Url};
 
-#[derive(Default)]
-pub struct Connections {
-    active: Mutex<Option<Arc<Server>>>,
-    next: AtomicU64,
-}
 pub struct Server {
-    id: u64,
     origin: String,
     client: Client,
     cookie: String,
-    play: bool,
     closed: AtomicBool,
-    local_manager: bool,
 }
 pub fn origin(address: &str) -> Result<String> {
     let raw = address.trim();
@@ -149,107 +140,25 @@ pub(crate) fn item(v: &Value) -> Result<Video> {
     })
 }
 
-impl Connections {
-    pub fn get(&self, id: u64) -> Result<Arc<Server>> {
-        self.active
-            .lock()
-            .map_err(|_| "busy")?
-            .as_ref()
-            .filter(|s| s.id == id && !s.closed.load(Ordering::Acquire))
-            .cloned()
-            .ok_or("signed-out".into())
+// Sign-in belongs to the origin-locked Virelo view. The native player only
+// receives a session scoped to the selected server when opening a stream.
+pub fn verify_server(base: &str, accept_insecure: bool) -> Result<()> {
+    if base.starts_with("http://") && !loopback(base) && !accept_insecure {
+        return Err("permission-required".into());
     }
-    fn connect(
-        &self,
-        address: &str,
-        username: &str,
-        password: &str,
-        setup: bool,
-        notice: u64,
-    ) -> Result<Value> {
-        if username.len() > 256
-            || password.len() > 4096
-            || username.trim().is_empty()
-            || password.is_empty()
-        {
-            return Err("credentials".into());
-        }
-        let base = origin(address)?;
-        if setup && !loopback(&base) {
-            return Err("local-first".into());
-        }
-        let agent = client()?;
-        let endpoint = if setup { "setup" } else { "login" };
-        let response = check(
-            agent
-                .post(format!("{base}/api/auth/{endpoint}"))
-                .header("X-Virelo-Request", "1")
-                .json(
-                    &json!({"username":username.trim(),"password":password,"noticeVersion":notice}),
-                )
-                .send(),
-        )
-        .map_err(|e| {
-            if e == "signed-out" {
-                "credentials".into()
-            } else {
-                e
-            }
-        })?;
-        let cookie = response
-            .headers()
-            .get_all(SET_COOKIE)
-            .iter()
-            .filter_map(|v| v.to_str().ok())
-            .find_map(|s| s.split(';').next()?.strip_prefix("virelo_session="))
-            .filter(|s| {
-                s.len() == 43
-                    && s.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            })
-            .ok_or("not-virelo")?
-            .to_string();
-        let data = json_body(response)?;
-        let user = &data["user"];
-        if !user.is_object() {
-            return Err("not-virelo".into());
-        }
-        let play = user["permissions"]["play"] == true;
-        let id = self.next.fetch_add(1, Ordering::SeqCst) + 1;
-        let local_manager = loopback(&base)
-            && data["localAccess"] == true
-            && user["permissions"]["manageLibraries"] == true;
-        let server = Arc::new(Server {
-            id,
-            client: agent,
-            origin: base.clone(),
-            cookie: format!("virelo_session={cookie}"),
-            play,
-            local_manager,
-            closed: AtomicBool::new(false),
-        });
-        let old = self.active.lock().map_err(|_| "busy")?.replace(server);
-        if let Some(old) = old {
-            old.sign_out()
-        }
-        Ok(
-            json!({"id":id,"address":base,"name":string(user,"displayName"),"play":play,"admin":user["isAdmin"]==true,"canAdd":local_manager,
-            "monitoring":data["monitoring"]["enabled"]==true,"canScan":user["permissions"]["scanLibraries"]==true}),
-        )
+    let data = json_body(check(
+        client()?.get(format!("{base}/api/auth/status")).send(),
+    )?)?;
+    if !data["setupRequired"].is_boolean()
+        || !data["localAccess"].is_boolean()
+        || !data["user"].is_null()
+    {
+        return Err("not-virelo".into());
     }
-    pub fn disconnect(&self, id: u64) -> Result<()> {
-        let mut current = self.active.lock().map_err(|_| "busy")?;
-        if current.as_ref().is_some_and(|s| s.id == id) {
-            let server = current.take().unwrap();
-            drop(current);
-            server.sign_out();
-        }
-        Ok(())
-    }
+    Ok(())
 }
+
 impl Server {
-    // This session belongs to the full UI. Never replace or sign out the
-    // separate account selected in the lightweight library.
     pub fn for_view(origin: String, token: &str) -> Result<Arc<Self>> {
         if token.len() != 43
             || !token
@@ -259,12 +168,9 @@ impl Server {
             return Err("signed-out".into());
         }
         let server = Arc::new(Self {
-            id: 0,
             origin,
             client: client()?,
             cookie: format!("virelo_session={token}"),
-            play: true,
-            local_manager: false,
             closed: AtomicBool::new(false),
         });
         server.status()?;
@@ -272,12 +178,6 @@ impl Server {
     }
     pub fn revoke(&self) {
         self.closed.store(true, Ordering::Release);
-    }
-    pub fn address(&self) -> &str {
-        &self.origin
-    }
-    pub fn can_add(&self, url: &str) -> bool {
-        self.origin == url && self.local_manager && !self.closed.load(Ordering::Acquire)
     }
     fn request(&self, method: &str, route: &str) -> Result<RequestBuilder> {
         if self.closed.load(Ordering::Acquire) {
@@ -292,23 +192,12 @@ impl Server {
             .header(COOKIE, &self.cookie)
             .header("X-Virelo-Request", "1"))
     }
-    fn sign_out(&self) {
-        let request = self.request("POST", "auth/logout");
-        self.closed.store(true, Ordering::Release);
-        if let Ok(r) = request {
-            let _ = r.timeout(Duration::from_secs(3)).send();
-        }
-    }
     fn get(&self, route: &str) -> Result<Value> {
         json_body(check(self.request("GET", route)?.send())?)
     }
-    pub fn post(&self, route: &str, value: Value) -> Result<()> {
-        check(self.request("POST", route)?.json(&value).send())?;
-        Ok(())
-    }
     pub fn status(&self) -> Result<()> {
         let reply = self.get("auth/status")?;
-        if reply["user"].is_null() || (self.play && reply["user"]["permissions"]["play"] != true) {
+        if reply["user"].is_null() || reply["user"]["permissions"]["play"] != true {
             self.closed.store(true, Ordering::Release);
             return Err("signed-out".into());
         }
@@ -319,155 +208,8 @@ impl Server {
         check(self.request("HEAD", &format!("media/{id}/stream"))?.send())?;
         Ok(())
     }
-    pub fn cover(&self, id: i64) -> Result<Vec<u8>> {
-        let r = check(
-            self.request("GET", &format!("media/{id}/artwork/thumbnail"))?
-                .send(),
-        )?;
-        let data = bytes(r, 4 * 1024 * 1024)?;
-        if self.closed.load(Ordering::Acquire) {
-            return Err("signed-out".into());
-        }
-        Ok(data)
-    }
-    pub fn sources(&self) -> Result<(Vec<Folder>, Vec<Playlist>)> {
-        let folders = self
-            .get("libraries")?
-            .as_array()
-            .ok_or("not-virelo")?
-            .iter()
-            .map(|v| Folder {
-                id: number(v, "id"),
-                name: string(v, "label"),
-                path: String::new(),
-                count: -1,
-                missing: false,
-            })
-            .collect();
-        let lists = self
-            .get("playlists")?
-            .as_array()
-            .ok_or("not-virelo")?
-            .iter()
-            .map(|v| Playlist {
-                id: number(v, "id"),
-                name: string(v, "name"),
-                count: number(v, "itemCount"),
-                revision: number(v, "revision"),
-            })
-            .collect();
-        Ok((folders, lists))
-    }
-    pub fn entries(&self, id: i64) -> Result<Vec<crate::library::Entry>> {
-        let rows: Vec<crate::library::Entry> =
-            serde_json::from_value(self.get("folders")?).map_err(|_| "not-virelo")?;
-        Ok(rows.into_iter().filter(|e| e.library_id == id).collect())
-    }
-    pub fn page(&self, f: Filter) -> Result<Page> {
-        let mut offset = f.offset.unwrap_or_default() as usize;
-        let limit = f.limit.unwrap_or(100).clamp(1, 200) as usize;
-        let (data, more) = if let Some(id) = f.playlist {
-            (self.get(&format!("playlists/{id}"))?["items"].take(), false)
-        } else if f.kind.as_deref() == Some("shorts") {
-            let data = self.get(&format!(
-                "shorts?limit={}&offset={offset}&seed=1",
-                limit.min(50)
-            ))?;
-            let rows = data["items"].as_array().ok_or("not-virelo")?;
-            return Ok(Page {
-                items: rows.iter().map(item).collect::<Result<_>>()?,
-                total: number(&data, "total").max(0) as usize,
-            });
-        } else if matches!(f.kind.as_deref(), Some("history" | "resume")) {
-            (self.get("home")?["continueWatching"].take(), false)
-        } else {
-            let mut query = url::form_urlencoded::Serializer::new(String::new());
-            if let Some(id) = f.folder {
-                query.append_pair("libraryId", &id.to_string());
-            }
-            if let Some(path) = &f.directory {
-                query.append_pair("folder", path);
-            }
-            if let Some(s) = &f.search {
-                query.append_pair("search", s);
-            }
-            if f.kind.as_deref() == Some("favorites") {
-                query.append_pair("liked", "1");
-            }
-            query
-                .append_pair(
-                    "sort",
-                    match f.sort.as_deref() {
-                        Some("name") => "title",
-                        Some(sort) => sort,
-                        None => "newest",
-                    },
-                )
-                .append_pair("offset", &offset.to_string())
-                .append_pair("limit", &(limit + 1).to_string());
-            (self.get(&format!("media?{}", query.finish()))?, true)
-        };
-        let rows = data.as_array().ok_or("not-virelo")?;
-        let total = if more {
-            let n = offset + rows.len();
-            offset = 0;
-            n
-        } else {
-            rows.len()
-        };
-        let items = rows
-            .iter()
-            .skip(offset)
-            .take(limit)
-            .map(item)
-            .collect::<Result<_>>()?;
-        Ok(Page { items, total })
-    }
-    pub fn playlist(
-        &self,
-        action: &str,
-        id: Option<i64>,
-        name: Option<String>,
-        ids: &[i64],
-        revision: Option<i64>,
-    ) -> Result<()> {
-        if action == "create" {
-            return self.post("playlists", json!({"name":name,"mediaIds":ids}));
-        }
-        let route = format!("playlists/{}", id.ok_or("missing")?);
-        let revision = revision.ok_or("conflict")?;
-        let request = match action {
-            "rename" => self
-                .request("PATCH", &route)?
-                .json(&json!({"revision":revision,"name":name})),
-            "delete" => self
-                .request("DELETE", &route)?
-                .json(&json!({"revision":revision})),
-            "add" | "replace" => self
-                .request("PATCH", &route)?
-                .json(&json!({"revision":revision,"mediaIds":ids,"append":action=="add"})),
-            "remove" => {
-                let data = self.get(&route)?;
-                if data["unavailableCount"].as_i64() != Some(0) {
-                    return Err("conflict".into());
-                }
-                let remaining: Vec<_> = data["items"]
-                    .as_array()
-                    .ok_or("missing")?
-                    .iter()
-                    .map(|v| number(v, "id"))
-                    .filter(|id| !ids.contains(id))
-                    .collect();
-                self.request("PATCH", &route)?
-                    .json(&json!({"revision":revision,"mediaIds":remaining}))
-            }
-            _ => return Err("invalid-action".into()),
-        };
-        check(request.send())?;
-        Ok(())
-    }
     pub fn stream(self: Arc<Self>, id: i64) -> Result<(crate::stream::Input, String)> {
-        if !self.play || id < 1 {
+        if id < 1 {
             return Err("permission".into());
         }
         let media = self.get(&format!("media/{id}"))?;
@@ -567,69 +309,4 @@ impl Read for RangeReader {
         self.position += count as u64;
         Ok(count)
     }
-}
-
-#[tauri::command]
-pub async fn probe(address: String) -> Result<Value> {
-    tauri::async_runtime::spawn_blocking(move||{
-        let base=origin(&address)?;
-        let data=json_body(check(client()?.get(format!("{base}/api/auth/status")).send())?)?;
-        let setup=data["setupRequired"].as_bool().ok_or("not-virelo")?;
-        if !data["localAccess"].is_boolean()||!data["user"].is_null(){return Err("not-virelo".into())}
-        Ok(json!({"address":base,"setup":setup,"local":loopback(&base)&&data["localAccess"]==true,
-          "insecure":base.starts_with("http:")&&!loopback(&base),
-          "monitoring":data["monitoring"]["enabled"]==true,"notice":number(&data["monitoring"],"revision")}))
-    }).await.map_err(|_|"connection")?
-}
-#[tauri::command]
-pub async fn connect(
-    win: WebviewWindow,
-    address: String,
-    username: String,
-    password: String,
-    setup: bool,
-    notice: u64,
-    accept_insecure: bool,
-) -> Result<Value> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let base = origin(&address)?;
-        if base.starts_with("http:") && !loopback(&base) && !accept_insecure {
-            return Err("permission-required".into());
-        }
-        win.state::<App>()
-            .connections
-            .connect(&base, &username, &password, setup, notice)
-    })
-    .await
-    .map_err(|_| "connection")?
-}
-#[tauri::command]
-pub async fn disconnect(win: WebviewWindow, remote: u64) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || win.state::<App>().connections.disconnect(remote))
-        .await
-        .map_err(|_| "connection")?
-}
-pub async fn on_server<T: Send + 'static>(
-    app: &App,
-    id: u64,
-    work: impl FnOnce(Arc<Server>) -> Result<T> + Send + 'static,
-) -> Result<T> {
-    let server = app.connections.get(id)?;
-    tauri::async_runtime::spawn_blocking(move || work(server))
-        .await
-        .map_err(|_| "connection")?
-}
-#[tauri::command]
-pub async fn check_session(app: tauri::State<'_, App>, remote: u64) -> Result<()> {
-    on_server(&app, remote, |s| s.status()).await
-}
-
-#[tauri::command]
-pub async fn remote_scan_running(app: tauri::State<'_, App>, remote: u64) -> Result<bool> {
-    on_server(&app, remote, |s| {
-        s.get("scan/status")?["running"]
-            .as_bool()
-            .ok_or_else(|| "not-virelo".into())
-    })
-    .await
 }

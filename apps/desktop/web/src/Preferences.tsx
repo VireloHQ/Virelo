@@ -22,7 +22,6 @@ const platform = navigator.userAgent.includes('Windows')
     ? 'mac'
     : 'linux';
 type Props = {
-  full: () => void;
   folders: Folder[];
   add: () => void;
   remove: (folder: Folder) => void;
@@ -63,7 +62,6 @@ export function Preferences({
   error,
   appearance,
   setAppearance,
-  full,
   hideSidebarOnPlayback,
   setHideSidebarOnPlayback
 }: Props) {
@@ -99,10 +97,6 @@ export function Preferences({
     <section className="settings-view prefs">
       <div className="prefs-heading">
         <h1>{msg('Settings')}</h1>
-        <button className="btn" onClick={full}>
-          <MonitorPlay />
-          {msg('Full Virelo')}
-        </button>
       </div>
       <div className="prefs-grid">
         <SettingsNavigation

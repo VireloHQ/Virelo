@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {remember,readDestinations} from '../web/src/connections.ts';
+import {destinationTitle,remember,readDestinations} from '../web/src/connections.ts';
 
 test('recent history keeps aliases, deduplicates and never stores credentials or implicit invitations',()=>{
   const home='https://home.example';
@@ -14,4 +14,19 @@ test('recent history keeps aliases, deduplicates and never stores credentials or
   assert.deepEqual(remember(items,invite),items);
   assert.equal(remember(items,{...invite,saved:true})[0].label,'Room');
   assert.deepEqual(readDestinations('{'),[]);
+});
+
+test('saved WebRTC hosts survive reload and deduplicate links to individual videos', () => {
+  const room = '0123456789abcdef'.repeat(2);
+  const base = 'https://app.virelo.dev/#share=' + room;
+  const entry = { address: base + '/29', saved: true, lastUsed: 1, label: 'Studio' };
+  const list = readDestinations(JSON.stringify([entry, { ...entry, address: base }]));
+  assert.deepEqual(list, [{...entry, address: base}]);
+  assert.equal(destinationTitle(list[0]), 'Studio');
+  const updated = remember(list, { ...entry, address: base + '/7', label: '', lastUsed: 2 });
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].address, base);
+  assert.equal(destinationTitle(updated[0]), 'WebRTC · …89abcdef');
+  assert.equal(readDestinations(JSON.stringify([{...entry,address:base.replace('app.virelo.dev','other.example')}])).length, 0);
+  assert.deepEqual(remember(list, { ...entry, saved: false }), list);
 });

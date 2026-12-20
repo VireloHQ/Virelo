@@ -21,12 +21,12 @@ import { msg } from './i18n';
 import icon from '../../src-tauri/icons/128x128.png';
 import './library.css';
 
-export function cover(item: Item, remote?: number) {
-  return convertFileSrc((remote || 0) + '_' + item.id + '_' + Math.trunc(item.modified), 'thumbnail');
+export function cover(item: Item) {
+  return convertFileSrc('0_' + item.id + '_' + Math.trunc(item.modified), 'thumbnail');
 }
-export function Art({ item, remote, priority = false }: { item: Item; remote?: number; priority?: boolean }) {
+export function Art({ item, priority = false }: { item: Item; priority?: boolean }) {
   const [missing, setMissing] = useState(false);
-  const url = cover(item, remote);
+  const url = cover(item);
   useEffect(() => setMissing(false), [url]);
   return (
     <div className="art">
@@ -75,18 +75,17 @@ export function Start({ open, add, connect }: { open: () => void; add: () => voi
 
 type GridProps = {
   items: Item[];
-  remote?: number;
   list?: boolean;
   onPlay: (items: Item[], index: number) => void;
   onMenu: (item: Item, event: MouseEvent<HTMLElement>, items: Item[], index: number) => void;
   previews: boolean;
   onLike: (item: Item) => void;
 };
-function Preview({ item, remote }: { item: Item; remote?: number }) {
+function Preview({ item }: { item: Item }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   if (failed)
-    return remote ? null : (
+    return (
       <img
         className="hover-preview"
         data-ready="true"
@@ -106,7 +105,7 @@ function Preview({ item, remote }: { item: Item; remote?: number }) {
       playsInline
       autoPlay
       disablePictureInPicture
-      src={convertFileSrc((remote ?? 0) + '_' + item.id, 'preview')}
+      src={convertFileSrc('0_' + item.id, 'preview')}
       onLoadedMetadata={({ currentTarget: v }) => {
         if (start > 0 && start < v.duration) v.currentTime = start;
       }}
@@ -123,7 +122,7 @@ function Preview({ item, remote }: { item: Item; remote?: number }) {
   );
 }
 
-export function Grid({ items, remote, onPlay, onMenu, onLike, list, previews }: GridProps) {
+export function Grid({ items, onPlay, onMenu, onLike, list, previews }: GridProps) {
   const timer = useRef(0);
   const [hover, setHover] = useState<number>();
   function leave() {
@@ -174,8 +173,8 @@ export function Grid({ items, remote, onPlay, onMenu, onLike, list, previews }: 
               onClick={() => onPlay(items, i)}
             >
               <div className="poster">
-                <Art item={item} remote={remote} />
-                {previews && hover === item.id && <Preview item={item} remote={remote} />}
+                <Art item={item} />
+                {previews && hover === item.id && <Preview item={item} />}
                 <PlayCircle className="hover-play" weight="fill" />
                 {item.duration > 0 && <span className="duration">{time(item.duration)}</span>}
                 {elapsed > 0 && item.duration > 0 && (
@@ -301,7 +300,7 @@ export function VideoShelf({ title, action, portrait, ...grid }: GridProps & {
   );
 }
 
-export function Empty({ filter, retry, remote }: { filter: Filter; retry: () => void; remote?: number }) {
+export function Empty({ filter, retry }: { filter: Filter; retry: () => void }) {
   const type = filter.search
     ? 'search'
     : filter.playlist
@@ -327,7 +326,7 @@ export function Empty({ filter, retry, remote }: { filter: Filter; retry: () => 
       {!filter.search && type === 'folder' && filter.kind !== 'history' && (
         <button className="btn" onClick={retry}>
           <Video />
-          {msg(remote ? 'Refresh' : 'Scan again')}
+          {msg('Scan again')}
         </button>
       )}
     </MediaEmptyState>

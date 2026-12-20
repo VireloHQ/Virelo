@@ -49,22 +49,37 @@ if (window === window.top) {
     return () => { if (current?.key === key) leave(); };
   };
 
-  const labels = { ja: '軽量プレイヤーに切り替え', zh: '切换到桌面播放器', ko: '데스크톱 플레이어로 전환', ru: 'Перейти к плееру' };
+  const labels = { ja: 'このデバイス', zh: '此设备', ko: '이 기기', ru: 'На этом устройстве' };
   window.__vireloMode = {
-    label: () => labels[(document.documentElement.lang || navigator.language).split('-')[0]] || 'Switch to desktop player',
-    switch: () => invoke('switch_mode', {})
+    label: () => labels[(document.documentElement.lang || navigator.language).split('-')[0]] || 'On this device',
+    switch: () => {
+      document.querySelectorAll('video, audio').forEach(media => media.pause());
+      return invoke('switch_mode', {});
+    }
   };
-  // Older servers lack the dedicated Settings entry.
+  // Stay in the existing navigation, including on older remote deployments.
   window.addEventListener('DOMContentLoaded', () => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'settings-nav-item';
     button.onclick = window.__vireloMode.switch;
+    const local = document.createElement('button');
+    local.type = 'button';
+    local.className = 'icon-button';
+    local.dataset.localPlayer = '';
+    local.onclick = window.__vireloMode.switch;
+    local.innerHTML = '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v3M8 20h8M10 8l4 2.5-4 2.5z"/></svg>';
     function sync() {
+      const label = window.__vireloMode.label();
+      const header = document.querySelector('.topbar-actions, .account-entry-header');
+      if (header) {
+        local.setAttribute('aria-label', label);
+        local.title = label;
+        if (local.parentNode !== header) header.prepend(local);
+      }
       if (!location.pathname.endsWith('/settings')) return;
       const sidebar = document.querySelector('.settings-sidebar');
       if (!sidebar || sidebar.querySelector('[data-switch-mode]')) return;
-      const label = window.__vireloMode.label();
       if (button.textContent !== label) button.textContent = label;
       if (button.parentNode !== sidebar) sidebar.prepend(button);
     }

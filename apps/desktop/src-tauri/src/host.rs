@@ -173,7 +173,6 @@ fn message(app: &App, key: &str) -> &'static str {
             "다시 시작하고 선택한 네트워크 주소에서 서버를 공유할까요? 다른 기기에서 로그인을 시도할 수 있습니다. 신뢰하는 네트워크만 사용하세요.",
             "Перезапустить сервер и открыть доступ по выбранному адресу? Другие устройства в сети смогут пытаться войти. Используйте только доверенную сеть."
         ],
-        "save"=>["Save this folder in the server library? Authorized accounts may see its contents on future runs.","このフォルダをサーバーのライブラリに保存しますか？ 次回以降も権限のあるアカウントから視聴できます。","要将此文件夹保存到服务器媒体库吗？以后运行时获准账号仍能查看。","서버 라이브러리에 이 폴더를 저장할까요? 이후에도 권한이 있는 계정이 볼 수 있습니다.","Сохранить папку в медиатеке сервера? Пользователи с доступом увидят её и при следующих запусках."],
         "share"=>["Share this server on all network interfaces? Anyone who can reach this PC can attempt to sign in. Use a trusted network. Playback will stop during restart.","このサーバーをすべてのネットワークで共有しますか？ このPCに接続できる人がログインを試せます。信頼できるネットワークでのみ許可してください。再起動中は再生が止まります。","要在所有网络接口共享服务器吗？其他设备可尝试登录。请仅在可信网络上启用。重启将中断播放。","모든 네트워크에서 서버를 공유하시겠습니까? 다른 기기에서 로그인을 시도할 수 있습니다. 신뢰하는 네트워크만 사용하세요. 다시 시작하면 재생이 멈춥니다.","Открыть сервер на всех сетевых интерфейсах? Устройства в сети смогут пытаться войти. Используйте только доверенную сеть. При перезапуске воспроизведение прервётся."],
         "stop"=>["Stop the server and interrupt playback?","サーバーを停止しますか？ 視聴中の再生も止まります。","要停止服务器并中断播放吗？","서버를 중지하고 재생을 종료하시겠습니까?","Остановить сервер и прервать воспроизведение?"],
         "restart"=>["Restart the server? Playback will be interrupted.","サーバーを再起動しますか？ 視聴中の再生も止まります。","要重启服务器吗？播放将中断。","서버를 다시 시작하시겠습니까? 재생이 멈춥니다.","Перезапустить сервер? Воспроизведение прервётся."],
@@ -388,58 +387,4 @@ pub async fn manage_server(win: WebviewWindow, request: Request) -> Result<Value
     tauri::async_runtime::spawn_blocking(move || operation(win, &handle.state::<App>(), request))
         .await
         .map_err(|_| "server-action-failed")?
-}
-
-// Recheck the authenticated socket and the remote account on both sides
-// of the picker. An arbitrary URL must never be able to request a local path.
-#[tauri::command]
-pub async fn save_server_folder(win: WebviewWindow, remote: u64) -> Result<bool> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let app = win.state::<App>();
-        let server = app.connections.get(remote)?;
-        let host = app.host.try_lock().map_err(|_| "busy")?;
-        let data = host
-            .profile
-            .clone()
-            .unwrap_or_else(|| app.runtime.profile.join("Server"));
-        let verify = || -> Result<String> {
-            let status = call(&app.runtime, &data, json!({"action":"status"}))?;
-            let current = &status["current"];
-            let url = current["url"].as_str().ok_or("not-running")?;
-            if !server.can_add(url) {
-                return Err("server-changed".into());
-            }
-            server.status()?;
-            Ok(current["identity"]
-                .as_str()
-                .ok_or("server-changed")?
-                .to_string())
-        };
-        let before = verify()?;
-        let Some(path) = folder_dialog(&win, message(&app, "save"))? else {
-            return Ok(false);
-        };
-        let path = canonical(&path)?;
-        if path.parent().is_none() || !path.is_dir() {
-            return Err("choose-subfolder".into());
-        }
-        if !confirm(
-            &win,
-            format!(
-                "{}\n\n{}\n{}",
-                message(&app, "save"),
-                visible(&path),
-                visible(&data)
-            ),
-        ) {
-            return Ok(false);
-        }
-        if verify()? != before {
-            return Err("server-changed".into());
-        }
-        server.post("libraries", json!({"path":visible(&path)}))?;
-        Ok(true)
-    })
-    .await
-    .map_err(|_| "server-action-failed")?
 }

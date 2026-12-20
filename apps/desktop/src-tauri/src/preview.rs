@@ -30,10 +30,10 @@ pub fn serve(app: &App, req: Request<Vec<u8>>) -> Result<Response<Vec<u8>>> {
     let (source, id) = path.split_once('_').ok_or("missing")?;
     let source = source.parse::<u64>().map_err(|_| "missing")?;
     let id = id.parse::<i64>().map_err(|_| "missing")?;
-    if id <= 0 {
+    if source != 0 || id <= 0 {
         return Err("missing".into());
     }
-    let (mut input, ext): (Input, String) = if source == 0 {
+    let (mut input, ext): (Input, String) = {
         let file = app.library.file(id)?;
         let ext = file
             .extension()
@@ -41,8 +41,6 @@ pub fn serve(app: &App, req: Request<Vec<u8>>) -> Result<Response<Vec<u8>>> {
             .unwrap_or_default()
             .to_ascii_lowercase();
         (Box::new(File::open(file).map_err(|_| "missing")?), ext)
-    } else {
-        app.connections.get(source)?.stream(id)?
     };
     let mime = match ext.as_str() {
         "webm" => "video/webm",

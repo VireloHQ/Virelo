@@ -7,6 +7,17 @@ export interface Destination {
 export const storageKey = 'virelo.desktop.servers.v2';
 export const oldKey = 'virelo.desktop.servers.v1';
 
+// A link to a specific video still represents one host in the server list.
+export function serverAddress(address: string) {
+  return address.replace(/(#share=[0-9a-f]{32})\/\d+$/, '$1').replace(/\/$/, '');
+}
+
+export function destinationTitle(entry: Destination) {
+  if (entry.label) return entry.label;
+  const address = serverAddress(entry.address);
+  return address.includes('#') ? 'WebRTC · …' + address.slice(-8) : new URL(address).host;
+}
+
 function valid(address: string, saved: boolean) {
   try {
     const url = new URL(address);
@@ -32,7 +43,7 @@ export function readDestinations(raw: string | null): Destination[] {
       const entry = typeof value === 'string' ? { address: value, saved: true } : value;
       if (!entry || typeof entry.address !== 'string' || !valid(entry.address, entry.saved === true))
         return [];
-      const address = entry.address.replace(/\/$/, '');
+      const address = serverAddress(entry.address);
       if (seen.has(address)) return [];
       seen.add(address);
       return [
@@ -49,10 +60,11 @@ export function readDestinations(raw: string | null): Destination[] {
   }
 }
 export function remember(list: Destination[], entry: Destination): Destination[] {
-  const rest = list.filter(d => d.address !== entry.address);
-  if (!valid(entry.address, entry.saved)) return rest;
+  if (!valid(entry.address, entry.saved)) return list;
+  const address = serverAddress(entry.address);
+  const rest = list.filter(d => serverAddress(d.address) !== address);
   let recent = 0;
-  return [{ ...entry, label: entry.label.trim().slice(0, 80) }, ...rest].filter(
+  return [{ ...entry, address, label: entry.label.trim().slice(0, 80) }, ...rest].filter(
     d => d.saved || ++recent <= 12
   );
 }

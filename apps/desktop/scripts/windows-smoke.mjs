@@ -396,10 +396,13 @@ try {
   }
   if (process.env.VIRELO_TEST_FULL) {
     process.env.VIRELO_LOG_LEVEL = 'silent';
-    const { auditLibrary, auditServer, auditController } = await import('./library-audit.mjs');
+    const { auditLibrary, auditServer, auditController, auditInvitations } = await import('./library-audit.mjs');
+    const { auditLiveTv } = await import('./live-tv-audit.mjs');
     await auditLibrary(page, root, media);
+    await auditLiveTv(page, root);
     await auditServer(page, root, media);
     await auditController(page, root);
+    await auditInvitations(page, root);
   }
 } catch (error) {
   if (page) {

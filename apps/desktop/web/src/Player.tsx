@@ -61,7 +61,6 @@ type Props = {
   start: number;
   onBack: () => void;
   onLike: (item: Video, liked: boolean) => void;
-  remote?: number;
   fromStart?: boolean;
   mini: boolean;
   covered: boolean;
@@ -130,7 +129,6 @@ export function Player({
   start,
   onBack,
   onLike,
-  remote,
   fromStart,
   mini,
   onMini,
@@ -206,10 +204,10 @@ export function Player({
           id,
           title: video.title,
           duration: video.duration,
-          thumbnailUrl: viewer ? null : cover(video, remote)
+          thumbnailUrl: viewer ? null : cover(video)
         };
       }),
-    [queue.ids, byId, remote, viewer]
+    [queue.ids, byId, viewer]
   );
   const [state, setState] = useState(blank),
     latest = useRef(blank);
@@ -569,7 +567,7 @@ export function Player({
     const progress = { id: video.id, position: s.position, duration: s.duration };
     const write = viewer
       ? invoke('notify_full', { key: viewer.key, event: { type: 'progress', ...progress, paused: s.paused } })
-      : invoke('progress', { remote, ...progress });
+      : invoke('progress', progress);
     void write.catch(() => flash(msg('Unable to save progress')));
   }
   function close() {
@@ -639,7 +637,6 @@ export function Player({
     lastSaved.current = Date.now();
     void invoke(viewer ? 'play_full' : 'play', {
       key: viewer?.key,
-      remote,
       id: item.id,
       session: id,
       options: { start, volume: vol.volume * 100, muted: vol.muted, speed, hardware }
@@ -657,7 +654,7 @@ export function Player({
       if (!viewer || latest.current.position !== start) save(item, latest.current);
       void invoke('stop', { session: id });
     };
-  }, [item.id, attempt, remote, viewer?.key]);
+  }, [item.id, attempt, viewer?.key]);
   useEffect(() => {
     if (!viewer || !ready) return;
     const current = session.current;
@@ -1016,7 +1013,6 @@ export function Player({
             select={choose}
             shuffled={queue.shuffled}
             toggleShuffle={() => setQueue(current => toggleQueueShuffle(current))}
-            remote={remote}
             viewer={!!viewer}
             playlist={playlistName}
             surface={surface}

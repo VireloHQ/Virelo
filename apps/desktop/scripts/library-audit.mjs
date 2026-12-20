@@ -41,11 +41,17 @@ export async function auditLibrary(page, root, media) {
     })
   );
   assert.equal(centers.length, 3);
-  assert.ok(Math.max(...centers) - Math.min(...centers) < 1, 'the root, separator and folder are vertically aligned');
+  assert.ok(
+    Math.max(...centers) - Math.min(...centers) < 1,
+    'the root, separator and folder are vertically aligned'
+  );
   await breadcrumbs.screenshot({ path: join(root, 'breadcrumbs.png') });
   await breadcrumbs.getByRole('button', { name: 'Test clips', exact: true }).click();
   await breadcrumbs.waitFor({ state: 'detached' });
-  await page.locator('.directories > div').getByRole('button', { name: /Season 1/ }).click();
+  await page
+    .locator('.directories > div')
+    .getByRole('button', { name: /Season 1/ })
+    .click();
   await local.waitFor();
   await page.locator('.card-tools .heart').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
@@ -70,6 +76,19 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.continue-shelf img').waitFor();
   await page.waitForFunction(() => document.querySelector('.continue-shelf img')?.naturalWidth > 0);
   await page.screenshot({ path: join(root, 'resume.png') });
+  // A local miniplayer must not subtract a second dock height from the TV guide.
+  await page.locator('.continue-shelf .open-video').first().click();
+  await page.locator('.theater[data-player-ready=true]').waitFor();
+  await page.keyboard.press('d');
+  await page.locator('.theater.mini').waitFor();
+  await page.getByRole('button', { name: 'Live TV', exact: true }).click();
+  await page.frameLocator('.tv-frame').getByRole('heading', { name: 'Live TV', exact: true }).waitFor();
+  const frameHeight = await page.locator('.tv-frame').evaluate(frame => frame.clientHeight);
+  await page.locator('.theater.mini .miniplayer-controls').hover();
+  await page.locator('.theater.mini .miniplayer-close').click();
+  await page.locator('.theater').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.tv-frame').evaluate(frame => frame.clientHeight), frameHeight);
+  await page.locator('.sidebar nav button').first().click();
   await page.locator('.side-bottom button').last().click();
   const folder = page.locator('.sidebar-middle').getByRole('button', { name: 'Test clips' });
   await folder.waitFor();
@@ -98,15 +117,30 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.prefs').getByRole('button', { name: 'About', exact: true }).click();
   const about = page.locator('#settings-panel-about');
   await about.getByRole('heading', { name: 'About', exact: true }).waitFor();
-  assert.equal(await about.getByRole('link', { name: 'Source code' }).getAttribute('href'), 'https://github.com/VireloHQ/Virelo');
+  assert.equal(
+    await about.getByRole('link', { name: 'Source code' }).getAttribute('href'),
+    'https://github.com/VireloHQ/Virelo'
+  );
   assert.equal(await about.getByRole('link', { name: 'AGPL-3.0-only' }).getAttribute('href'), '/LICENSE.txt');
-  assert.equal(await about.getByRole('link', { name: 'Support Virelo' }).getAttribute('href'), 'https://buymeacoffee.com/riyoway');
-  await about.getByText('Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg', { exact: true }).waitFor();
+  assert.equal(
+    await about.getByRole('link', { name: 'Support Virelo' }).getAttribute('href'),
+    'https://buymeacoffee.com/riyoway'
+  );
+  await about
+    .getByText('Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg', { exact: true })
+    .waitFor();
   await page.waitForFunction(() => document.querySelector('.settings-about-intro img')?.naturalWidth > 0);
-  assert.ok(await about.locator('.settings-about-name').evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 28));
-  assert.equal(await page.evaluate(() =>
-    window.__TAURI_INTERNALS__.invoke('open_about_link', { link: 'unlisted' }).catch(error => error)
-  ), 'invalid-action');
+  assert.ok(
+    await about
+      .locator('.settings-about-name')
+      .evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 28)
+  );
+  assert.equal(
+    await page.evaluate(() =>
+      window.__TAURI_INTERNALS__.invoke('open_about_link', { link: 'unlisted' }).catch(error => error)
+    ),
+    'invalid-action'
+  );
   await page.screenshot({ path: join(root, 'about.png') });
   const sidebarPreference = page.getByRole('switch', { name: 'Hide sidebar when playback starts' });
   await page.locator('.prefs').getByRole('button', { name: 'Playback', exact: true }).click();
@@ -136,7 +170,10 @@ export async function auditLibrary(page, root, media) {
   const title = page.locator('.short-info h2');
   const initial = await title.textContent();
   await page.getByRole('button', { name: 'Next short', exact: true }).click();
-  await page.waitForFunction(previous => document.querySelector('.short-info h2')?.textContent !== previous, initial);
+  await page.waitForFunction(
+    previous => document.querySelector('.short-info h2')?.textContent !== previous,
+    initial
+  );
   await page.locator('.short-player[data-player-ready=true]').waitFor();
   await page.keyboard.press('5');
   await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 14);
@@ -167,17 +204,32 @@ export async function auditLibrary(page, root, media) {
   await tv.getByRole('button', { name: 'Add playlist', exact: true }).click();
   await tv.getByText('Paste text', { exact: true }).waitFor();
   const portrait = join(dir, 'Portrait 1.mkv');
-  execFileSync('ffmpeg', [
-    '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=180x320:r=5:d=8',
-    '-c:v', 'libx264', '-preset', 'ultrafast', portrait
-  ], { windowsHide: true });
+  execFileSync(
+    'ffmpeg',
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=s=180x320:r=5:d=8',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'ultrafast',
+      portrait
+    ],
+    { windowsHide: true }
+  );
   for (let i = 2; i <= 6; i++) await link(portrait, join(dir, `Portrait ${i}.mkv`));
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'Scan now', exact: true }).click();
   await page.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
   const libraryDb = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
   try {
-    libraryDb.prepare("UPDATE videos SET position=2, duration=8, played=? WHERE title LIKE 'Portrait %'")
+    libraryDb
+      .prepare("UPDATE videos SET position=2, duration=8, played=? WHERE title LIKE 'Portrait %'")
       .run(Date.now());
   } finally {
     libraryDb.close();
@@ -188,10 +240,15 @@ export async function auditLibrary(page, root, media) {
   for (const name of ['Continue watching', 'Shorts']) {
     const label = name + ' titles';
     const row = page.getByRole('region', { name: label });
-    const waitForScroll = right => page.waitForFunction(({ label, right }) =>
-      [...document.querySelectorAll('.shelf-row')].some(row =>
-        row.getAttribute('aria-label') === label && (right ? row.scrollLeft > 10 : row.scrollLeft <= 2)),
-      { label, right });
+    const waitForScroll = right =>
+      page.waitForFunction(
+        ({ label, right }) =>
+          [...document.querySelectorAll('.shelf-row')].some(
+            row =>
+              row.getAttribute('aria-label') === label && (right ? row.scrollLeft > 10 : row.scrollLeft <= 2)
+          ),
+        { label, right }
+      );
     await row.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
     await row.hover();
     await page.mouse.wheel(0, 270);
@@ -203,9 +260,17 @@ export async function auditLibrary(page, root, media) {
   }
   await page.screenshot({ path: join(root, 'home-shelves.png'), animations: 'disabled' });
   await page.setViewportSize(size);
-  assert.equal(await page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) })
-    .locator('.shelf-row').count(), 0);
-  const recentlyAdded = page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) });
+  assert.equal(
+    await page
+      .locator('.shelf')
+      .filter({ has: page.getByRole('heading', { name: 'Recently added' }) })
+      .locator('.shelf-row')
+      .count(),
+    0
+  );
+  const recentlyAdded = page
+    .locator('.shelf')
+    .filter({ has: page.getByRole('heading', { name: 'Recently added' }) });
   const archive = join(root, 'archive');
   const archivedVideo = join(archive, 'Archived clip.mkv');
   await mkdir(archive);
@@ -213,12 +278,18 @@ export async function auditLibrary(page, root, media) {
   await utimes(archivedVideo, new Date('2001-01-01T00:00:00Z'), new Date('2001-01-01T00:00:00Z'));
   const archiveDb = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
   try {
-    archiveDb.prepare('INSERT INTO folders(path,label) VALUES(?,?)').run(toNamespacedPath(archive), 'Archive');
+    archiveDb
+      .prepare('INSERT INTO folders(path,label) VALUES(?,?)')
+      .run(toNamespacedPath(archive), 'Archive');
   } finally {
     archiveDb.close();
   }
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('rescan'));
-  await recentlyAdded.locator('.open-video').first().and(page.getByRole('button', { name: 'Archived clip', exact: true })).waitFor();
+  await recentlyAdded
+    .locator('.open-video')
+    .first()
+    .and(page.getByRole('button', { name: 'Archived clip', exact: true }))
+    .waitFor();
   console.log('PASS Home updates Recently added when a folder contains an older file');
   console.log('PASS Continue watching and Shorts horizontal shelves, wheel, buttons and keyboard');
   console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
@@ -304,27 +375,78 @@ export async function auditServer(page, root, media) {
     assert.equal(account.statusCode, 201);
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
     await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
-    await page.locator('.connect-view input').first().fill(origin);
-    await page.locator('.connect-view form .primary').click();
-    await page.locator('[name=username]').fill('viewer');
-    await page.locator('[name=password]').fill(secret);
-    await page.locator('.connect-view form .primary').click();
-
-    await page.locator('.open-video').first().waitFor();
-    await page.waitForFunction(() => document.querySelector('.open-video img')?.naturalWidth > 0);
-    assert.equal(await page.locator('.open-video').count(), 1);
-    assert.doesNotMatch(await page.locator('body').innerText(), /Restricted|Local sample/);
+    const connect = page.locator('.server-address');
+    await connect.locator('input').first().fill(origin);
+    await connect.getByLabel('Connection name').fill('test');
+    const opening = page.context().waitForEvent('page');
+    await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+    const full = await opening;
+    full.setDefaultTimeout(15000);
+    await full.waitForURL(url => url.origin === origin);
+    await full.locator('.splash-screen').waitFor({ state: 'hidden' });
+    await full.bringToFront();
+    const signIn = async name => {
+      await full.locator('input[autocomplete=username]').fill(name);
+      await full.locator('input[type=password]').fill(secret);
+      await full.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await full.locator('.topbar-inner').waitFor();
+    };
+    await signIn('viewer');
+    await full.goto(origin + '/library');
+    await full.locator('.topbar-inner').waitFor();
+    assert.doesNotMatch(await full.locator('body').innerText(), /Restricted|Local sample/);
+    const available = await full.evaluate(async () => (await fetch('/api/media')).json());
+    assert.deepEqual(
+      available.map(item => item.title),
+      ['Available']
+    );
+    const deniedCommand = await full.evaluate(() =>
+      window.__TAURI_INTERNALS__.invoke('sources').then(
+        () => false,
+        () => true
+      )
+    );
+    assert.equal(deniedCommand, true, 'server windows cannot access the local library');
+    assert.equal(await page.locator('.connect-view [name=password],.online-dot').count(), 0);
     assert(!(await page.evaluate(pass => JSON.stringify({ ...localStorage }).includes(pass), secret)));
-    await page.locator('.side-bottom').getByRole('button', { name: 'Settings' }).click();
-    await page.locator('.prefs').waitFor();
-    await page.locator('.sidebar-middle').getByRole('button', { name: 'Available' }).waitFor();
-    assert.doesNotMatch(await page.locator('.sidebar-middle').innerText(), /Test clips|Restricted/);
-    await page.locator('.sidebar-middle nav button').first().click();
-    await page.locator('.directories>div button').first().click();
-    await page.locator('.directories nav').waitFor();
-    assert.equal(await page.locator('.open-video').count(), 1);
-    await page.locator('.open-video').first().click();
+    const local = full.locator('[data-local-player]');
+    await full.locator('.splash-screen').waitFor({ state: 'hidden' });
+    await full.locator('.media-card').first().click({ button: 'right' });
+    await full.getByRole('menuitem', { name: 'Open details' }).waitFor();
+    await full.getByRole('menuitem', { name: 'Add to playlist' }).waitFor();
+    await full.screenshot({ path: join(root, 'server-library.png'), animations: 'disabled' });
+    await full.keyboard.press('Escape');
+    await full.evaluate(() => {
+      window.sameDocument = true;
+    });
+    await local.click();
+    await page.locator('.continue-shelf').waitFor();
+    await page.locator('.sidebar').getByRole('button', { name: 'Connect to server' }).click();
+    const active = page.locator('.active-server .destination');
+    await active.getByText('test', { exact: true }).waitFor();
+    await page.screenshot({ path: join(root, 'connected-server.png'), animations: 'disabled' });
+    await active.locator('button.link').click();
+    await full.waitForFunction(() => document.visibilityState === 'visible');
+    assert.equal(await full.evaluate(() => window.sameDocument), true);
+    assert.equal(new URL(full.url()).pathname, '/library');
+    assert.equal(await full.locator('.account-entry-form').count(), 0);
+    await local.click();
+    await page.locator('.continue-shelf').waitFor();
+    await page.locator('.sidebar').getByRole('button', { name: 'Connect to server' }).click();
+    await connect
+      .locator('input')
+      .first()
+      .fill(origin + '/');
+    await connect.getByRole('button', { name: 'Connect', exact: true }).click();
+    await full.waitForFunction(() => document.visibilityState === 'visible');
+    assert.equal(await full.evaluate(() => window.sameDocument), true);
+    await full.goto(origin + '/title/' + available[0].id);
+    await full.locator('.detail-actions button').first().click();
     await page.locator('[data-player-ready=true]').waitFor();
+    const picture = page.locator('.screen .video-surface');
+    await picture.click({ button: 'right' });
+    await page.getByRole('menu', { name: 'Video actions' }).waitFor();
+    await page.keyboard.press('Escape');
     await page.keyboard.press('5');
     await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
     assert.equal(
@@ -332,8 +454,8 @@ export async function auditServer(page, root, media) {
       200
     );
     await page.locator('.theater').waitFor({ state: 'detached' });
-    await page.locator('.continue-shelf').waitFor();
-    assert.doesNotMatch(await page.locator('.content').innerText(), /Available|Restricted/);
+    await full.goto(origin);
+    await full.locator('.account-entry-form').waitFor();
     const denied = await send(
       'POST',
       '/api/accounts',
@@ -341,18 +463,25 @@ export async function auditServer(page, root, media) {
       cookie
     );
     assert.equal(denied.statusCode, 201);
-    await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
-    await page.locator('.connect-view input').first().fill(origin);
-    await page.locator('.connect-view form .primary').click();
-    await page.locator('[name=username]').fill('browse');
-    await page.locator('[name=password]').fill(secret);
-    await page.locator('.connect-view form .primary').click();
-    await page.locator('.open-video').first().click();
-    await page.getByText('The server did not allow this action.', { exact: false }).waitFor();
+    await signIn('browse');
+    await full.goto(origin + '/watch/' + available[0].id);
+    await full.getByRole('heading', { name: 'Playback is disabled' }).waitFor();
     assert.equal(await page.locator('.theater').count(), 0);
-    await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await local.click();
     await page.locator('.continue-shelf').waitFor();
-    console.log('PASS server login, scoped library, native range playback, seek, revocation');
+    await page.getByRole('button', { name: 'Connect to server', exact: true }).click();
+    const closed = full.waitForEvent('close');
+    await active.getByRole('button', { name: 'Disconnect' }).click();
+    await closed;
+    await page.locator('.top .resume-server').waitFor({ state: 'detached' });
+    await page
+      .locator('.destination')
+      .filter({ hasText: 'test' })
+      .getByRole('button', { name: 'Remove' })
+      .click();
+    console.log(
+      'PASS real server library, active saved and typed connection reuse, access revocation and local switch'
+    );
   } finally {
     await app.close();
   }
@@ -372,96 +501,24 @@ export async function auditController(page, root) {
     assert.equal(state.current?.libraries.length, 0);
     assert.equal(state.current?.addresses.length, 0);
     await page.screenshot({ path: join(root, 'local-server.png') });
-    await button('Connect').click();
-    await page.locator('[name=username]').fill('test-owner');
-    const password = randomUUID();
-    await page.locator('[name=password]').fill(password);
-    await page.locator('[name=repeat]').fill(password);
-    await page.locator('.connect-view form .primary').click();
-    await button('Disconnect').waitFor();
-    assert.doesNotMatch(await page.locator('.content').innerText(), /Local sample/);
-    const scan = await page.evaluateHandle(() => {
-      const fetch = window.fetch;
-      const ipc = Object.fromEntries(['save_server_folder', 'remote_scan_running', 'sources']
-        .map(name => [name, window.__TAURI_INTERNALS__.convertFileSrc(name, 'ipc')]));
-      const response = data => Promise.resolve(new Response(JSON.stringify(data), {
-        headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' }
-      }));
-      const state = { remote: 0, polls: 0, finished: false, refreshed: false, close: () => { window.fetch = fetch; } };
-      window.fetch = (url, options) => {
-        if (url === ipc.save_server_folder) {
-          state.remote = JSON.parse(options.body).remote;
-          return response(true);
-        }
-        if (url === ipc.remote_scan_running) {
-          state.polls++;
-          return response(!state.finished);
-        }
-        if (url === ipc.sources && state.finished) state.refreshed = true;
-        return fetch(url, options);
-      };
-      return state;
-    });
-    let remoteId;
-    try {
-      await button('Add server folder').click();
-      await page.waitForFunction(state => state.polls >= 3, scan);
-      assert.equal(await scan.evaluate(state => state.refreshed), false);
-      remoteId = await scan.evaluate(state => { state.finished = true; return state.remote; });
-      await page.waitForFunction(state => state.refreshed, scan);
-    } finally {
-      await scan.evaluate(state => state.close());
-      await scan.dispose();
-    }
-    assert.equal(await page.evaluate(remote => window.__TAURI_INTERNALS__.invoke('remote_scan_running', { remote }), remoteId), false);
-    console.log('PASS connected Home refreshes after a server scan instead of a fixed delay');
-    await button('Disconnect').click();
-    await page.locator('.continue-shelf').waitFor();
-    console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');
-    await button('Full Virelo').click();
-    await button('Open full library').waitFor();
-    assert.equal(
-      await page.locator('.content').getByRole('button', { name: 'Connect to server' }).count(),
-      0
-    );
-    await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
-    const destination = page
-      .locator('.connect-view .destination')
-      .filter({ hasText: new URL(state.current.url).host });
-    await destination.getByRole('button', { name: 'Save', exact: true }).click();
-    await page.getByLabel('Connection name', { exact: true }).fill('Studio server');
-    await page.locator('.connect-view form.row').getByRole('button', { name: 'Save', exact: true }).click();
-    await destination.getByText('Studio server').waitFor();
-    await button('Home').click();
-    await button('Connect to server').click();
-    await destination.getByText('Studio server').waitFor();
-    const address = page.locator('.connect-view input').first();
-    await address.fill('a'.repeat(32));
-    await button('Join via WebRTC').waitFor();
-    await address.fill(state.current.url);
-    await button('Continue').waitFor();
-    await destination.getByRole('button', { name: 'Remove' }).click();
-    await destination.waitFor({ state: 'detached' });
-    console.log('PASS shared connection input, recent server, saved alias and removal');
-    await button('Full Virelo').click();
     const opened = page.context().waitForEvent('page', { timeout: 30000 });
-    await button('Open full library').click();
+    await button('Connect').click();
     const full = await opened;
     full.setDefaultTimeout(20000);
     await full.waitForURL(url => url.origin === state.current.url);
     await full.locator('.account-entry-form').waitFor();
     await full.locator('.splash-screen').waitFor({ state: 'hidden' });
     await full.bringToFront();
+    await full.getByRole('heading', { name: 'Create administrator' }).waitFor();
+    await full.getByRole('button', { name: 'Edit profile picture' }).waitFor();
+    const password = randomUUID();
     await full.locator('input[autocomplete=username]').fill('test-owner');
-    await full.locator('input[type=password]').fill(password);
-    assert.equal(await full.locator('input[autocomplete=username]').inputValue(), 'test-owner');
-    assert.ok(
-      (await full.locator('input[type=password]').inputValue()) === password,
-      'test password entered'
-    );
-    await full.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await full.locator('.account-entry-form').waitFor({ state: 'detached' });
+    await full.locator('#sign-in-password').fill(password);
+    await full.locator('#sign-in-confirm').fill(password);
+    await full.getByRole('button', { name: 'Create administrator', exact: true }).click();
     await full.locator('.topbar-inner').waitFor();
+    assert.doesNotMatch(await full.locator('body').innerText(), /Local sample/);
+    console.log('PASS isolated local server, original Virelo administrator form and private libraries');
     // Grant only the temporary fixture to this isolated server. Desktop
     // playback must use its own login, without a native library ID lookup.
     const video = await full.evaluate(
@@ -526,7 +583,7 @@ export async function auditController(page, root) {
     await page.locator('.theater').waitFor({ state: 'detached' });
     await full.waitForURL(url => url.pathname === '/title/' + video);
     await full.locator('.detail-actions button').first().waitFor();
-    console.log('PASS native Shorts shuffle in Full Virelo');
+    console.log('PASS native Shorts shuffle from the server UI');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });
     for (const name of ['Sidebar', 'Header']) {
@@ -537,14 +594,114 @@ export async function auditController(page, root) {
     await full.getByText('Metadata', { exact: true }).first().click();
     await full.getByText('Fetch online metadata across libraries').waitFor();
     assert.equal(await full.getByText('← Back to player').count(), 0);
-    const closed = full.waitForEvent('close');
-    await full.getByRole('button', { name: 'Switch to desktop player' }).click();
-    await closed;
-    await button('Home').click();
+    await full.locator('[data-switch-mode]').click();
     await page.locator('.continue-shelf').waitFor();
-    console.log('PASS full Virelo, navigation layouts, metadata settings and return to player');
+    await button('Connect to server').click();
+    const destination = page.locator('.destination').filter({ hasText: new URL(state.current.url).host });
+    await destination.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.locator('.destination-editor input').fill('Studio server');
+    await page.locator('.destination-editor').getByRole('button', { name: 'Save' }).click();
+    await page.locator('.top .resume-server').getByText('Studio server').waitFor();
+    await page.locator('.top .resume-server').click();
+    await full.waitForFunction(() => document.visibilityState === 'visible');
+    await full.getByText('Fetch online metadata across libraries').waitFor();
+    await full.locator('[data-local-player]').click();
+    await page.locator('.continue-shelf').waitFor();
+    await button('Connect to server').click();
+    const closed = full.waitForEvent('close');
+    await destination.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await closed;
+    await page.locator('.top .resume-server').waitFor({ state: 'detached' });
+    await destination.getByRole('button', { name: 'Remove' }).click();
+    await destination.waitFor({ state: 'detached' });
+    console.log('PASS resume via header, navigation layouts, metadata settings and return to desktop');
   } finally {
     const { current } = await manage(data, { action: 'status' });
     if (current) await manage(data, { action: 'stop', identity: current.identity });
   }
+}
+
+// Only stub the outbound invitation launch. No fixture should contact a real
+// signalling room or share a library in CI.
+export async function auditInvitations(page, root) {
+  const connect = () =>
+    page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
+  const input = page.locator('.server-address input').first();
+  const joinRoom = page.getByRole('button', { name: 'Join via WebRTC', exact: true });
+  const row = page.locator('.destination').filter({ hasText: 'Studio WebRTC' });
+  const room = '0123456789abcdef'.repeat(2);
+  const base = 'https://app.virelo.dev/#share=' + room;
+  const history = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('virelo.desktop.servers.v2') || '[]'));
+  const intercept = () =>
+    page.evaluateHandle(() => {
+      const calls = [];
+      const original = window.fetch;
+      const target = window.__TAURI_INTERNALS__.convertFileSrc('full_ui', 'ipc');
+      window.fetch = (url, options) => {
+        if (url !== target) return original(url, options);
+        const { share } = JSON.parse(options.body);
+        calls.push(share);
+        return Promise.resolve(
+          new Response(JSON.stringify(share), {
+            headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' }
+          })
+        );
+      };
+      return {
+        calls,
+        close() {
+          window.fetch = original;
+        }
+      };
+    });
+  await connect();
+  const first = await intercept();
+  await input.fill(room);
+  const save = page.getByLabel('Save this invitation on this device');
+  assert.ok(await save.isChecked());
+  await page.getByLabel('Connection name', { exact: true }).fill('Studio WebRTC');
+  await joinRoom.click();
+  await row.waitFor();
+  assert.deepEqual(await first.evaluate(state => state.calls), [base]);
+  await first.evaluate(state => state.close());
+  await first.dispose();
+  await page.reload();
+  await page.locator('.shell').waitFor();
+  if (await page.locator('.top .sidebar-toggle').isVisible())
+    await page.locator('.top .sidebar-toggle').click();
+  await connect();
+  await row.getByText('Studio WebRTC', { exact: true }).waitFor();
+  assert.doesNotMatch(await row.innerText(), new RegExp(room));
+  const second = await intercept();
+  try {
+    await page.screenshot({ path: join(root, 'saved-webrtc.png'), animations: 'disabled' });
+    await row.locator('.link').click();
+    await page.locator('.active-server .destination').waitFor();
+    await input.fill(base + '/27');
+    await joinRoom.click();
+    await page.waitForFunction(state => state.calls.length === 2, second);
+    assert.deepEqual(await second.evaluate(state => state.calls), [base, base + '/27']);
+    assert.equal((await history()).filter(item => item.address === base).length, 1);
+    await row.getByRole('button', { name: 'Rename', exact: true }).click();
+    await page.locator('.destination-editor input').fill('Living room');
+    await page.locator('.destination-editor').getByRole('button', { name: 'Save' }).click();
+    const renamed = page.locator('.destination').filter({ hasText: 'Living room' });
+    await renamed.waitFor();
+    assert.equal((await history()).find(item => item.address === base).label, 'Living room');
+    await renamed.getByRole('button', { name: 'Remove' }).click();
+    await renamed.waitFor({ state: 'detached' });
+    await input.fill('b'.repeat(32));
+    await save.uncheck();
+    await joinRoom.click();
+    await page.waitForFunction(state => state.calls.length === 3, second);
+    assert.equal(
+      (await history()).some(item => item.address.includes('#share=')),
+      false
+    );
+  } finally {
+    await second.evaluate(state => state.close());
+    await second.dispose();
+  }
+  console.log('PASS named WebRTC host, reload, direct reconnect, video invitation, removal and opt-out');
 }

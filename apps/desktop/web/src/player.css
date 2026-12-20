@@ -306,6 +306,6 @@
   .theater .playback-queue[data-layout='horizontal'] .playback-queue-art { width: 66px; }
   .theater .playback-queue[data-layout='horizontal'] .playback-queue-copy > span { display: none; }
 }
-.shell[data-mini='true'] .content {
+.shell[data-mini='true'] .content:not(:has(.desktop-tv-dock:not([data-minimized]))) {
   padding-bottom: 300px;
 }

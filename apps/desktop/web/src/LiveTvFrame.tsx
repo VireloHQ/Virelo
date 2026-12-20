@@ -1,0 +1,155 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { convertFileSrc } from '@tauri-apps/api/core';
+import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
+import type { Appearance } from '../../../server/src/appearance';
+import { msg, useLocale } from './i18n';
+import '@virelo/web-ui/components/PlaybackDock.css';
+
+type Props = {
+  minimized: boolean;
+  appearance: Appearance;
+  onPlaying: () => void;
+  onStopped: () => void;
+  onRestore: () => void;
+};
+
+// Keep the isolated document mounted while the rest of the shell navigates.
+// Its stream URL, provider data and storage never cross this boundary.
+export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRestore }: Props) {
+  const locale = useLocale();
+  const frame = useRef<HTMLIFrameElement>(null);
+  const ready = useRef(false);
+  const dock = useRef<HTMLDivElement>(null);
+  const [src] = useState(() => convertFileSrc('tv.html', 'virelotv'));
+  const [corner, setCorner] = useState('bottom-right');
+  const display = useRef({ minimized, locale, appearance });
+  display.current = { minimized, locale, appearance };
+  const actions = useRef({ onPlaying, onStopped, onRestore });
+  actions.current = { onPlaying, onStopped, onRestore };
+  const drag = useRef<{ x: number; y: number; bounds: DOMRect } | undefined>(undefined);
+  const picture = useRef<DOMRect | undefined>(undefined);
+  const previous = useRef(false);
+
+  function update() {
+    if (!ready.current) return;
+    const origin = new URL(src).origin;
+    frame.current?.contentWindow?.postMessage(
+      { type: 'virelo:tv-view', ...display.current },
+      origin === 'null' ? '*' : origin
+    );
+  }
+
+  useLayoutEffect(() => {
+    const host = dock.current!;
+    if (previous.current !== minimized) {
+      previous.current = minimized;
+      drag.current = undefined;
+      host.style.removeProperty('transform');
+      if (minimized && picture.current) movePlaybackFrame(host, picture.current);
+    }
+    update();
+  }, [minimized, locale, appearance, src]);
+
+  useEffect(() => {
+    const host = dock.current!;
+    const source = new URL(src);
+    function receive(event: MessageEvent) {
+      if (!frame.current || event.source !== frame.current.contentWindow) return;
+      if (event.origin !== source.origin && event.origin !== source.protocol + '//' + source.host) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      switch (data.type) {
+        case 'virelo:tv-ready':
+          ready.current = true;
+          update();
+          break;
+        case 'virelo:tv-playing':
+          actions.current.onPlaying();
+          break;
+        case 'virelo:tv-stopped':
+        case 'virelo:tv-close':
+          actions.current.onStopped();
+          break;
+        case 'virelo:tv-restore':
+          actions.current.onRestore();
+          break;
+        case 'virelo:tv-picture': {
+          if (display.current.minimized || ![data.x, data.y, data.width, data.height].every(Number.isFinite))
+            break;
+          const bounds = frame.current.getBoundingClientRect();
+          picture.current = new DOMRect(bounds.x + data.x, bounds.y + data.y, data.width, data.height);
+          break;
+        }
+        case 'virelo:tv-corner':
+          if (
+            !display.current.minimized ||
+            !['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp'].includes(data.key)
+          )
+            break;
+          setCorner(current => {
+            const [y, x] = current.split('-');
+            return (
+              (data.key === 'ArrowDown' ? 'bottom' : data.key === 'ArrowUp' ? 'top' : y) +
+              '-' +
+              (data.key === 'ArrowLeft' ? 'left' : data.key === 'ArrowRight' ? 'right' : x)
+            );
+          });
+          break;
+        case 'virelo:tv-drag': {
+          if (!display.current.minimized || !Number.isFinite(data.x) || !Number.isFinite(data.y)) break;
+          if (data.phase === 'start') {
+            drag.current = { x: data.x, y: data.y, bounds: host.getBoundingClientRect() };
+          }
+          const start = drag.current;
+          if (!start) break;
+          const dx = Math.min(
+            innerWidth - start.bounds.right,
+            Math.max(-start.bounds.left, data.x - start.x)
+          );
+          const dy = Math.min(
+            innerHeight - start.bounds.bottom,
+            Math.max(-start.bounds.top, data.y - start.y)
+          );
+          if (data.phase === 'move') host.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+          if (data.phase === 'end' || data.phase === 'cancel') {
+            host.style.removeProperty('transform');
+            drag.current = undefined;
+            if (data.phase === 'end' && Math.hypot(dx, dy) >= 6) {
+              const x = start.bounds.left + dx + start.bounds.width / 2;
+              const y = start.bounds.top + dy + start.bounds.height / 2;
+              setCorner(
+                (y < innerHeight / 2 ? 'top' : 'bottom') + '-' + (x < innerWidth / 2 ? 'left' : 'right')
+              );
+            }
+          }
+          break;
+        }
+      }
+    }
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [src]);
+
+  return (
+    <div
+      ref={dock}
+      className="playback-dock desktop-tv-dock"
+      data-minimized={minimized || undefined}
+      data-corner={corner}
+    >
+      <iframe
+        title={msg('Live TV')}
+        ref={frame}
+        className="tv-frame"
+        src={src}
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        allowFullScreen
+        referrerPolicy="no-referrer"
+        onLoad={() => {
+          ready.current = true;
+          update();
+        }}
+      />
+    </div>
+  );
+}

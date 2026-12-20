@@ -32,10 +32,12 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 #[derive(Default)]
 pub struct Viewer {
     granted: Mutex<HashSet<String>>,
+    pub opening: Mutex<()>,
     source: Mutex<Option<Source>>,
 }
 struct Source {
     origin: String,
+    target: Url,
     peer: bool,
     active: Option<Playback>,
 }
@@ -58,6 +60,9 @@ impl Playback {
     }
 }
 impl Viewer {
+    pub fn target(&self) -> Option<Url> {
+        self.source.lock().ok()?.as_ref().map(|s| s.target.clone())
+    }
     pub fn playing(&self) -> bool {
         self.source
             .lock()
@@ -83,6 +88,7 @@ impl Viewer {
         }
         *self.source.lock().map_err(|_| "busy")? = Some(Source {
             origin,
+            target: url.clone(),
             peer,
             active: None,
         });
@@ -189,7 +195,7 @@ async fn begin(
         .map_err(|_| "connection".into())
 }
 
-fn switch(from: &WebviewWindow, to: &WebviewWindow) -> Result<()> {
+pub fn switch(from: &WebviewWindow, to: &WebviewWindow) -> Result<()> {
     if let (Ok(pos), Ok(size)) = (from.outer_position(), from.inner_size()) {
         let _ = to.set_position(pos);
         let _ = to.set_size(size);
@@ -232,10 +238,16 @@ fn finish(handle: &AppHandle, key: u32, back: bool) -> Result<()> {
 
 #[tauri::command]
 async fn switch_mode(win: WebviewWindow) -> Result<()> {
-    if win.label() != "full" || win.state::<App>().viewer.playing() {
+    if win.label() != "full"
+        || win.state::<App>().viewer.playing()
+        || !win.is_visible().unwrap_or(false)
+    {
         return Err("access-denied".into());
     }
-    win.close().map_err(|_| "surface".into())
+    let main = win.get_webview_window("main").ok_or("surface")?;
+    switch(&win, &main)?;
+    main.emit_to("main", "server-parked", ())
+        .map_err(|_| "surface".into())
 }
 
 #[tauri::command]

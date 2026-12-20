@@ -1,6 +1,11 @@
 .destination-editor input { flex: 1; }
 .destination-editor button { flex: none; }
-.destination .link {flex:1;overflow:hidden;}
+.destination .link {flex:1;overflow:hidden;min-height:56px;gap:12px;padding:10px 14px;border-radius:10px;}
+.destination .link:is(:hover,:focus-visible) {background:var(--control-hover);}
+.destination[data-current] .link {background:var(--color-brand-soft);color:var(--accent);}
+.destination .link svg {flex:none;width:20px;height:20px;}
+.destination .link small {font-variant-numeric:tabular-nums;}
+.active-server .row {padding:0;}
 .destination .link span {min-width:0;}
 .destination .link strong,.destination .link small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .destination .link strong {color:var(--text);}
@@ -94,8 +99,8 @@
   border-top: 1px solid var(--line);
 }
 .connect-view {
-  max-width: 510px;
-  padding-top: clamp(12px, 6vh, 62px);
+  max-width: 580px;
+  padding-top: clamp(12px, 3vh, 32px);
 }
 .connect-view .link {
   justify-content: start;

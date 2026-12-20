@@ -15,7 +15,6 @@ export function NativeShorts({
   select,
   shuffled,
   toggleShuffle,
-  remote,
   viewer,
   playlist,
   surface,
@@ -41,7 +40,6 @@ export function NativeShorts({
   select: (id: number) => void;
   shuffled: boolean;
   toggleShuffle: () => void;
-  remote?: number;
   viewer: boolean;
   playlist?: string;
   surface: RefObject<HTMLDivElement | null>;
@@ -98,7 +96,7 @@ export function NativeShorts({
       }
       clip={(item, i, goTo) =>
         i !== index ? (
-          <div className="short-frame">{!viewer && <Art item={item} remote={remote} />}</div>
+          <div className="short-frame">{!viewer && <Art item={item} />}</div>
         ) : (
           <div
             className="player short-player"
@@ -119,7 +117,7 @@ export function NativeShorts({
                 onContext(event.clientX, event.clientY);
               }}
             >
-              {!viewer && !ready && !error && <Art item={item} remote={remote} />}
+              {!viewer && !ready && !error && <Art item={item} />}
               {error && (
                 <button className="btn" onClick={retry}>
                   {msg('Try again')}

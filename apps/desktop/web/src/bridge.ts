@@ -18,8 +18,8 @@ export function useEvent<T>(name: string, callback: (data: T) => void) {
   }, [name]);
 }
 export const files = () => invoke<Video[]>('pick_files');
-export const sources = (remote?: number) => invoke<[Folder[], Playlist[]]>('sources', { remote });
-export const catalog = (filter: Filter, remote?: number) => invoke<Page>('catalog', { filter, remote });
+export const sources = () => invoke<[Folder[], Playlist[]]>('sources');
+export const catalog = (filter: Filter) => invoke<Page>('catalog', { filter });
 export const folders = () => invoke<number | null>('pick_library');
 export const playControl = (session: number, type: string, value?: number | boolean | string) =>
   invoke('control', { session, action: { type, value } });

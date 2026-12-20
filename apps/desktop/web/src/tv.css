@@ -12,3 +12,13 @@ body, .app-shell.tv-shell {
   width: 100%;
   max-width: none;
 }
+.tv-shell .playback-dock[data-minimized=true] {
+  position: static;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tv-shell .playback-dock[data-minimized=true] .live-tv { padding: 0; }
+.tv-shell .playback-dock[data-minimized=true] .live-tv-player { border: 0; border-radius: 0; }
+body:has(.tv-shell [data-minimized=true]) { overflow: hidden; }

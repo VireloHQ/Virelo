@@ -16,7 +16,6 @@ use tauri::{http::Response, AppHandle, Emitter, Manager, UriSchemeResponder};
 
 pub struct Artwork(mpsc::SyncSender<Job>);
 struct Job {
-    source: u64,
     id: i64,
     animated: bool,
     reply: UriSchemeResponder,
@@ -53,7 +52,6 @@ impl Artwork {
             std::thread::spawn(move || loop {
                 let job = { rx.lock().unwrap().recv() };
                 let Ok(Job {
-                    source,
                     id,
                     reply,
                     animated,
@@ -65,12 +63,10 @@ impl Artwork {
                     respond(reply, None);
                     continue;
                 };
-                let data = if animated && source == 0 {
+                let data = if animated {
                     animated_preview(&state.library, &state.runtime, id).ok()
-                } else if source == 0 {
-                    local(&state.library, &state.runtime, id, &app).ok()
                 } else {
-                    state.connections.get(source).and_then(|s| s.cover(id)).ok()
+                    local(&state.library, &state.runtime, id, &app).ok()
                 };
                 respond(reply, data);
             });
@@ -85,12 +81,11 @@ impl Artwork {
         ) else {
             return respond(reply, None);
         };
-        if id == 0 {
+        if source != 0 || id == 0 {
             return respond(reply, None);
         }
         let animated = parts.next() == Some("preview");
         if let Err(e) = self.0.try_send(Job {
-            source,
             id,
             reply,
             animated,

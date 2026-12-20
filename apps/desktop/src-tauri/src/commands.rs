@@ -1,11 +1,9 @@
-use crate::remote::on_server;
 use crate::{
     library::*,
     player::{Action, Command, Options},
     surface::Rect,
     App, Result,
 };
-use serde_json::json;
 use std::{
     fs::File,
     path::{Path, PathBuf},
@@ -124,42 +122,19 @@ pub async fn rescan(win: WebviewWindow, app: State<'_, App>) -> Result<()> {
     Ok(())
 }
 #[tauri::command]
-pub async fn sources(
-    app: State<'_, App>,
-    remote: Option<u64>,
-) -> Result<(Vec<Folder>, Vec<Playlist>)> {
-    if let Some(remote) = remote {
-        return on_server(&app, remote, |s| s.sources()).await;
-    }
+pub async fn sources(app: State<'_, App>) -> Result<(Vec<Folder>, Vec<Playlist>)> {
     Ok((app.library.folders()?, app.library.playlists()?))
 }
 #[tauri::command]
-pub async fn subfolders(app: State<'_, App>, id: i64, remote: Option<u64>) -> Result<Vec<Entry>> {
-    if let Some(remote) = remote {
-        return on_server(&app, remote, move |s| s.entries(id)).await;
-    }
+pub async fn subfolders(app: State<'_, App>, id: i64) -> Result<Vec<Entry>> {
     app.library.entries(id)
 }
 #[tauri::command]
-pub async fn catalog(app: State<'_, App>, filter: Filter, remote: Option<u64>) -> Result<Page> {
-    if let Some(remote) = remote {
-        return on_server(&app, remote, move |s| s.page(filter)).await;
-    }
+pub async fn catalog(app: State<'_, App>, filter: Filter) -> Result<Page> {
     app.library.page(filter)
 }
 #[tauri::command]
-pub async fn favorite(
-    app: State<'_, App>,
-    id: i64,
-    liked: bool,
-    remote: Option<u64>,
-) -> Result<()> {
-    if let Some(remote) = remote {
-        return on_server(&app, remote, move |s| {
-            s.post(&format!("media/{id}/like"), json!({"liked":liked}))
-        })
-        .await;
-    }
+pub async fn favorite(app: State<'_, App>, id: i64, liked: bool) -> Result<()> {
     app.library.favorite(id, liked)
 }
 #[tauri::command]
@@ -169,39 +144,16 @@ pub async fn playlist(
     id: Option<i64>,
     name: Option<String>,
     ids: Vec<i64>,
-    remote: Option<u64>,
-    revision: Option<i64>,
 ) -> Result<()> {
     if ids.len() > 10000 {
         return Err("invalid-action".into());
     }
-    if let Some(remote) = remote {
-        return on_server(&app, remote, move |s| {
-            s.playlist(&action, id, name, &ids, revision)
-        })
-        .await;
-    }
     app.library.playlist(&action, id, name, &ids)
 }
 #[tauri::command]
-pub async fn progress(
-    app: State<'_, App>,
-    id: i64,
-    position: f64,
-    duration: f64,
-    remote: Option<u64>,
-) -> Result<()> {
+pub async fn progress(app: State<'_, App>, id: i64, position: f64, duration: f64) -> Result<()> {
     if !position.is_finite() || !duration.is_finite() || position < 0. || duration < 0. {
         return Err("invalid-action".into());
-    }
-    if let Some(remote) = remote {
-        return on_server(&app, remote, move |s| {
-            s.post(
-                &format!("media/{id}/progress"),
-                json!({"position":position,"duration":duration}),
-            )
-        })
-        .await;
     }
     app.library.progress(id, position, duration)
 }
@@ -216,22 +168,11 @@ fn extension(path: &Path) -> Result<String> {
         .ok_or("unsupported-path".into())
 }
 #[tauri::command]
-pub async fn play(
-    app: State<'_, App>,
-    id: i64,
-    session: u64,
-    options: Options,
-    remote: Option<u64>,
-) -> Result<()> {
+pub async fn play(app: State<'_, App>, id: i64, session: u64, options: Options) -> Result<()> {
     if session == 0 {
         return Err("invalid-action".into());
     }
     app.player.request(session);
-    if let Some(remote) = remote {
-        let (input, ext) = on_server(&app, remote, move |s| s.stream(id)).await?;
-        app.connections.get(remote)?;
-        return app.player.send(Action::Open(session, input, ext, options));
-    }
     let path = app.library.file(id)?;
     let source = File::open(&path).map_err(|_| "access-denied")?;
     app.player.send(Action::Open(
