@@ -18,6 +18,31 @@ for i in {1..180}; do
 done
 grep -q 'Native frame ready' "$dir/app.log" || { cat "$dir/app.log"; exit 1; }
 window=$(xdotool search --onlyvisible --name '^Virelo$' | head -1)
+# Decoder readiness can precede dismissal of the startup splash. Wait for
+# video pixels outside the centered logo before sending playback shortcuts.
+for _ in {1..25}; do
+  ffmpeg -v error -nostdin -y -f x11grab -window_id "$window" -i "$DISPLAY" \
+    -frames:v 1 -vf 'crop=iw/4:ih:0:0' -pix_fmt rgb24 -f rawvideo "$dir/ready.rgb"
+  if node --input-type=module -e '
+    import {readFileSync} from "node:fs";
+    const image=readFileSync(process.argv[1]);
+    let colored=0;
+    for(let i=0;i<image.length;i+=3){
+      const r=image[i],g=image[i+1],b=image[i+2];
+      if(Math.max(r,g,b)-Math.min(r,g,b)>140)colored++;
+    }
+    process.exitCode=colored>1000?0:1;
+  ' "$dir/ready.rgb"; then
+    ready=1
+    break
+  fi
+  sleep .15
+done
+if [[ "${ready:-0}" != 1 ]]; then
+  echo 'Native picture did not appear after the startup splash'
+  cat "$dir/app.log"
+  exit 1
+fi
 xdotool windowfocus "$window" key space key 5 key i
 sleep 1
 # Verify a video (saturated pixels) and a populated header (bright text)

@@ -107,6 +107,7 @@ try {
     'true',
     await page.locator('body').innerText()
   );
+  await page.locator('.splash-screen').waitFor({ state: 'detached' });
   const seek = page.locator('.player-seek');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 0.25);
   const picture = page.locator('.screen .video-surface');
