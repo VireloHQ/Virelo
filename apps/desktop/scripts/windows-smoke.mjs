@@ -221,6 +221,7 @@ try {
   );
   console.log(await page.locator('.panel-body').innerText());
   await page.keyboard.press('Escape');
+  await picture.focus();
   await page.keyboard.press('Space');
   await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 15.25);
   await page.keyboard.press('d');
