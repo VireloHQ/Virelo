@@ -28,7 +28,7 @@ export interface ServerSnapshot {
 
 export interface ManagedLibrary { id: number; label: string; path: string; persistent: number }
 export type ControlAction = 'status' | 'stop' | 'restart' | 'scan' | 'addMedia' | 'libraries';
-export type ControlRequest = { action: ControlAction; path?: string };
+export type ControlRequest = { action: ControlAction; path?: string; expected?: Pick<ServerSnapshot,'pid'|'startedAt'> };
 export type ControlReply =
   | { ok: true; status: ServerSnapshot; message?: string; libraries?: ManagedLibrary[] }
   | { ok: false; error: string };

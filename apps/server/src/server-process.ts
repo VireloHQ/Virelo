@@ -39,7 +39,11 @@ async function waitForReady(profile: ControlProfile, child: ReturnType<typeof sp
   throw new Error('Virelo did not become ready. Check .control/server.log in the data directory.');
 }
 
-export async function startDetached(profile: ControlProfile, options: CliOptions): Promise<{ status: ServerSnapshot; existing: boolean }> {
+export async function startDetached(
+  profile: ControlProfile,
+  options: CliOptions,
+  entry = fileURLToPath(new URL('./cli.js', import.meta.url))
+): Promise<{ status: ServerSnapshot; existing: boolean }> {
   const found = await runningServer(profile);
   if (found) return { status: found, existing: true };
   let unlock: () => Promise<void>;
@@ -67,7 +71,7 @@ export async function startDetached(profile: ControlProfile, options: CliOptions
     } catch { /* A locked log on Windows must not prevent server startup. */ }
     const fd = openSync(log, 'a', 0o600);
     const args = [
-      fileURLToPath(new URL('./cli.js', import.meta.url)),
+      entry,
       '--daemon-child', '--no-open', '--data', profile.dataDir,
       '--host', options.host, '--port', String(options.port)
     ];
@@ -87,8 +91,8 @@ export async function startDetached(profile: ControlProfile, options: CliOptions
   }
 }
 
-export async function stopDetached(profile: ControlProfile): Promise<boolean> {
-  const result = await sendControl(profile, { action: 'stop' });
+export async function stopDetached(profile: ControlProfile, expected?: Pick<ServerSnapshot,'pid'|'startedAt'>): Promise<boolean> {
+  const result = await sendControl(profile, { action: 'stop', expected });
   if (!result) return false;
   if (!result.ok) throw new Error(result.error);
   return true;

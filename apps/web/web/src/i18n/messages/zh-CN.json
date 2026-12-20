@@ -763,6 +763,8 @@
   "Leave blank to keep the current password. ": "留空则保留当前密码。",
   "Leave blank to keep your password. A PIN is also accepted.": "留空则保留密码，也可使用 PIN。",
   "Leveling on": "音量均衡已开启",
+  "Include videos from subfolders": "包含子文件夹中的视频",
+  "Show videos from every nested folder when browsing a folder.": "浏览文件夹时显示所有下级文件夹中的视频。",
   "Libraries": "媒体库",
   "Library": "媒体库",
   "Library access": "媒体库访问权限",

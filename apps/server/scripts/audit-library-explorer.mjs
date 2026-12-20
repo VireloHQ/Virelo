@@ -210,6 +210,27 @@ try {
   await page.getByRole('button',{name:'Forward',exact:true}).click();await page.getByRole('heading',{name:'Season 1',exact:true}).waitFor();
   await input.focus();await input.press('Alt+ArrowUp');await page.getByRole('heading',{name:'Shows',exact:true}).waitFor();
   check(await page.locator('.media-card').count()===0,label+' parent folders do not mix in descendants');
+  if (width===1440) {
+    const setDescendants = async checked => {
+      await page.goto(base+prefix+'/settings');
+      await page.locator('#settings-nav-libraries').click();
+      const control = page.getByRole('switch',{name:'Include videos from subfolders',exact:true,checked:!checked});
+      await control.press('Space');
+      await page.getByRole('switch',{name:'Include videos from subfolders',exact:true,checked}).waitFor();
+      await page.goto(base+prefix+'/library');
+    };
+    await setDescendants(true);
+    await input.fill('/Clips/Shows');await input.press('Enter');
+    await page.locator('.media-card').filter({hasText:'Clip 202'}).waitFor();
+    check(await page.locator('.media-card').count()===1,label+' folder setting includes its descendants without siblings');
+    await input.fill('/Clips');await input.press('Enter');
+    await page.getByRole('button',{name:'Load more',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('.media-card').length===203);
+    check(await page.locator('.media-card').filter({hasText:'Clip 204'}).count()===0,label+' the selected root includes only its own descendants');
+    await setDescendants(false);
+    await input.fill('/Clips/Shows');await input.press('Enter');
+    await page.getByRole('heading',{name:'Shows',exact:true}).waitFor();
+  }
   await input.fill('../Shots');await input.press('Enter');await page.getByRole('heading',{name:'Shots',exact:true}).waitFor();
   await page.waitForFunction(()=>document.querySelectorAll('.media-card').length===1);
   check(await page.locator('.media-card').count()===1,label+' relative paths retain the current library');

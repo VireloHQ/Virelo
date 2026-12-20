@@ -17,6 +17,7 @@ import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
+import { LibraryContentsSetting } from '@virelo/web-ui/components/LibraryContentsSetting.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
@@ -181,6 +182,7 @@ export function SettingsView() {
         {activeSection === 'about' && <AboutSettings/>}
         {activeSection === 'libraries' && viewer && <section id="settings-panel-libraries" className="settings-card settings-section" aria-labelledby="settings-title-libraries">
           <div className="settings-card-head"><div><h2 id="settings-title-libraries" tabIndex={-1}>{t("Libraries")}</h2></div></div>
+          <LibraryContentsSetting/>
           {libraries.data?.length ? <LibrarySettingsList metadata={false} canRemove={false}>
             {libraries.data.map(lib=><LibrarySettingsItem key={lib.id} label={lib.label}>
               <HomeVisibilitySwitch library={lib} save={api.setHomeLibraryHidden}/>
@@ -193,6 +195,7 @@ export function SettingsView() {
             <Button isPending={add.isPending} onPress={()=>add.mutate()}><FolderPlus/> {t("Add folder")}</Button>
           </div>
           {!capabilities.data?.secureContext && <p className="browser-warning"><WarningCircle/> {t("Folder access requires HTTPS or localhost.")}</p>}
+          <LibraryContentsSetting/>
           {capabilities.data && !capabilities.data.directoryPicker && <p className="browser-warning"><WarningCircle/> {t("This browser can use selected files for the current session, but may ask for the folder again after a reload.")}</p>}
           {libraryError&&<p className="error-copy" role="alert">{t(libraryError.message)}</p>}
           {hosting.showManager && <div className="setting-row settings-action-row">

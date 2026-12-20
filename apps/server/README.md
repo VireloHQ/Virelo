@@ -200,6 +200,10 @@ npx virelo stop
 # Restart the server
 npx virelo restart
 
+# Check for a newer npm release or update this profile
+npx virelo update --check
+npx virelo update
+
 # Use a custom data directory
 npx virelo --media ~/Videos --data ~/.config/virelo
 
@@ -215,6 +219,10 @@ If neither `--here` nor `--media` is provided, Virelo starts with saved librarie
 For details on the detachable terminal console, profiles, Web Admin controls, SSH and Docker, see [Server management](https://github.com/VireloHQ/Virelo/blob/main/docs/server-management.md). OS sign-in autostart is planned separately.
 
 The console supports mouse/keyboard navigation, editable port settings with a confirmed restart, and live logs with pause, search and severity filters. **Close console** returns to your shell while Virelo keeps running; **Stop server** is a separate confirmed action.
+
+The **Include videos from subfolders** setting in **Settings → Libraries** is off by default. Turn it on to include nested videos when browsing the root or any folder of a selected library.
+
+`virelo update` checks the public npm registry and stages the requested release before it stops a running server. A managed server restarts on its existing host and port with the same data directory and temporary folders. Use the same `--data` path for a custom profile. The selected release is stored in that profile for future launches. Use `--yes` to approve the change in a script. Container and externally supervised installs are updated through their supervisor.
 
 ## 🎞️ Media support
 

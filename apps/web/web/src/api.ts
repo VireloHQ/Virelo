@@ -78,7 +78,10 @@ export const api = {
     const folder = params.folder === undefined ? null : String(params.folder);
     if (search) items = items.filter((item) => `${item.title} ${item.filename} ${item.folder}`.toLocaleLowerCase().includes(search));
     if (libraryId !== null) items = items.filter((item) => item.library_id === libraryId);
-    if (folder !== null) items = items.filter((item) => item.folder === folder || params.recursive!==0&&params.recursive!=='0'&&item.folder.startsWith(`${folder}/`));
+    const recursive = String(params.recursive ?? (folder === '' ? '0' : '1')) === '1';
+    if (folder !== null && (!recursive || folder !== '')) {
+      items = items.filter(item => item.folder === folder || recursive && item.folder.startsWith(folder + '/'));
+    }
     if (params.kind) items = items.filter((item) => item.kind === params.kind);
     if (params.seriesTitle !== undefined) {
       const title = seriesTitleKey(String(params.seriesTitle));
