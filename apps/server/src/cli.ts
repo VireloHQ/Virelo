@@ -295,8 +295,8 @@ async function main() {
   if (options.help) { usage(); return; }
   if (options.version) { console.log(VIRELO_VERSION); return; }
   assertSupportedNode();
-  if (options.resetPassword) { await recoverAdministrator(options); return; }
   const dataDir = options.dataDir ?? defaultDataDir();
+  if (options.resetPassword && !existsSync(dataDir)) { await recoverAdministrator(options); return; }
   if (options.command === 'update' && options.checkUpdate && !existsSync(dataDir)) {
     await updateNpm(options);
     return;
@@ -314,6 +314,7 @@ async function main() {
     return;
   }
   if (entry) { await runUpdatedCli(entry, process.argv.slice(2)); return; }
+  if (options.resetPassword) { await recoverAdministrator(options); return; }
   if ((options.command === 'start' || options.command === 'restart') && !options.daemonChild) await rememberNewProfile(profile);
   if (options.command === 'start' || options.command === 'restart') {
     const saved = await readServerSettings(profile.dataDir);
