@@ -244,6 +244,12 @@ void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, 
     }
     gtk_widget_shape_combine_region(s->host, shape);
     gtk_widget_input_shape_combine_region(s->host, shape);
+    // A windowed drawing area has a native drawable of its own. Apply the
+    // same clip there so the video cannot cover exposed WebView popovers.
+    if (gtk_widget_get_realized(s->area) && gtk_widget_get_has_window(s->area)) {
+        gtk_widget_shape_combine_region(s->area, shape);
+        gtk_widget_input_shape_combine_region(s->area, shape);
+    }
     if (shape) cairo_region_destroy(shape);
     if (gtk_widget_get_realized(s->host)) gdk_window_raise(gtk_widget_get_window(s->host));
     queue_frame(s);

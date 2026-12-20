@@ -10,7 +10,7 @@ export LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
 ffmpeg -v error -nostdin -f lavfi -i testsrc2=s=640x360:r=24 -t 30 -c:v libx264 -preset ultrafast "$dir/sample.mkv"
 "$exe" "$dir/sample.mkv" >"$dir/app.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+trap 'status=$?; kill "$pid" 2>/dev/null || true; if [[ "$status" != 0 ]]; then tail -40 "$dir/app.log"; fi' EXIT
 for i in {1..180}; do
   if grep -q 'Native frame ready' "$dir/app.log"; then break; fi
   if ! kill -0 "$pid" 2>/dev/null; then cat "$dir/app.log"; exit 1; fi

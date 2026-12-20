@@ -776,7 +776,7 @@ export function Player({
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout]);
+  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, renderQueue, queueLayout, Boolean(actions)]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
