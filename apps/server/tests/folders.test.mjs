@@ -75,3 +75,18 @@ test('listMedia filters by folder including the root', async () => {
     assert.equal(db.listMedia({}).length, 2);
   });
 });
+
+test('recursive folder listings include descendants after filtering and exclude similarly named folders', async () => {
+  await withDb((db) => {
+    const library = db.addLibrary('/yt', 'YouTube');
+    const other = db.addLibrary('/tt', 'TikTok');
+    seed(db, library.id, '/yt/root.mp4', 'Root', '');
+    seed(db, library.id, '/yt/A%/a.mp4', 'A', 'A%');
+    seed(db, library.id, '/yt/A%/Clips/b.mp4', 'B', 'A%/Clips');
+    seed(db, library.id, '/yt/AB/b.mp4', 'Sibling', 'AB');
+    seed(db, other.id, '/tt/A%/c.mp4', 'Unselected', 'A%');
+    assert.deepEqual(db.listMedia({ libraryId: library.id, folder: 'A%' }).map(item=>item.title), ['A']);
+    assert.deepEqual(db.listMedia({ libraryId: library.id, folder: 'A%', recursive: true, limit: 1, offset: 1 }).map(item=>item.title), ['B']);
+    assert.deepEqual(db.listMedia({ libraryId: library.id, folder: '', recursive: true }).map(item=>item.title), ['A','B','Root','Sibling']);
+  });
+});

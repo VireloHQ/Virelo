@@ -36,6 +36,7 @@ export function LibraryView() {
   const searchQuery = search.trim();
   const searching = searchQuery.length > 0;
   const layout=useLibraryLayout(state=>state.layout);
+  const includeSubfolders=useLibraryLayout(state=>state.includeSubfolders);
   const [sort, setSort] = useState<SortKey>('title');
   const [sortSeed]=useState(()=>Math.floor(Math.random()*4294967296));
   const navigate = useNavigate();
@@ -49,13 +50,13 @@ export function LibraryView() {
   const libraries = librariesQ.data ?? [];
   const explorer=layout==='explorer';
   const activeLibraryId = libraryId ?? (!explorer&&libraries.length === 1 ? libraries[0].id : null);
-  const mediaLibraryId = searching ? undefined : (explorer ? activeLibraryId : libraryId) ?? undefined;
-  const mediaFolder = searching ? undefined : explorer ? folder ?? '' : folder ?? undefined;
-  const exactFolder = explorer && !searching;
+  const mediaLibraryId = searching ? undefined : activeLibraryId ?? undefined;
+  const mediaFolder = searching ? undefined : folder ?? (activeLibraryId === null ? undefined : '');
+  const exactFolder = mediaFolder !== undefined && !includeSubfolders;
   const mediaQ = useInfiniteQuery({
-    queryKey:['media',searchQuery,mediaLibraryId,mediaFolder,sort,layout,sort==='random'?sortSeed:0],
+    queryKey:['media',searchQuery,mediaLibraryId,mediaFolder,exactFolder,sort,layout,sort==='random'?sortSeed:0],
     initialPageParam:0,
-    queryFn:({pageParam})=>api.media({search:searchQuery,limit:200,offset:pageParam,libraryId:mediaLibraryId,folder:mediaFolder,recursive:exactFolder?0:undefined,sort,seed:sort==='random'?sortSeed:undefined}),
+    queryFn:({pageParam})=>api.media({search:searchQuery,limit:200,offset:pageParam,libraryId:mediaLibraryId,folder:mediaFolder,recursive:exactFolder?0:1,sort,seed:sort==='random'?sortSeed:undefined}),
     getNextPageParam:(last,pages)=>last.length===200?pages.length*200:undefined,
     enabled:searching||!explorer||activeLibraryId!==null
   });

@@ -586,6 +586,8 @@
   "Leave blank to keep the current password. ": "変更しない場合は空欄にしてください。",
   "Leave blank to keep your password. A PIN is also accepted.": "変更しない場合は空欄にしてください。PINも使えます。",
   "Leveling on": "音量の均一化：オン",
+  "Include videos from subfolders": "サブフォルダの動画を含める",
+  "Show videos from every nested folder when browsing a folder.": "フォルダを開くと、その下にあるすべての動画も表示します。",
   "Libraries": "ライブラリ",
   "Library": "ライブラリ",
   "Library access": "ライブラリへのアクセス",

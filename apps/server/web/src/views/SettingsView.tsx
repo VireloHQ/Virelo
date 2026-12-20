@@ -13,6 +13,7 @@ import { Select } from '@virelo/web-ui/components/Select.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import { ShortsLibrarySettings } from '@virelo/web-ui/components/ShortsLibrarySettings.tsx';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
+import { LibraryContentsSetting } from '@virelo/web-ui/components/LibraryContentsSetting.tsx';
 import { ConfirmationDialog } from '@virelo/web-ui/components/ConfirmationDialog.tsx';
 import { QueueLayoutSetting } from '@virelo/web-ui/components/QueueLayoutSetting.tsx';
 import { AppearanceSettings } from '../components/AppearanceSettings';
@@ -129,6 +130,7 @@ export function SettingsView(){
         {activeSection==='commands'&&isAdmin&&session?.localAccess&&<CustomCommandSettings/>}
         {activeSection==='libraries'&&<section id="settings-panel-libraries" className="settings-card settings-section" aria-labelledby="settings-title-libraries">
           <div className="settings-card-head"><div><h2 id="settings-title-libraries" tabIndex={-1}>{t("Libraries")}</h2><p>{t("Manage the folders Virelo scans for media.")}</p></div></div>
+          <LibraryContentsSetting/>
           <LibrarySettings scanSettingsPending={save.isPending}>
             {isAdmin&&<>
               <SettingSwitch checked={save.isPending?(save.variables.audioAnalysisEnabled??form.audioAnalysisEnabled):form.audioAnalysisEnabled} disabled={save.isPending} onChange={v=>save.mutate({audioAnalysisEnabled:v})} title={t("Analyze audio during scans")} description={t("Measure loudness for more consistent playback. Scans take longer.")}/>

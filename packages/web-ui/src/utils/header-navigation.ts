@@ -33,7 +33,7 @@ export function parseHeaderPreferences(raw:string|null):HeaderPreferences {
   } catch { return DEFAULT_HEADER; }
 }
 
-export function moveHeaderItem(items:readonly HeaderItem[],activeId:string,overId:string) {
+export function moveHeaderItem<T extends {id:string}>(items:readonly T[],activeId:string,overId:string) {
   const from=items.findIndex(item=>item.id===activeId),to=items.findIndex(item=>item.id===overId);
   if (from<0||to<0||from===to) return items;
   const next=[...items];

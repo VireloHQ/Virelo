@@ -40,7 +40,7 @@ export function WatchView() {
     queryKey: ['watch-queue', searchParams],
     queryFn: async () => {
       const source = await (searchParams.favorites ? loadFavoriteQueue : loadMediaQueue)((offset, limit) => api.media({
-        liked: searchParams.favorites ? 1 : undefined, search: searchParams.search, folder: searchParams.folder, recursive: searchParams.exactFolder?0:undefined,
+        liked: searchParams.favorites ? 1 : undefined, search: searchParams.search, folder: searchParams.folder, recursive: searchParams.exactFolder?0:1,
         libraryId: searchParams.libraryId, kind: seriesQueue ? 'series' : undefined,
         seriesTitle: seriesQueue ? searchParams.seriesTitle : undefined,
         sort: searchParams.sort === 'random' ? 'title' : searchParams.sort, offset, limit
