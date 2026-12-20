@@ -522,11 +522,13 @@ export async function auditServer(page, root, media) {
     const origin = await app.listen({ host: '127.0.0.1', port: 0 });
     await page.locator('.side-bottom').getByRole('button', { name: 'Connect to server' }).click();
     const connect = page.locator('.server-address');
-    const addressBox = await connect.locator('input').first().boundingBox();
-    const submitBox = await connect.getByRole('button', { name: 'Connect', exact: true }).boundingBox();
-    assert.ok(addressBox && submitBox && addressBox.x + addressBox.width <= submitBox.x);
-    assert.ok(Math.abs(addressBox.y - submitBox.y) < 2);
     await connect.locator('input').first().fill(origin);
+    await page.waitForFunction(() => {
+      const row = document.querySelector('.server-address-entry');
+      const address = row?.querySelector('input')?.getBoundingClientRect();
+      const submit = row?.querySelector('button')?.getBoundingClientRect();
+      return address && submit && address.right <= submit.left && Math.abs(address.top - submit.top) < 2;
+    });
     await connect.getByLabel('Connection name').fill('test');
     const opening = page.context().waitForEvent('page');
     await connect.getByRole('button', { name: 'Connect', exact: true }).click();
