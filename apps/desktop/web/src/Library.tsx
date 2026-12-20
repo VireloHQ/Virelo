@@ -18,27 +18,54 @@ import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { useRowWheel } from '@virelo/web-ui/hooks/useRowWheel.ts';
 import { currentPosition, time, type Filter, type Video as Item } from './model';
 import { msg } from './i18n';
+import { acquireThumbnail, cachedThumbnail } from './thumbnail-cache';
 import icon from '../../src-tauri/icons/128x128.png';
 import './library.css';
 
 export function cover(item: Item) {
   return convertFileSrc('0_' + item.id + '_' + Math.trunc(item.modified), 'thumbnail');
 }
+function thumbnailKey(item: Item) {
+  return [item.id, item.modified, item.size].join(':');
+}
 export function Art({ item, priority = false }: { item: Item; priority?: boolean }) {
-  const [missing, setMissing] = useState(false);
-  const url = cover(item);
-  useEffect(() => setMissing(false), [url]);
+  const ref = useRef<HTMLDivElement>(null);
+  const [result, setResult] = useState<{ key: string; url: string | null }>();
+  const key = thumbnailKey(item);
+  const url = result?.key === key ? result.url : cachedThumbnail(key);
+  useEffect(() => {
+    let active = true;
+    let request: ReturnType<typeof acquireThumbnail> | undefined;
+    const load = () => {
+      request = acquireThumbnail(key, item.id);
+      void request.ready.then(url => {
+        if (active) setResult({ key, url });
+      });
+    };
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      load();
+    }, { rootMargin: '200px' });
+    if (priority || cachedThumbnail(key)) load();
+    else observer.observe(ref.current!);
+    return () => {
+      active = false;
+      observer.disconnect();
+      request?.release();
+    };
+  }, [key, item.id, priority]);
   return (
-    <div className="art">
+    <div className="art" ref={ref}>
       <FilmStrip weight="thin" />
-      {!missing && (
+      {url && (
         <img
           key={url}
           loading={priority ? 'eager' : 'lazy'}
           draggable={false}
           src={url}
           alt=""
-          onError={() => setMissing(true)}
+          onError={() => setResult({ key, url: null })}
         />
       )}
     </div>
@@ -122,7 +149,7 @@ function Preview({ item }: { item: Item }) {
   );
 }
 
-export function Grid({ items, onPlay, onMenu, onLike, list, previews, shorts }: GridProps & { shorts?: boolean }) {
+export function Grid({ items, onPlay, onMenu, onLike, list, previews }: GridProps) {
   const timer = useRef(0);
   const [hover, setHover] = useState<number>();
   function leave() {
@@ -150,7 +177,6 @@ export function Grid({ items, onPlay, onMenu, onLike, list, previews, shorts }: 
         return (
           <article
             className="video-item"
-            data-landscape={shorts && item.width > item.height || undefined}
             key={item.id}
             onPointerEnter={event => {
               if (event.pointerType === 'mouse') enter(item.id);
@@ -295,7 +321,7 @@ export function VideoShelf({ title, action, shorts, ...grid }: GridProps & {
           scroll(event.key === 'ArrowRight' ? 1 : -1);
         }}
       >
-        <Grid {...grid} list={false} shorts={shorts} />
+        <Grid {...grid} list={false} />
       </div>
     </Shelf>
   );

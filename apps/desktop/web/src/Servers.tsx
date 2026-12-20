@@ -114,7 +114,7 @@ export function Connect({ servers }: { servers: ServerList }) {
       );
     }
     return (
-      <div className="row destination" key={entry.address} data-current={current || undefined}>
+      <div className="destination" key={entry.address} data-current={current || undefined}>
         <button className="link" disabled={busy} onClick={() => void connect(entry)}>
           {peer || current ? (
             <PlugsConnected />
@@ -133,34 +133,36 @@ export function Connect({ servers }: { servers: ServerList }) {
             </small>
           </span>
         </button>
-        <button
-          className="icon"
-          disabled={busy}
-          aria-label={msg(entry.saved ? 'Rename' : 'Save')}
-          onClick={() => setEditing({ ...entry, label: destinationTitle(entry) })}
-        >
-          <PencilSimple />
-        </button>
-        {current && (
+        <div className="destination-actions">
           <button
             className="icon"
             disabled={busy}
-            aria-label={msg('Disconnect')}
-            onClick={() => void servers.disconnect()}
+            aria-label={msg(entry.saved ? 'Rename' : 'Save')}
+            onClick={() => setEditing({ ...entry, label: destinationTitle(entry) })}
           >
-            <SignOut />
+            <PencilSimple />
           </button>
-        )}
-        {destinations.some(d => d.address === entry.address) && (
-          <button
-            className="icon"
-            disabled={busy}
-            aria-label={msg('Remove')}
-            onClick={() => servers.remove(entry)}
-          >
-            <Trash />
-          </button>
-        )}
+          {current && (
+            <button
+              className="icon"
+              disabled={busy}
+              aria-label={msg('Disconnect')}
+              onClick={() => void servers.disconnect()}
+            >
+              <SignOut />
+            </button>
+          )}
+          {destinations.some(d => d.address === entry.address) && (
+            <button
+              className="icon"
+              disabled={busy}
+              aria-label={msg('Remove')}
+              onClick={() => servers.remove(entry)}
+            >
+              <Trash />
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -171,7 +173,7 @@ export function Connect({ servers }: { servers: ServerList }) {
     <section className="settings-view connect-view">
       <h1>{msg('Connect to a server')}</h1>
       {active && (
-        <div className="form-section active-server">
+        <div className="form-section destination-list active-server">
           <h2>{msg('Open connected server')}</h2>
           {row(active)}
         </div>
@@ -237,13 +239,13 @@ export function Connect({ servers }: { servers: ServerList }) {
         {error && <p role="alert">{msg(error)}</p>}
       </form>
       {saved.length > 0 && (
-        <div className="form-section">
+        <div className="form-section destination-list">
           <h2>{msg('Saved servers')}</h2>
           {saved.map(row)}
         </div>
       )}
       {recent.length > 0 && (
-        <div className="form-section">
+        <div className="form-section destination-list">
           <h2>{msg('Recent servers')}</h2>
           {recent.map(row)}
         </div>

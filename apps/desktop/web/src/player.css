@@ -1,5 +1,5 @@
-.shell[data-watching='true'] .workspace { display: none; }
-.shell[data-watching='true'] :is(.sidebar, .sidebar-divider) { visibility:hidden; }
+.shell[data-watching='true']:has(~ .theater) .workspace { display: none; }
+.shell[data-watching='true']:has(~ .theater) :is(.sidebar, .sidebar-divider) { visibility:hidden; }
 @media(min-width:760px) {
   .shell[data-watching='true'][data-collapsed=false]:has(~ .theater[data-local-shell=true][data-full=false]) :is(.sidebar, .sidebar-divider) {
     visibility:visible;
@@ -178,6 +178,23 @@
 }
 .screen .player {
   min-width: 0;
+  position: relative;
+}
+.screen .player-opening {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto auto 0;
+  width: 30%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .screen .player-opening { animation: desktop-opening 1.25s ease-in-out infinite; }
+}
+@keyframes desktop-opening {
+  from { translate:-100%; opacity:.45; }
+  to { translate:435%; opacity:1; }
 }
 .screen .player .player-timeline {
   height: 24px;

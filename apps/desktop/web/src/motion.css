@@ -6,13 +6,11 @@
   .sidebar nav button { transition:background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); }
   .sidebar nav button[aria-current=page] svg { animation:nav-select var(--dur-short) var(--ease-out); }
   .theater > .player-panel { animation:panel-enter var(--dur-normal,220ms) var(--ease-out); }
-  .content > .settings-view, .content > .collection-title, .content > .start {animation:rail-enter var(--dur-short) var(--ease-out);}
   .heart[aria-pressed=true] svg {animation:heart-select 340ms var(--ease-out);}
   .dialog[open],.choice-menu {animation:menu-enter var(--dur-short) var(--ease-out);}
   .hover-preview {transition:opacity var(--dur-short) var(--ease-out);}
 }
 @keyframes nav-select { from { transform:scale(.86) } }
 @keyframes panel-enter { from { opacity:0; transform:translateX(16px) } }
-@keyframes rail-enter { from { opacity:0; transform:translateY(9px) } }
 @keyframes heart-select { 0% { transform:scale(.76) } 45% { transform:scale(1.22) } }
 @keyframes menu-enter { from { opacity:0; scale:.97 } }

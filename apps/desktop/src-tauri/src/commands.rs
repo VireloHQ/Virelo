@@ -203,6 +203,10 @@ fn extension(path: &Path) -> Result<String> {
         .ok_or("unsupported-path".into())
 }
 #[tauri::command]
+pub fn warm_player(app: State<'_, App>) -> Result<()> {
+    app.player.send(Action::Warm)
+}
+#[tauri::command]
 pub async fn play(app: State<'_, App>, id: i64, session: u64, options: Options) -> Result<()> {
     if session == 0 {
         return Err("invalid-action".into());

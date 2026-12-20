@@ -1,7 +1,7 @@
 //! Only OS choices (dialog, drop, file association) grant access. The renderer
 //! gets IDs, never an API to open an arbitrary path.
 use crate::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -125,6 +125,7 @@ pub struct Filter {
     pub kind: Option<String>,
     pub playlist: Option<i64>,
     pub sort: Option<String>,
+    pub seed: Option<u32>,
     pub offset: Option<u32>,
     pub limit: Option<u32>,
     #[serde(default)]
@@ -196,6 +197,21 @@ impl Library {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir).map_err(|_| "library-error")?;
         let db = Connection::open(dir.join("desktop.sqlite")).map_err(err)?;
+        db.create_scalar_function(
+            "shorts_rank",
+            2,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |args| {
+                let id = args.get::<i64>(0)? as u32;
+                let seed = args.get::<u32>(1)?;
+                // Match the seeded order used by the Web and npm Shorts feeds.
+                let mut hash = id ^ seed;
+                hash = (hash ^ (hash >> 16)).wrapping_mul(0x7feb352d);
+                hash = (hash ^ (hash >> 15)).wrapping_mul(0x846ca68b);
+                Ok(i64::from(hash ^ (hash >> 16)))
+            },
+        )
+        .map_err(err)?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
           CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE NOT NULL, label TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS videos(
@@ -521,7 +537,8 @@ impl Library {
             }
             batch.push((e.into_path(), m));
             count += 1;
-            if batch.len() == 256 {
+            // Make the first results available quickly, then batch the rest.
+            if count == 24 || count % 256 == 0 {
                 flush(&mut batch)?;
                 notify(count);
             }
@@ -543,15 +560,16 @@ impl Library {
             "%{}%",
             escape(filter.search.as_deref().unwrap_or("").trim())
         );
-        let order = match filter.sort.as_deref() {
-            Some("random") => "random()",
-            Some("name") => "v.title COLLATE NOCASE",
-            Some("duration") => "v.duration DESC",
-            Some("played") => "v.played DESC",
+        let order = match (filter.sort.as_deref(), filter.seed) {
+            (Some("random"), Some(seed)) => format!("shorts_rank(v.id, {seed})"),
+            (Some("random"), None) => "random()".into(),
+            (Some("name"), _) => "v.title COLLATE NOCASE".into(),
+            (Some("duration"), _) => "v.duration DESC".into(),
+            (Some("played"), _) => "v.played DESC".into(),
             // IDs are assigned on the first import and survive rescans.
-            Some("added") => "v.id DESC",
-            Some("oldest") => "v.modified",
-            _ => "v.modified DESC",
+            (Some("added"), _) => "v.id DESC".into(),
+            (Some("oldest"), _) => "v.modified".into(),
+            _ => "v.modified DESC".into(),
         };
         let kind = match filter.kind.as_deref() {
             Some("favorites") => " AND v.liked=1",
@@ -580,7 +598,7 @@ impl Library {
         let order = if filter.playlist.is_some() {
             "m.rowid"
         } else {
-            order
+            order.as_str()
         };
         let from = format!(
             r"videos v {playlist_join}

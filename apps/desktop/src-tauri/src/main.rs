@@ -203,6 +203,8 @@ fn main() {
             set_visibility,
             sources,
             subfolders,
+            artwork::thumbnail,
+            warm_player,
             favorite,
             playlist,
             progress,

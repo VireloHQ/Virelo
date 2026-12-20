@@ -18,7 +18,7 @@ pub struct Artwork(mpsc::SyncSender<Job>);
 struct Job {
     id: i64,
     animated: bool,
-    reply: UriSchemeResponder,
+    reply: Box<dyn FnOnce(Option<Vec<u8>>) + Send>,
 }
 fn respond(reply: UriSchemeResponder, data: Option<Vec<u8>>) {
     let kind = data.as_ref().and_then(|data| {
@@ -60,7 +60,7 @@ impl Artwork {
                     break;
                 };
                 let Some(state) = app.try_state::<App>() else {
-                    respond(reply, None);
+                    reply(None);
                     continue;
                 };
                 let data = if animated {
@@ -68,7 +68,7 @@ impl Artwork {
                 } else {
                     local(&state.library, &state.runtime, id, &app).ok()
                 };
-                respond(reply, data);
+                reply(data);
             });
         }
         Self(tx)
@@ -85,17 +85,40 @@ impl Artwork {
             return respond(reply, None);
         }
         let animated = parts.next() == Some("preview");
-        if let Err(e) = self.0.try_send(Job {
+        self.enqueue(Job {
             id,
-            reply,
             animated,
-        }) {
+            reply: Box::new(move |data| respond(reply, data)),
+        });
+    }
+    fn enqueue(&self, job: Job) {
+        if let Err(e) = self.0.try_send(job) {
             let job = match e {
                 mpsc::TrySendError::Full(j) | mpsc::TrySendError::Disconnected(j) => j,
             };
-            respond(job.reply, None)
+            (job.reply)(None);
         }
     }
+}
+
+#[tauri::command]
+pub async fn thumbnail(
+    service: tauri::State<'_, Artwork>,
+    id: i64,
+) -> Result<tauri::ipc::Response> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    service.enqueue(Job {
+        id,
+        animated: false,
+        reply: Box::new(move |data| {
+            let _ = tx.send(data);
+        }),
+    });
+    let data = tauri::async_runtime::spawn_blocking(move || rx.recv().ok().flatten())
+        .await
+        .map_err(|_| "thumbnail")?
+        .ok_or("thumbnail")?;
+    Ok(tauri::ipc::Response::new(data))
 }
 
 // A short in-memory fallback for containers the OS webview cannot decode.

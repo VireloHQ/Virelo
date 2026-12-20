@@ -35,6 +35,8 @@ import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat'
 import { previousVideoAction } from '@virelo/core/playback-previous';
 import { PlayerControls } from '@virelo/web-ui/components/PlayerControls.tsx';
 import { readPlaybackVolume, savePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
+import { resolvePlaybackTrackSelection, savePlaybackTrackSelection } from '@virelo/web-ui/utils/playback-tracks.ts';
+import { PLAYBACK_SPEED_KEY, PLAYBACK_SPEEDS, playbackSpeed } from '@virelo/core/playback-speed';
 import {
   currentPosition,
   readableSize,
@@ -241,12 +243,16 @@ export function Player({
   const [zoom, setZoom] = useState(0);
   const [aspect, setAspect] = useState('-1');
   const [hardware, setHardware] = useState(() => localStorage.getItem('virelo.desktop.hwdec') !== 'no');
-  const [speed, setSpeed] = useState(() => Number(localStorage.getItem('virelo.desktop.rate')) || 1);
+  const [speed, setSpeed] = useState(() => {
+    try { return playbackSpeed(localStorage.getItem(PLAYBACK_SPEED_KEY) ?? localStorage.getItem('virelo.desktop.rate')); }
+    catch { return 1; }
+  });
   const [liked, setLiked] = useState(item.liked);
   const [attempt, setAttempt] = useState(0);
   const surface = useRef<HTMLDivElement>(null),
     lastNativeRect = useRef<VideoRect>(zero),
     session = useRef(0);
+  const restoredTracks = useRef(0);
   const timer = useRef<number>(0),
     lastSaved = useRef(0),
     statusTimer = useRef(0);
@@ -465,9 +471,9 @@ export function Player({
     action('mute', !state.muted);
   }
   function rate(value: number) {
-    const v = Math.min(4, Math.max(0.25, value));
+    const v = playbackSpeed(Math.min(PLAYBACK_SPEEDS.at(-1)!, Math.max(PLAYBACK_SPEEDS[0], value)));
     setSpeed(v);
-    localStorage.setItem('virelo.desktop.rate', String(v));
+    try { localStorage.setItem(PLAYBACK_SPEED_KEY, String(v)); } catch { /* Playback still works in this session. */ }
     action('speed', v);
   }
   function toggleFull() {
@@ -609,7 +615,14 @@ export function Player({
     wake();
   });
   useEvent<Event<Details>>('player-details', data => {
-    if (data.session === session.current) setDetails(data.value);
+    if (data.session !== session.current) return;
+    setDetails(data.value);
+    if (restoredTracks.current === data.session) return;
+    restoredTracks.current = data.session;
+    const audio = resolvePlaybackTrackSelection('audio', tracks('audio', data.value), null);
+    const subtitle = resolvePlaybackTrackSelection('subtitles', tracks('sub', data.value), null);
+    if (audio !== null) action('audio', audio);
+    if (subtitle !== null) action('subtitle', subtitle);
   });
   useEvent<Event<string>>('player-error', data => {
     if (data.session === session.current) setError(data.value);
@@ -659,7 +672,10 @@ export function Player({
       key: viewer?.key,
       id: item.id,
       session: id,
-      options: { start, volume: vol.volume * 100, muted: vol.muted, speed, hardware }
+      options: {
+        start, volume: vol.volume * 100, muted: vol.muted, speed, hardware,
+        audioDelay, subtitleDelay: subDelay, subtitleSize: captionSize
+      }
     })
       .then(() => {
         if (session.current === id) {
@@ -934,8 +950,8 @@ export function Player({
       />
     </label>
   );
-  const tracks = (kind: string) =>
-    details.tracks
+  const tracks = (kind: string, inventory = details) =>
+    inventory.tracks
       .filter(t => t.kind === kind)
       .map((track, i) => ({
         index: track.id,
@@ -943,12 +959,20 @@ export function Player({
         codec: track.codec,
         language: track.lang,
         title: track.name,
-        channels: null,
-        channelLayout: null,
-        default: i === 0,
-        forced: false,
-        supported: true
+        channels: track.channels,
+        channelLayout: track.channelLayout || null,
+        default: track.isDefault,
+        forced: track.forced,
+        supported: true,
+        external: track.external
       }));
+  function selectTrack(kind: 'audio' | 'subtitles', index: number | null) {
+    const options = tracks(kind === 'audio' ? 'audio' : 'sub');
+    if (!options.some(track => track.index === index && track.external)) {
+      if (!savePlaybackTrackSelection(kind, options.filter(track => !track.external), index)) return;
+    }
+    action(kind === 'audio' ? 'audio' : 'subtitle', index ?? 0);
+  }
   const audioControls = details.tracks.some(track => track.kind === 'audio') ? (
     <div className="native-settings native-track-controls">
       {ratio('audioDelay', 'Audio delay', audioDelay, setAudioDelay, -5, 5, 0.05, 's')}
@@ -1020,8 +1044,8 @@ export function Player({
       qualityOptions={[]}
       selectedQuality={null}
       qualityPreference="source"
-      onSelectAudio={v => action('audio', v)}
-      onSelectSubtitle={v => action('subtitle', v ?? 0)}
+      onSelectAudio={v => selectTrack('audio', v)}
+      onSelectSubtitle={v => selectTrack('subtitles', v)}
       onSelectQuality={() => {}}
       speed={speed}
       onSpeedChange={rate}
@@ -1167,6 +1191,7 @@ export function Player({
           </div>
           {!mini && (
             <div className="player controls-visible" data-inline-transport>
+              {(!ready || state.buffering) && !error && <span className="player-opening" aria-hidden="true" />}
               <PlayerControls
                 paused={state.paused}
                 busy={!ready || state.buffering}

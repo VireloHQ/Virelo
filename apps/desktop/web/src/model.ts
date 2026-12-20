@@ -38,6 +38,7 @@ export type Filter = {
   playlist?: number;
   limit?: number;
   offset?: number;
+  seed?: number;
   home?: boolean;
   shorts?: boolean;
   recursive?: boolean;
@@ -54,7 +55,10 @@ export type Playing = {
   volume: number;
   muted: boolean;
 };
-export type Track = { id: number; kind: string; name: string; codec: string; lang: string };
+export type Track = {
+  id: number; kind: string; name: string; codec: string; lang: string;
+  isDefault: boolean; forced: boolean; external: boolean; channels: number | null; channelLayout: string;
+};
 export type Details = {
   width: number;
   height: number;

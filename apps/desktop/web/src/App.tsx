@@ -1,5 +1,5 @@
 import { Choice } from './Choice';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowsClockwise,
   FilmStrip,
@@ -59,7 +59,8 @@ import { DesktopSplash } from './DesktopSplash';
 import { readSidebar, sidebarEntries, sidebarStorageKey, type SidebarPreferences } from './sidebar';
 import './shell.css';
 
-const Player = lazy(() => import('./Player').then(m => ({ default: m.Player })));
+const loadPlayer = () => import('./Player').then(m => ({ default: m.Player }));
+const Player = lazy(loadPlayer);
 const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage })));
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
@@ -166,6 +167,9 @@ export function App() {
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
     [total, setTotal] = useState(0);
+  const [loadedFilter, setLoadedFilter] = useState<Filter>();
+  const [homeItems, setHomeItems] = useState<Video[] | null>(null);
+  const shortsSeed = useRef(Math.floor(Date.now() / 86400000)).current;
   const [resume, setResume] = useState<Video[]>([]);
   const [homeShorts, setHomeShorts] = useState<Video[]>([]);
   const [landscapeShorts, setLandscapeShorts] = useState(
@@ -231,14 +235,35 @@ export function App() {
   }>();
   const [notice, setNotice] = useState(''),
     [error, setError] = useState('');
-  const [scan, setScan] = useState<number>(),
+  const [scan, setScan] = useState<{ id: number; count: number }>(),
     [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     timed = useRef(0);
   const portraitRefresh = useRef(0);
+  const scanRefresh = useRef(0);
+  const lastWarmup = useRef(-Infinity);
   const generation = useRef(0);
   const refreshAll = useCallback(() => setRefresh(n => n + 1), []);
+  const warmPlayback = useCallback(() => {
+    if (performance.now() - lastWarmup.current < 30000) return;
+    lastWarmup.current = performance.now();
+    void loadPlayer().catch(() => {});
+    void invoke('warm_player').catch(() => {});
+  }, []);
+  const hasPlayableItems = Boolean(items.length || homeItems?.length || homeShorts.length);
+  useEffect(() => {
+    if (!hasPlayableItems) return;
+    const timer = window.setTimeout(warmPlayback, 0);
+    return () => clearTimeout(timer);
+  }, [hasPlayableItems, warmPlayback]);
+  useLayoutEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = scroller.current?.animate([{ opacity: .94 }, { opacity: 1 }], {
+      duration: 160, easing: 'ease-out'
+    });
+    return () => animation?.cancel();
+  }, [page]);
   const inform = useCallback((text: string) => {
     clearTimeout(timed.current);
     setNotice(text);
@@ -346,7 +371,7 @@ export function App() {
       sources(),
       browse && !explorerOverview ? catalog(filter) : null,
       page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null,
-      page === 'home' ? catalog({ kind: shortsKind, home: true, shorts: true, sort: 'random', limit: 6 }).catch(() => null) : null
+      page === 'home' ? catalog({ kind: shortsKind, home: true, shorts: true, sort: 'random', seed: shortsSeed, limit: 6 }).catch(() => null) : null
     ])
       .then(([[folders, playlists], data, recent, shorts]) => {
         if (seq !== generation.current) return;
@@ -354,8 +379,12 @@ export function App() {
         setLists(playlists);
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
-        setResume(recent?.items ?? []);
-        setHomeShorts(shorts?.items ?? []);
+        setLoadedFilter(data ? filter : undefined);
+        if (page === 'home') {
+          setHomeItems(data?.items ?? []);
+          setResume(recent?.items ?? []);
+          if (shorts) setHomeShorts(shorts.items);
+        }
       })
       .catch(e => {
         if (seq === generation.current) {
@@ -369,7 +398,7 @@ export function App() {
     return () => {
       generation.current++;
     };
-  }, [filter, refresh, obscured, page, browse, explorerOverview, fail, shortsKind]);
+  }, [filter, refresh, obscured, page, browse, explorerOverview, fail, shortsKind, shortsSeed]);
   function show(
     videos: Video[],
     index: number,
@@ -463,9 +492,13 @@ export function App() {
   useEvent('tauri://drag-enter', () => setDrag(true));
   useEvent('tauri://drag-leave', () => setDrag(false));
   useEvent('tauri://drag-drop', () => setDrag(false));
-  useEvent<[number, number]>('scan-progress', ([, count]) => {
-    setScan(count);
-    if (count === 256) refreshAll();
+  useEvent<[number, number]>('scan-progress', ([id, count]) => {
+    setScan({ id, count });
+    const now = performance.now();
+    if (count > 0 && (count <= 24 || now - scanRefresh.current >= 750)) {
+      scanRefresh.current = now;
+      refreshAll();
+    }
   });
   useEvent<[number, string | null]>('scan-finished', ([, issue]) => {
     setScan(undefined);
@@ -473,9 +506,16 @@ export function App() {
     refreshAll();
   });
   useEvent<[number, number, number, number]>('metadata', ([id, duration, width, height]) => {
-    setItems(old => old.map(v => (v.id === id ? { ...v, duration, width, height } : v)));
+    const update = (videos: Video[]) => {
+      const item = videos.find(video => video.id === id);
+      if (!item || (duration === item.duration && width === item.width && height === item.height)) return videos;
+      return videos.map(video => video === item ? { ...item, duration, width, height } : video);
+    };
+    setItems(update);
+    setHomeItems(old => old && update(old));
+    setHomeShorts(update);
     // Portrait eligibility may first become known while the Home cards load.
-    if (page === 'home' && !obscured && width > 0 && height >= width) {
+    if (page === 'home' && !obscured && !landscapeShorts && width > 0 && height >= width) {
       window.clearTimeout(portraitRefresh.current);
       portraitRefresh.current = window.setTimeout(refreshAll, 200);
     }
@@ -508,6 +548,7 @@ export function App() {
     }
   }
   function open() {
+    warmPlayback();
     void files().then(localOpen).catch(fail);
   }
   function add() {
@@ -524,6 +565,8 @@ export function App() {
     void invoke('favorite', { id: item.id, liked })
       .then(() => {
         setItems(old => old.map(v => (v.id === item.id ? { ...v, liked } : v)));
+        setHomeItems(old => old?.map(v => (v.id === item.id ? { ...v, liked } : v)) ?? null);
+        setHomeShorts(old => old.map(v => (v.id === item.id ? { ...v, liked } : v)));
         if (page === 'favorites' && !obscured) refreshAll();
         setShowing(old =>
           old ? { ...old, items: old.items.map(v => (v.id === item.id ? { ...v, liked } : v)) } : undefined
@@ -679,9 +722,10 @@ export function App() {
   };
   const action = dialog?.video;
   const waiting = <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />;
-  const noLibrary = page === 'home' && !loading && !sourcesList.length && !error;
+  const noLibrary = page === 'home' && homeItems !== null && !sourcesList.length && !error;
   const emptyHome =
-    page === 'home' && !items.length && !resume.length && !homeShorts.length && sourcesList.some(source => source.count > 0);
+    page === 'home' && homeItems?.length === 0 && !resume.length && !homeShorts.length &&
+    sourcesList.some(source => source.count > 0);
   const title = filter.search
     ? msg('Search results')
     : (active?.name ?? (library && directory
@@ -765,8 +809,10 @@ export function App() {
   );
   const videos = !explorerOverview && (
     <>
-      {page === 'library' && loading ? waiting : items.length ? (
+      {loadedFilter !== filter ? waiting : items.length ? (
         <Grid {...grid} items={items} list={list} />
+      ) : page === 'library' && scan && (folder === undefined || folder === scan.id) ? (
+        waiting
       ) : (page !== 'library' || !children.length) && (
         <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
       )}
@@ -908,9 +954,9 @@ export function App() {
                 </button>
               )}
             </div>
-            {scan !== undefined && (
+            {scan && (
               <span className="scan">
-                {msg('Scanning…')} {scan}
+                {msg('Scanning…')} {scan.count}
               </span>
             )}
             {servers.active && (
@@ -938,7 +984,11 @@ export function App() {
               <FolderPlus />
             </button>
           </div>
-          <main className="content" ref={scroller}>
+          <main className="content" ref={scroller} onPointerOver={event => {
+            if (event.target instanceof Element && event.target.closest('.open-video')) warmPlayback();
+          }} onFocus={event => {
+            if (event.target.classList.contains('open-video')) warmPlayback();
+          }}>
             {((page === 'tv' && !obscured) || tvPlaying) && (
               <LiveTvFrame
                 minimized={page !== 'tv'}
@@ -1000,7 +1050,8 @@ export function App() {
                     {msg('Try again')}
                   </button>
                 </div>
-              ) : page !== 'library' && loading && items.length === 0 && lists.length === 0 ? (
+              ) : (page === 'home' && !homeItems) ||
+                (page !== 'library' && page !== 'home' && loading && items.length === 0 && lists.length === 0) ? (
                 waiting
               ) : noLibrary ? (
                 <Start open={open} add={add} connect={() => go('connect')} />
@@ -1062,8 +1113,8 @@ export function App() {
                       </button>
                     }
                   >
-                    {items.length ? (
-                      <Grid {...grid} items={items} />
+                    {homeItems?.length ? (
+                      <Grid {...grid} items={homeItems} />
                     ) : (
                       <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
                     )}

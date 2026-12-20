@@ -20,6 +20,9 @@ pub struct Options {
     pub muted: bool,
     pub hardware: Option<bool>,
     pub speed: Option<f64>,
+    pub audio_delay: f64,
+    pub subtitle_delay: f64,
+    pub subtitle_size: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -106,6 +109,7 @@ impl Command {
 }
 
 pub enum Action {
+    Warm,
     Open(u64, Input, String, Options),
     Control(u64, Command),
     Caption(u64, Input, String),
@@ -180,6 +184,9 @@ impl Player {
                     let mut changed = cmd.is_some();
                     match cmd {
                         Some(Action::Shutdown) => break,
+                        Some(Action::Warm) if engine.is_none() => {
+                            engine = Engine::new(&path, view.clone()).ok();
+                        }
                         Some(Action::PipFill(fill)) => {
                             pip_fill = fill;
                             if let Some(e) = &engine {
@@ -221,6 +228,10 @@ impl Player {
                             seek = None;
                             let _ = Command::Volume(options.volume.unwrap_or(80.)).run(mpv);
                             let _ = Command::Speed(options.speed.unwrap_or(1.)).run(mpv);
+                            let _ = Command::AudioDelay(options.audio_delay).run(mpv);
+                            let _ = Command::SubtitleDelay(options.subtitle_delay).run(mpv);
+                            let _ =
+                                Command::SubtitleSize(options.subtitle_size.unwrap_or(1.)).run(mpv);
                             let _ = Command::Mute(options.muted).run(mpv);
                             let _ = Command::Hardware(options.hardware.unwrap_or(true)).run(mpv);
                             let _ = Command::Repeat(false).run(mpv);

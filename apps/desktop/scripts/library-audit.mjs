@@ -7,7 +7,7 @@ import { createVireloServer } from '../../server/dist/server.js';
 import { execFileSync } from 'node:child_process';
 import { manage } from '../manager.mjs';
 
-export async function auditLibrary(page, root, media) {
+export async function auditLibrary(page, root, media, checkTrackPreferences = false) {
   const dir = join(root, 'library');
   await mkdir(join(dir, 'Season 1'), { recursive: true });
   await link(media, join(dir, 'Season 1', 'Local sample.mkv'));
@@ -64,6 +64,19 @@ export async function auditLibrary(page, root, media) {
   await page.locator('.playlists button').first().click();
   await page.getByRole('button', { name: 'Play all', exact: true }).click();
   await page.locator('[data-player-ready=true]').waitFor();
+  if (checkTrackPreferences) {
+    const settings = page.locator('.screen').getByRole('button', { name: 'Playback settings' });
+    await settings.click();
+    await page.getByRole('menuitem', { name: 'Audio', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Audio' }).getByRole('button', { name: /Japanese/, pressed: true }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('menuitem', { name: 'Subtitles', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Subtitles' }).locator('button[aria-pressed="true"]').filter({ hasNotText: 'Off' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('.screen .video-surface').focus();
+    console.log('PASS audio and subtitle choices carry over to a file with the same track layout');
+  }
   await page.locator('.playback-queue[data-layout="vertical"] .playback-queue-item').waitFor();
   await page.getByRole('button', { name: 'Use horizontal queue' }).click();
   await page.getByRole('button', { name: 'Use vertical queue' }).click();
@@ -334,7 +347,18 @@ async function auditLibraryPreferences(page) {
   }).locator('.poster');
   await landscape.waitFor();
   const box = await landscape.boundingBox();
-  assert.ok(Math.abs(box.width / box.height - 16 / 9) < 0.02);
+  assert.ok(Math.abs(box.width / box.height - 9 / 16) < 0.02);
+  const image = landscape.locator('img');
+  await image.waitFor();
+  const source = await image.getAttribute('src');
+  assert.ok(source?.startsWith('blob:'));
+  const shelfNames = () => shortsShelf.locator('.open-video').evaluateAll(cards => cards.map(card => card.getAttribute('aria-label')));
+  const before = await shelfNames();
+  await navigate('Library');
+  await navigate('Home');
+  await image.waitFor();
+  assert.equal(await image.getAttribute('src'), source);
+  assert.deepEqual(await shelfNames(), before);
   await settings('Shorts');
   await toggle('Include landscape videos', true);
   await navigate('Home');
@@ -640,6 +664,11 @@ export async function auditServer(page, root, media) {
     await page.locator('.sidebar').getByRole('button', { name: 'Connect to server' }).click();
     const active = page.locator('.active-server .destination');
     await active.getByText('test', { exact: true }).waitFor();
+    const card = await active.evaluate(node => ({
+      width: node.getBoundingClientRect().width,
+      border: getComputedStyle(node).borderTopWidth
+    }));
+    assert.ok(card.width <= 440 && card.border === '1px');
     await page.screenshot({ path: join(root, 'connected-server.png'), animations: 'disabled' });
     await active.locator('button.link').click();
     await full.locator('body[data-seen-desktop-splash]').waitFor();

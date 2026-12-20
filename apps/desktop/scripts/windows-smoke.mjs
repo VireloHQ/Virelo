@@ -39,6 +39,10 @@ ffmpeg(
   '1',
   '-map',
   '2',
+  '-metadata:s:a:0',
+  'language=eng',
+  '-metadata:s:a:1',
+  'language=jpn',
   '-c:v',
   'libx264',
   '-preset',
@@ -220,6 +224,9 @@ try {
   await subtitlesMenu.locator('button[aria-pressed]').nth(1).click();
   await page.keyboard.press('c');
   await subtitlesMenu.locator('button[aria-pressed]').nth(1).and(subtitlesMenu.locator('button[aria-pressed="true"]')).waitFor();
+  assert.ok(await page.evaluate(() => ['audio', 'subtitles'].every(kind =>
+    JSON.parse(localStorage.getItem('virelo-playback-' + kind + ':v1') || 'null')?.selection
+  )));
   assert.equal(await page.locator('.player-panel').count(), 0);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -523,7 +530,7 @@ try {
     process.env.VIRELO_LOG_LEVEL = 'silent';
     const { auditLibrary, auditServer, auditController, auditInvitations } = await import('./library-audit.mjs');
     const { auditLiveTv } = await import('./live-tv-audit.mjs');
-    await auditLibrary(page, root, media);
+    await auditLibrary(page, root, media, true);
     await auditLiveTv(page, root);
     await auditServer(page, root, media);
     await auditController(page, root);

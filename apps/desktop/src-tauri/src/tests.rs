@@ -319,7 +319,7 @@ fn paging_and_search_do_not_require_media_probes() {
         513
     );
     reports.extend(events.into_inner().unwrap());
-    assert_eq!(reports, [256, 512]);
+    assert_eq!(reports, [24, 256, 512]);
     let page = db
         .page(Filter {
             folder: Some(id),
@@ -332,6 +332,25 @@ fn paging_and_search_do_not_require_media_probes() {
     assert_eq!(page.total, 513);
     assert_eq!(page.items.len(), 3);
     assert_eq!(page.items[0].title, "clip-510");
+    let seeded = |seed, offset, limit| {
+        db.page(Filter {
+            folder: Some(id),
+            sort: Some("random".into()),
+            seed: Some(seed),
+            offset: Some(offset),
+            limit: Some(limit),
+            ..Default::default()
+        })
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect::<Vec<_>>()
+    };
+    let order = seeded(42, 0, 12);
+    assert_eq!(seeded(42, 0, 12), order);
+    assert_eq!(seeded(42, 6, 6), order[6..]);
+    assert_ne!(seeded(43, 0, 12), order);
     assert_eq!(
         db.page(Filter {
             search: Some("%".into()),

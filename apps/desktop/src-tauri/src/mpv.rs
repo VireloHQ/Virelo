@@ -143,12 +143,18 @@ pub enum Notice {
     Input(String),
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Track {
     id: i64,
     name: String,
     lang: String,
     codec: String,
     kind: String,
+    is_default: bool,
+    forced: bool,
+    external: bool,
+    channels: Option<i64>,
+    channel_layout: String,
 }
 #[derive(Serialize)]
 pub struct Chapter {
@@ -379,12 +385,28 @@ impl Engine {
         let tracks = (0..self.integer("track-list/count").min(256))
             .map(|i| {
                 let k = |key: &str| format!("track-list/{i}/{key}");
+                let kind = self.get(&k("type"));
+                let channels = if kind == "audio" {
+                    self.integer(&k("demux-channel-count"))
+                } else {
+                    0
+                };
+                let channel_layout = if kind == "audio" {
+                    self.get(&k("demux-channels"))
+                } else {
+                    String::new()
+                };
                 Track {
                     id: self.integer(&k("id")),
                     name: self.get(&k("title")),
                     lang: self.get(&k("lang")),
                     codec: self.get(&k("codec")),
-                    kind: self.get(&k("type")),
+                    kind,
+                    is_default: self.get(&k("default")) == "yes",
+                    forced: self.get(&k("forced")) == "yes",
+                    external: self.get(&k("external")) == "yes",
+                    channels: (channels > 0).then_some(channels),
+                    channel_layout,
                 }
             })
             .collect();
@@ -418,6 +440,8 @@ impl Engine {
         self.serial += 1;
         let url = self.tickets.put(self.serial, input, extension);
         self.set("pause", "no")?;
+        self.set("aid", "auto")?;
+        self.set("sid", "no")?;
         self.set("start", &format!("{position:.3}"))?;
         self.command(&["loadfile", &url, "replace"])
     }
