@@ -58,6 +58,9 @@
 .desktop-library-view .folder-chip.active { background: var(--surface-3); border-color: var(--text-muted); color: var(--text); }
 .desktop-library-view .folder-chip.crumb { padding: 6px 12px; }
 .desktop-library-view .folder-chip:focus-visible { outline-color: var(--text); outline-offset: -2px; }
+.desktop-library-view .library-explorer :is(.explorer-home, .folder-chip, [role='option']) {
+  justify-content: flex-start;
+}
 .desktop-library-view .explorer-content .movie-grid { grid-template-columns: repeat(auto-fill, minmax(min(175px, 100%), 1fr)); }
 @media (prefers-reduced-motion: reduce) {
   .desktop-library-view .folder-chip { transition: none; }

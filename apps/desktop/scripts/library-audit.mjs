@@ -407,6 +407,8 @@ async function auditFolderNavigation(page) {
   await changeView('Explorer view');
   await library();
   const explorer = page.getByRole('region', { name: 'Explorer view', exact: true });
+  assert.equal(await explorer.getByRole('button', { name: 'All libraries', exact: true })
+    .evaluate(element => getComputedStyle(element).justifyContent), 'flex-start');
   const address = explorer.getByRole('combobox', { name: 'Path', exact: true });
   await explorer.getByRole('button', { name: 'Expand Test clips', exact: true }).waitFor();
   await address.fill('/Test clips/Season 1');
