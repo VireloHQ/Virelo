@@ -121,7 +121,7 @@ export function LibraryView() {
       onNavigate={goTo}>{videos}</LibraryExplorer>:<>
     {!searching&&libraries.length > 0 && <nav className="folder-nav" aria-label={t("Library selection")}>
       <FolderRow>
-        {libraries.length > 1 && <button className={`folder-chip ${libraryId===null ? 'active' : ''}`} onClick={()=>goTo({libraryId:null,folder:null})}>{t("All libraries")}</button>}
+        {(libraries.length > 1 || libraryId!==null) && <button className={`folder-chip ${libraryId===null ? 'active' : ''}`} onClick={()=>goTo({libraryId:null,folder:null})}>{t("All libraries")}</button>}
         {libraries.map((library:Library)=><LibraryFolderButton key={library.id} library={library} label={library.label} active={activeLibraryId===library.id} canRename={canRename}
           onClick={()=>goTo({libraryId:library.id,folder:null})}/>)}
       </FolderRow>
