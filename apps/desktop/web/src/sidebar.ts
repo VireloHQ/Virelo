@@ -14,7 +14,7 @@ export const sidebarEntries = {
 
 type SidebarId = keyof typeof sidebarEntries;
 type SidebarItem = { id: SidebarId; visible: boolean };
-export type SidebarPreferences = { items: SidebarItem[]; showFolders: boolean };
+export type SidebarPreferences = { items: readonly SidebarItem[]; showFolders: boolean };
 export const sidebarStorageKey = 'virelo.desktop.sidebar-items';
 export const defaultSidebar: SidebarPreferences = {
   items: (Object.keys(sidebarEntries) as SidebarId[]).map(id => ({ id, visible: true })),

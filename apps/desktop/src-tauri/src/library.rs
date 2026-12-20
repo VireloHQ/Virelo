@@ -98,12 +98,14 @@ pub enum VisibilitySurface {
     Shorts,
 }
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Folder {
     pub id: i64,
     pub name: String,
     pub count: i64,
     pub path: String,
     pub missing: bool,
+    pub folder_labels: HashMap<String, String>,
     #[serde(flatten)]
     pub visibility: Visibility,
 }
@@ -129,6 +131,8 @@ pub struct Filter {
     pub home: bool,
     #[serde(default)]
     pub shorts: bool,
+    #[serde(default)]
+    pub recursive: bool,
 }
 #[derive(Serialize)]
 pub struct Page {
@@ -203,6 +207,7 @@ impl Library {
           CREATE INDEX IF NOT EXISTS video_title ON videos(title COLLATE NOCASE);
           CREATE INDEX IF NOT EXISTS video_played ON videos(played DESC);
           CREATE TABLE IF NOT EXISTS folder_visibility(id INTEGER PRIMARY KEY REFERENCES folders ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
+          CREATE TABLE IF NOT EXISTS folder_labels(owner INTEGER REFERENCES folders ON DELETE CASCADE, folder TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY(owner,folder));
           CREATE TABLE IF NOT EXISTS video_visibility(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, hide_home INTEGER NOT NULL DEFAULT 0, hide_shorts INTEGER NOT NULL DEFAULT 0);
           CREATE TABLE IF NOT EXISTS file_positions(key BLOB PRIMARY KEY,position REAL NOT NULL,duration REAL NOT NULL,played INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS covers(id INTEGER PRIMARY KEY REFERENCES videos ON DELETE CASCADE, content BLOB NOT NULL);
@@ -296,18 +301,31 @@ impl Library {
     }
     pub fn folders(&self) -> Result<Vec<Folder>> {
         let conn = self.db()?;
+        let mut labels = HashMap::<i64, HashMap<String, String>>::new();
+        let mut names = conn
+            .prepare("SELECT owner,folder,label FROM folder_labels")
+            .map_err(err)?;
+        for row in names
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .map_err(err)?
+        {
+            let (owner, folder, label) = row.map_err(err)?;
+            labels.entry(owner).or_default().insert(folder, label);
+        }
         let mut query=conn.prepare("SELECT f.id, f.label, count(v.id), f.path, coalesce(p.hide_home,0), coalesce(p.hide_shorts,0)
             FROM folders f LEFT JOIN videos v ON f.id=v.owner LEFT JOIN folder_visibility p ON p.id=f.id
             GROUP BY f.id ORDER BY f.label COLLATE NOCASE").map_err(err)?;
         let items = query
             .query_map([], |r| {
+                let id = r.get(0)?;
                 let raw: String = r.get(3)?;
                 Ok(Folder {
-                    id: r.get(0)?,
+                    id,
                     name: r.get(1)?,
                     count: r.get(2)?,
                     path: visible(Path::new(&raw)),
                     missing: !Path::new(&raw).is_dir(),
+                    folder_labels: labels.remove(&id).unwrap_or_default(),
                     visibility: Visibility {
                         hide_on_home: r.get(4)?,
                         hide_in_shorts: r.get(5)?,
@@ -369,6 +387,56 @@ impl Library {
             .execute("DELETE FROM folders WHERE id=?", [id])
             .map_err(err)?;
         Ok(())
+    }
+    pub fn folder_path(&self, id: i64, directory: Option<&str>) -> Result<PathBuf> {
+        let root: String = self
+            .db()?
+            .query_row("SELECT path FROM folders WHERE id=?", [id], |row| {
+                row.get(0)
+            })
+            .map_err(|_| "missing")?;
+        let root = PathBuf::from(root);
+        if canonical(&root)? != root || !root.is_dir() {
+            return Err("missing".into());
+        }
+        let mut folder = root;
+        for part in directory.into_iter().flat_map(|value| value.split('/')) {
+            let mut components = Path::new(part).components();
+            if !matches!(components.next(), Some(std::path::Component::Normal(_)))
+                || components.next().is_some()
+            {
+                return Err("access-denied".into());
+            }
+            folder.push(part);
+        }
+        if !folder.is_dir() || canonical(&folder)? != folder {
+            return Err("access-denied".into());
+        }
+        Ok(folder)
+    }
+
+    pub fn rename_folder(&self, id: i64, directory: Option<&str>, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) {
+            return Err("invalid-name".into());
+        }
+        let count = if let Some(directory) = directory {
+            self.folder_path(id, Some(directory))?;
+            self.db()?.execute(
+                "INSERT INTO folder_labels(owner,folder,label) VALUES(?,?,?)
+                ON CONFLICT(owner,folder) DO UPDATE SET label=excluded.label",
+                params![id, directory, name],
+            )
+        } else {
+            self.db()?
+                .execute("UPDATE folders SET label=?2 WHERE id=?1", params![id, name])
+        }
+        .map_err(err)?;
+        if count == 0 {
+            Err("missing".into())
+        } else {
+            Ok(())
+        }
     }
     pub fn scan(&self, id: i64, notify: impl Fn(usize)) -> Result<usize> {
         let root: String = self
@@ -520,18 +588,24 @@ impl Library {
             LEFT JOIN folder_visibility fp ON fp.id=v.owner
             WHERE {playlist_filter} AND (?1 IS NULL OR v.owner=?1)
             AND (?2='%%' OR v.title LIKE ?2 ESCAPE '\' OR v.folder LIKE ?2 ESCAPE '\')
-            AND (?4 IS NULL OR v.folder=?4){kind}{home}{shorts}"
+            AND (?4 IS NULL OR v.folder=?4 OR (?5 AND (?4='' OR substr(v.folder,1,length(?4)+1)=?4||'/'))){kind}{home}{shorts}"
         );
         let conn = self.db()?;
 
         let total = conn
             .query_row(
                 &format!("SELECT count(*) FROM {from}"),
-                params![filter.folder, search, filter.playlist, filter.directory],
+                params![
+                    filter.folder,
+                    search,
+                    filter.playlist,
+                    filter.directory,
+                    filter.recursive
+                ],
                 |r| r.get::<_, i64>(0),
             )
             .map_err(err)?;
-        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file,coalesce(vp.hide_home,0),coalesce(vp.hide_shorts,0) FROM {from} ORDER BY {order},v.id LIMIT ?5 OFFSET ?6")).map_err(err)?;
+        let mut query=conn.prepare(&format!("SELECT v.id,v.title,v.folder,v.owner,v.bytes,v.modified,v.duration,v.position,v.played,v.liked,v.width,v.height,v.file,coalesce(vp.hide_home,0),coalesce(vp.hide_shorts,0) FROM {from} ORDER BY {order},v.id LIMIT ?6 OFFSET ?7")).map_err(err)?;
         let items = query
             .query_map(
                 params![
@@ -539,6 +613,7 @@ impl Library {
                     search,
                     filter.playlist,
                     filter.directory,
+                    filter.recursive,
                     filter.limit.unwrap_or(100).clamp(1, 500),
                     filter.offset.unwrap_or(0)
                 ],

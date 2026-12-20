@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod artwork;
 mod commands;
+mod confirmation;
 mod full;
 mod host;
 mod library;
@@ -15,6 +16,7 @@ mod surface;
 #[cfg(test)]
 mod tests;
 mod tv;
+mod update;
 mod viewer;
 
 use commands::*;
@@ -69,6 +71,7 @@ fn main_only(
 
 fn main() {
     let builder = tauri::Builder::default()
+        .manage(confirmation::Confirmations::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(full) = app.get_webview_window("full") {
                 if args.len() <= 1 {
@@ -188,10 +191,14 @@ fn main() {
             viewer::notify_full,
             viewer::return_full,
             incoming,
+            confirmation::pending_confirmations,
+            confirmation::answer_confirmation,
             pick_files,
             pick_library,
             rescan,
             remove_folder,
+            rename_folder,
+            reveal_folder,
             catalog,
             set_visibility,
             sources,
@@ -219,6 +226,8 @@ fn main() {
             host::manage_server,
             open_defaults,
             open_about_link,
+            update::check_desktop_update,
+            update::open_desktop_release,
             reveal,
             full::close_server,
         ]));
@@ -263,6 +272,7 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "main" => {
+                app.state::<confirmation::Confirmations>().cancel_all();
                 if let Some(server) = app.get_webview_window("full") {
                     let _ = server.destroy();
                 }
@@ -300,6 +310,7 @@ fn main() {
                     .collect(),
             ),
             RunEvent::Exit => {
+                app.state::<confirmation::Confirmations>().cancel_all();
                 let _ = app.state::<App>().player.send(player::Action::Shutdown);
                 if let Ok(mut host) = app.state::<App>().host.lock() {
                     host.shutdown();

@@ -21,6 +21,7 @@ export type Folder = {
   count: number;
   path: string;
   missing: boolean;
+  folderLabels: Record<string, string>;
   hideOnHome: boolean;
   hideInShorts: boolean;
 };
@@ -39,6 +40,7 @@ export type Filter = {
   offset?: number;
   home?: boolean;
   shorts?: boolean;
+  recursive?: boolean;
 };
 export type Playing = {
   position: number;

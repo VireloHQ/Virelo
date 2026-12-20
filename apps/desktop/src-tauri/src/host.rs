@@ -1,7 +1,8 @@
 //! Local server administration. Only trusted drop/picker paths and a fixed
 //! Node program can reach the bundled CLI. Network access never grants IPC.
 use crate::{
-    commands::{confirm, folder_dialog},
+    commands::folder_dialog,
+    confirmation,
     library::{canonical, visible},
     runtime::{child, Runtime},
     App, Result,
@@ -77,7 +78,8 @@ fn runner(runtime: &Runtime, entry: &str) -> std::process::Command {
         cmd.env_remove(key);
     }
     cmd.env("FFMPEG_PATH", node_path(&runtime.tool("ffmpeg")))
-        .env("FFPROBE_PATH", node_path(&runtime.tool("ffprobe")));
+        .env("FFPROBE_PATH", node_path(&runtime.tool("ffprobe")))
+        .env("VIRELO_DESKTOP_RUNTIME", "1");
     cmd.current_dir(&runtime.profile).arg(node_path(&script));
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -218,13 +220,13 @@ fn operation(win: WebviewWindow, app: &App, request: Request) -> Result<Value> {
         } else {
             path
         };
-        if action != "default"
-            && !confirm(
+        if action != "default" {
+            confirmation::ask(
                 &win,
-                format!("{}\n\n{}", message(app, "profile"), visible(&path)),
-            )
-        {
-            return Err("cancelled".into());
+                "profile",
+                message(app, "profile"),
+                vec![visible(&path)],
+            )?;
         }
         if path.parent().is_none() || path.is_file() {
             return Err("choose-subfolder".into());
@@ -247,12 +249,11 @@ fn operation(win: WebviewWindow, app: &App, request: Request) -> Result<Value> {
     let port = request.port.unwrap_or(0);
     let mut request_data = json!({"action":action,"identity":id,"host":bind,"port":port});
     let prompt = |key, extra: &str| {
-        let title = message(app, key);
-        if confirm(&win, format!("{title}\n\n{}\n{extra}", visible(&data))) {
-            Ok(())
-        } else {
-            Err("cancelled".to_string())
+        let mut details = vec![visible(&data)];
+        if !extra.is_empty() {
+            details.push(extra.into());
         }
+        confirmation::ask(&win, key, message(app, key), details)
     };
     match action {
         "stop" => {

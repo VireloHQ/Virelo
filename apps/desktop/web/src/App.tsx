@@ -34,19 +34,24 @@ import {
 } from './model';
 import { Art, Grid, Start, CollectionHeader, Empty, Shelf, VideoShelf } from './Library';
 import { MediaActionMenu } from '@virelo/web-ui/components/MediaActionMenu.tsx';
+import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { t } from '@edition/i18n';
 import { ExplorerDivider } from '@virelo/web-ui/components/ExplorerDivider.tsx';
 import { MediaEmptyState } from '@virelo/web-ui/components/MediaEmptyState.tsx';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
+import { useLibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
 import type { MouseEvent } from 'react';
 import { useServers } from './useServers';
 import { destinationTitle } from './connections';
 import type { FullPlayback } from './Player';
-import { libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
+import { folderDisplayName, libraryFolderChildren } from '@virelo/web-ui/utils/library-folder-children.ts';
+import { FolderNameDialog } from './FolderNameDialog';
 import type { FolderEntry } from '@virelo/core/media';
 import { AppearanceContext } from './components/AppearanceProvider';
 import { appearanceVariables, normalizeAppearance, type Appearance } from '../../../server/src/appearance';
 import icon from '../../src-tauri/icons/128x128.png';
 import { LiveTvFrame } from './LiveTvFrame';
+import { DesktopConfirmation, useDesktopConfirmations } from './DesktopConfirmation';
 import { readSidebar, sidebarEntries, sidebarStorageKey, type SidebarPreferences } from './sidebar';
 import './shell.css';
 
@@ -74,6 +79,12 @@ type DialogState = {
   ids?: number[];
   video?: Video;
   folder?: Folder;
+};
+type FolderTarget = { folder: Folder; directory?: string; name: string };
+type FolderContext = {
+  target: FolderTarget;
+  anchor: HTMLButtonElement;
+  position: { x: number; y: number; keyboard: boolean };
 };
 type Showing = {
   shorts?: boolean;
@@ -132,6 +143,7 @@ function appearance() {
 export function App() {
   const locale = useLocale();
   const previews = usePreviewEnabled();
+  const includeSubfolders = useLibraryLayout(state => state.includeSubfolders);
   const [look, setLook] = useState(appearance);
   const [page, setPage] = useState<Route>('home'),
     [folder, setFolder] = useState<number>(),
@@ -139,6 +151,7 @@ export function App() {
   const [sourcesList, setSources] = useState<Folder[]>([]),
     [lists, setLists] = useState<Playlist[]>([]);
   const [sidebar, setSidebar] = useState(readSidebar);
+  const [foldersOpen, setFoldersOpen] = useState(() => localStorage.getItem('virelo.desktop.folders-open') !== 'no');
   const [settingsSection, setSettingsSection] = useState('appearance');
   const [directory, setDirectory] = useState<string>();
   const [tree, setTree] = useState<FolderEntry[]>([]);
@@ -193,6 +206,9 @@ export function App() {
   );
   const obscured = !!showing && !mini && (!pip || !!showing.viewer);
   const [dialog, setDialog] = useState<DialogState>();
+  const confirmations = useDesktopConfirmations();
+  const [folderContext, setFolderContext] = useState<FolderContext>();
+  const [folderName, setFolderName] = useState<{ target: FolderTarget; keyboard: boolean }>();
   const [context, setContext] = useState<{
     video: Video;
     items: Video[];
@@ -237,6 +253,7 @@ export function App() {
   function go(route: Route, id?: number) {
     if (obscured && !showing?.viewer) setMini(true);
     setContext(undefined);
+    setFolderContext(undefined);
     setDirectory(undefined);
     setTree([]);
     setNotice('');
@@ -271,19 +288,22 @@ export function App() {
       kind,
       folder,
       playlist,
-      directory,
+      directory: page === 'library' && folder != null ? directory ?? '' : undefined,
+      recursive: includeSubfolders,
       search: query,
       home: page === 'home',
       sort: page === 'history' ? 'played' : page === 'home' ? 'added' : sort,
       limit: page === 'home' ? 12 : 100
     }),
-    [kind, folder, playlist, directory, query, page, sort]
+    [kind, folder, playlist, directory, query, page, sort, includeSubfolders]
   );
   const active = lists.find(l => l.id === playlist);
   const library = sourcesList.find(l => l.id === folder);
   const children = useMemo(
-    () => (folder ? libraryFolderChildren(tree, sourcesList, folder, directory ?? null) : []),
-    [folder, tree, sourcesList, directory]
+    () => (folder ? libraryFolderChildren(tree, sourcesList, folder, directory ?? null)
+      .map(child => ({ ...child, name: folderDisplayName(library, child.folder, child.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name)) : []),
+    [folder, tree, sourcesList, directory, library]
   );
   useEffect(() => {
     if (!folder) return;
@@ -513,6 +533,31 @@ export function App() {
     setSidebar(value);
     localStorage.setItem(sidebarStorageKey, JSON.stringify(value));
   }
+  function folderMenu(target: FolderTarget) {
+    function open(anchor: HTMLButtonElement, keyboard: boolean, x: number, y: number) {
+      const rect = anchor.getBoundingClientRect();
+      setContext(undefined);
+      setFolderContext({
+        target,
+        anchor,
+        position: { x: keyboard ? rect.right : x, y: keyboard ? rect.top + rect.height / 2 : y, keyboard }
+      });
+    }
+    return {
+      'aria-haspopup': 'menu' as const,
+      onContextMenu: (event: MouseEvent<HTMLButtonElement>) => {
+        event.preventDefault();
+        event.stopPropagation();
+        open(event.currentTarget, !event.clientX && !event.clientY, event.clientX, event.clientY);
+      },
+      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        open(event.currentTarget, true, 0, 0);
+      }
+    };
+  }
   function canShowInShorts(video: Video) {
     return !video.hideInShorts && !sourcesList.find(source => source.id === video.libraryId)?.hideInShorts;
   }
@@ -534,7 +579,7 @@ export function App() {
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (dialog || showing?.viewer || !(e.ctrlKey || e.metaKey)) return;
+      if (dialog || folderName || confirmations.prompt || showing?.viewer || !(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'o') {
         e.preventDefault();
         if (e.shiftKey && !obscured) add();
@@ -632,7 +677,13 @@ export function App() {
           </nav>
           <div className="sidebar-middle" hidden={!sidebar.showFolders}>
             <div className="group-title">
-              {msg('Folders')}
+              <button type="button" className="sidebar-folders-toggle" aria-expanded={foldersOpen}
+                aria-controls="desktop-sidebar-folders" onClick={() => {
+                  localStorage.setItem('virelo.desktop.folders-open', foldersOpen ? 'no' : 'yes');
+                  setFoldersOpen(!foldersOpen);
+                }}>
+                <CaretRight aria-hidden="true" />{msg('Folders')}
+              </button>
               <button
                 className="icon"
                 onClick={add}
@@ -642,12 +693,13 @@ export function App() {
                 <Plus />
               </button>
             </div>
-            <nav>
+            <nav id="desktop-sidebar-folders" hidden={!foldersOpen} aria-label={msg('Folders')}>
               {sourcesList.map(f => (
                 <button
                   aria-current={folder === f.id ? 'page' : undefined}
                   key={f.id}
                   aria-label={f.name}
+                  {...folderMenu({ folder: f, name: f.name })}
                   onClick={() => go('library', f.id)}
                 >
                   <FolderOpen />
@@ -656,7 +708,7 @@ export function App() {
                 </button>
               ))}
             </nav>
-            {!sourcesList.length && (
+            {foldersOpen && !sourcesList.length && (
               <button className="muted-action" onClick={add}>
                 <FolderPlus />
                 {msg('Add folder')}
@@ -941,27 +993,47 @@ export function App() {
                       </button>
                     </div>
                   </div>
+                  {page === 'library' && !library && !filter.search && sourcesList.length > 0 && (
+                    <section className="directories library-roots" aria-label={msg('Folders')}>
+                      <h2>{msg('Folders')}</h2>
+                      <div>
+                        {sourcesList.map(source => (
+                          <button key={source.id} onClick={() => go('library', source.id)}
+                            {...folderMenu({ folder: source, name: source.name })}>
+                            <FolderOpen /><span>{source.name}</span><small>{source.count}</small>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                   {library && (directory || children.length > 0) && (
                     <section className="directories">
                       {directory && (
                         <nav aria-label={msg('Folders')}>
-                          <button onClick={() => setDirectory(undefined)}>{library.name}</button>
-                          {directory.split('/').map((part, i, all) => (
+                          <button onClick={() => setDirectory(undefined)}
+                            {...folderMenu({ folder: library, name: library.name })}>{library.name}</button>
+                          {directory.split('/').map((part, i, all) => {
+                            const path = all.slice(0, i + 1).join('/');
+                            const name = folderDisplayName(library, path, part);
+                            return (
                             <span key={i}>
                               <CaretRight aria-hidden="true" />
                               <button
                                 aria-current={i === all.length - 1 ? 'location' : undefined}
-                                onClick={() => setDirectory(all.slice(0, i + 1).join('/'))}
+                                onClick={() => setDirectory(path)}
+                                {...folderMenu({ folder: library, directory: path, name })}
                               >
-                                {part}
+                                {name}
                               </button>
                             </span>
-                          ))}
+                            );
+                          })}
                         </nav>
                       )}
                       <div>
                         {children.map(child => (
-                          <button key={child.folder} onClick={() => setDirectory(child.folder)}>
+                          <button key={child.folder} onClick={() => setDirectory(child.folder)}
+                            {...folderMenu({ folder: library, directory: child.folder, name: child.name })}>
                             <FolderOpen />
                             <span>{child.name}</span>
                             <small>{child.count}</small>
@@ -1016,7 +1088,7 @@ export function App() {
             mini={mini}
             onPipChange={setPip}
             onMini={setMini}
-            covered={!!dialog || !!context || drag}
+            covered={!!dialog || !!folderName || !!folderContext || !!context || !!confirmations.prompt || drag}
             onLike={(video, value) => {
               if (showing.viewer) {
                 void invoke('notify_full', {
@@ -1035,6 +1107,68 @@ export function App() {
             }}
           />
         </Suspense>
+      )}
+      {folderContext && (
+        <PlayerActionMenu
+          label={t('{value0} actions', { value0: folderContext.target.name })}
+          position={folderContext.position}
+          returnFocus={folderContext.anchor}
+          onClose={() => setFolderContext(undefined)}
+          actions={[
+            {
+              label: msg('Open folder'),
+              icon: <FolderOpen />,
+              action: () => {
+                go('library', folderContext.target.folder.id);
+                setDirectory(folderContext.target.directory);
+              }
+            },
+            {
+              label: msg('Rename'),
+              icon: <PencilSimple />,
+              action: (_, keyboard) => setFolderName({ target: folderContext.target, keyboard })
+            },
+            {
+              label: msg('Open in file manager'),
+              icon: <FileVideo />,
+              disabled: folderContext.target.folder.missing,
+              action: () => void invoke('reveal_folder', {
+                id: folderContext.target.folder.id, directory: folderContext.target.directory
+              }).catch(fail)
+            },
+            ...(!folderContext.target.directory ? [
+              ...(['home', 'shorts'] as const).map(surface => {
+                const target = folderContext.target.folder;
+                const hidden = target[visibilityField[surface]];
+                return {
+                  label: msg(surface === 'home'
+                    ? hidden ? 'Show on Home' : 'Hide from Home'
+                    : hidden ? 'Show in Shorts' : 'Hide from Shorts'),
+                  icon: hidden ? <Eye /> : <EyeSlash />,
+                  action: () => void setFolderVisibility(target.id, surface, !hidden).catch(fail)
+                };
+              }),
+              {
+                label: msg('Remove folder'),
+                icon: <Trash />,
+                action: () => setDialog({ kind: 'forget', folder: folderContext.target.folder })
+              }
+            ] : [])
+          ]}
+        />
+      )}
+      {folderName && (
+        <FolderNameDialog
+          name={folderName.target.name}
+          mode={folderName.keyboard ? 'keyboard' : 'pointer'}
+          close={() => setFolderName(undefined)}
+          save={async name => {
+            await invoke('rename_folder', {
+              id: folderName.target.folder.id, directory: folderName.target.directory, name
+            });
+            refreshAll();
+          }}
+        />
       )}
       {context && (
         <MediaActionMenu
@@ -1218,6 +1352,13 @@ export function App() {
             </>
           )}
         </Dialog>
+      )}
+      {!dialog && !folderName && confirmations.prompt && (
+        <DesktopConfirmation
+          key={confirmations.prompt.id}
+          prompt={confirmations.prompt}
+          refresh={confirmations.refresh}
+        />
       )}
       {drag && (
         <div className="drag-area">

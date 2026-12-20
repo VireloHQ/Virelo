@@ -1,10 +1,13 @@
-import { Switch } from '@heroui/react';
+import { Button, Switch } from '@heroui/react';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
+import { LibraryContentsSetting } from '@virelo/web-ui/components/LibraryContentsSetting.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import {
   LibrarySettingsItem, LibrarySettingsList, LibrarySettingSwitch
 } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
-import { ArrowDown, ArrowUp, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
+import { NavigationOrderList } from '@virelo/web-ui/components/NavigationOrderList.tsx';
+import { moveHeaderItem } from '@virelo/web-ui/utils/header-navigation.ts';
 import { t } from '@edition/i18n';
 import './preferences.css';
 import { Choice } from './Choice';
@@ -20,6 +23,7 @@ import { invoke } from './bridge';
 import './servers.css';
 import { CONTROLLER_STYLES, type Appearance } from '../../../server/src/appearance';
 import aboutIcon from '../../../server/web/public/virelo-icon-180.png';
+import { version } from '../../package.json';
 
 const platform = navigator.userAgent.includes('Windows')
   ? 'windows'
@@ -127,6 +131,41 @@ function FolderSettings({
   );
 }
 
+function DesktopUpdates() {
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<{tag: string; version: string} | null>();
+  const [failed, setFailed] = useState(false);
+  async function check() {
+    setChecking(true);
+    setFailed(false);
+    try {
+      setResult(await invoke<{tag: string; version: string} | null>('check_desktop_update'));
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  }
+  return (
+    <section className="desktop-update-settings" aria-labelledby="desktop-update-heading">
+      <h3 id="desktop-update-heading">{msg('Updates')}</h3>
+      <p>Virelo Desktop {version}</p>
+      <div className="actions">
+        <Button variant="secondary" isPending={checking} isDisabled={checking} onPress={() => void check()}>
+          {msg('Check for updates')}
+        </Button>
+        {result && !failed && (
+          <Button variant="secondary" onPress={() => {
+            void invoke('open_desktop_release', { tag: result.tag }).catch(() => setFailed(true));
+          }}>{msg('Open release page')}</Button>
+        )}
+      </div>
+      {failed ? <p role="alert">{msg('Unable to check for updates.')}</p> :
+        result !== undefined && <p role="status">{result ? msg('Update available') + ' · ' + result.version : msg('No newer release found.')}</p>}
+    </section>
+  );
+}
+
 export function Preferences({
   initialSection,
   folders,
@@ -190,12 +229,15 @@ export function Preferences({
           <section id={section === 'about' ? undefined : 'settings-panel-' + section} className="settings-section">
             {section !== 'about' && <h2>{msg(sections.find(s => s.id === section)!.label)}</h2>}
             {section === 'about' && (
+              <>
               <AboutSettings
                 iconSrc={aboutIcon}
                 onOpenLink={link => void invoke('open_about_link', { link }).catch(error)}
               >
                 Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg
               </AboutSettings>
+              <DesktopUpdates />
+              </>
             )}
             {section === 'appearance' && (
               <>
@@ -337,41 +379,34 @@ export function Preferences({
               </>
             )}
             {section === 'sidebar' && (
-              <>
-                <ol className="sidebar-settings-items" aria-label={msg('Sidebar')}>
-                  {sidebar.items.map((item, index) => {
+              <div className="header-setup sidebar-setup">
+                <div className="header-setup-toolbar">
+                  <strong>{msg('Show folders')}</strong>
+                  <Switch aria-label={msg('Show folders')} isSelected={sidebar.showFolders}
+                    onChange={showFolders => setSidebar({ ...sidebar, showFolders })}>
+                    <Switch.Content><Switch.Control><Switch.Thumb /></Switch.Control></Switch.Content>
+                  </Switch>
+                </div>
+                <p className="header-setup-note">{msg('Drag to reorder')}</p>
+                <div className="header-setup-columns" aria-hidden="true"><span>{msg('Show')}</span></div>
+                <NavigationOrderList
+                  label={msg('Sidebar')}
+                  items={sidebar.items.map(item => {
                     const [name, Icon] = sidebarEntries[item.id];
                     const label = msg(name);
-                    const move = (direction: number) => {
-                      const items = [...sidebar.items];
-                      const target = index + direction;
-                      [items[index], items[target]] = [items[target], items[index]];
-                      setSidebar({ ...sidebar, items });
-                    };
-                    return (
-                      <li key={item.id} className="pref-line">
-                        <span className="sidebar-settings-name"><Icon aria-hidden="true" />{label}</span>
-                        <div className="sidebar-settings-actions">
-                          <button className="icon" aria-label={msg('Move up') + ' · ' + label}
-                            disabled={index === 0} onClick={() => move(-1)}><ArrowUp /></button>
-                          <button className="icon" aria-label={msg('Move down') + ' · ' + label}
-                            disabled={index === sidebar.items.length - 1} onClick={() => move(1)}><ArrowDown /></button>
-                          <LibrarySettingSwitch label={msg('Show')}
-                            accessibleLabel={t('Show {value0}', { value0: label })}
-                            selected={item.visible}
-                            onChange={visible => setSidebar({
-                              ...sidebar,
-                              items: sidebar.items.map(row => row.id === item.id ? { ...row, visible } : row)
-                            })} />
-                        </div>
-                      </li>
-                    );
+                    return { ...item, label, content: <><Icon className="header-nav-icon" aria-hidden="true" />{label}</> };
                   })}
-                </ol>
-                <Toggle label={msg('Show folders')} value={sidebar.showFolders}
-                  change={showFolders => setSidebar({ ...sidebar, showFolders })} />
-                <button className="btn" onClick={() => setSidebar(defaultSidebar)}>{msg('Reset to default')}</button>
-              </>
+                  onMove={(from, to) => setSidebar({ ...sidebar, items: moveHeaderItem(sidebar.items, from, to) })}
+                  onShow={(id, visible) => setSidebar({
+                    ...sidebar, items: sidebar.items.map(item => item.id === id ? { ...item, visible } : item)
+                  })}
+                />
+                <div className="header-setup-footer">
+                  <Button variant="secondary" onPress={() => setSidebar(defaultSidebar)}>
+                    <ArrowCounterClockwise aria-hidden="true" />{msg('Reset to default')}
+                  </Button>
+                </div>
+              </div>
             )}
             {section === 'shorts' && (
               <>
@@ -427,6 +462,7 @@ export function Preferences({
             )}
             {section === 'libraries' && (
               <div className="form-section">
+                <LibraryContentsSetting />
                 <p>
                   {msg(
                     'Only folders you add here are remembered. Opening individual files does not share them or add them to the library.'

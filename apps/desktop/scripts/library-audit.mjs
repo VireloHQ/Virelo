@@ -291,6 +291,7 @@ export async function auditLibrary(page, root, media) {
     .and(page.getByRole('button', { name: 'Archived clip', exact: true }))
     .waitFor();
   await auditLibraryPreferences(page);
+  await auditFolderNavigation(page);
   console.log('PASS Home updates Recently added when a folder contains an older file');
   console.log('PASS Continue watching and Shorts horizontal shelves, wheel, buttons and keyboard');
   console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
@@ -330,7 +331,14 @@ async function auditLibraryPreferences(page) {
   await page.locator('.workspace .content').getByRole('button', { name: 'Settings', exact: true }).click();
   await toggle('Show Test clips in Shorts', false);
   await settings('Sidebar');
-  await prefs.getByRole('button', { name: 'Move up · Favorites', exact: true }).click();
+  await prefs.getByRole('button', { name: 'Reorder Favorites', exact: true }).focus();
+  await page.keyboard.press('Space');
+  await prefs.locator('[data-header-item="favorites"][data-dragging="true"]').waitFor();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await page.keyboard.press('ArrowUp');
+  await page.getByText('Position 2 of 7.', { exact: true }).waitFor({ state: 'attached' });
+  await page.keyboard.press('Space');
+  await prefs.locator('.header-setup-items li:nth-child(2)[data-header-item="favorites"]').waitFor();
   assert.deepEqual((await nav.getByRole('button').allTextContents()).slice(0, 3), ['Home', 'Favorites', 'Library']);
   await toggle('Show Favorites', true);
   await toggle('Show folders', true);
@@ -350,6 +358,48 @@ async function auditLibraryPreferences(page) {
   await navigate('Home');
   await page.getByRole('region', { name: 'Shorts titles' }).getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
   console.log('PASS local feed visibility, folder controls and saved sidebar preferences');
+}
+
+async function auditFolderNavigation(page) {
+  const sidebar = page.locator('#desktop-sidebar');
+  const folderToggle = sidebar.getByRole('button', { name: 'Folders', exact: true });
+  await folderToggle.click();
+  await page.locator('#desktop-sidebar-folders').waitFor({ state: 'hidden' });
+  await folderToggle.click();
+  await page.locator('#desktop-sidebar-folders').waitFor({ state: 'visible' });
+  const library = () => sidebar.getByRole('button', { name: 'Library', exact: true }).click();
+  const folder = page.locator('.library-roots').getByRole('button', { name: /^Test clips/ });
+  const sample = page.getByRole('button', { name: 'Local sample', exact: true });
+  await library();
+  await folder.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open folder', exact: true }).click();
+  const season = page.locator('.directories').getByRole('button', { name: /^Season 1/ });
+  await season.waitFor();
+  await sample.waitFor({ state: 'detached' });
+  await season.focus();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  const rename = page.getByRole('dialog', { name: 'Rename folder', exact: true });
+  await rename.getByRole('textbox', { name: 'Display name' }).fill('First season');
+  await rename.getByRole('button', { name: 'Save' }).click();
+  const renamed = page.locator('.directories').getByRole('button', { name: /^First season/ });
+  await renamed.waitFor();
+  await renamed.click();
+  await sample.waitFor();
+  await page.locator('.directories nav').getByRole('button', { name: 'First season', exact: true }).waitFor();
+  const toggle = async () => {
+    await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('.prefs').getByRole('button', { name: 'Local folders', exact: true }).click();
+    await page.getByRole('switch', { name: 'Include videos from subfolders' }).press('Space');
+  };
+  await toggle();
+  await library();
+  await folder.click();
+  await sample.waitFor();
+  await toggle();
+  await sidebar.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.locator('.continue-shelf').waitFor();
+  console.log('PASS library folder cards, collapse, context actions, and descendant filter');
 }
 
 export async function auditServer(page, root, media) {
@@ -492,6 +542,7 @@ export async function auditServer(page, root, media) {
       await local.evaluate(headerChrome),
       await full.locator('.topbar-actions .settings-button').evaluate(headerChrome)
     );
+    await full.locator('.folder-nav').getByRole('button', { name: /Week 1/ }).click();
     await full.locator('.media-card').first().click({ button: 'right' });
     await full.getByRole('menuitem', { name: 'Open details' }).waitFor();
     await full.getByRole('menuitem', { name: 'Add to playlist' }).waitFor();
@@ -696,6 +747,18 @@ export async function auditController(page, root) {
     await destination.getByRole('button', { name: 'Remove' }).click();
     await destination.waitFor({ state: 'detached' });
     console.log('PASS resume via header, navigation layouts, metadata settings and return to desktop');
+    await button('Local server').click();
+    const stop = page.locator('.server-view').getByRole('button', { name: 'Stop server', exact: true });
+    const confirmation = page.getByRole('alertdialog', { name: 'Stop server', exact: true });
+    await stop.click();
+    await confirmation.getByText('Stop the server and interrupt playback?').waitFor();
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await confirmation.waitFor({ state: 'detached' });
+    assert.equal((await manage(data, { action: 'status' })).current?.identity, state.current.identity);
+    await stop.click();
+    await confirmation.getByRole('button', { name: 'Stop server', exact: true }).click();
+    await page.getByRole('heading', { name: 'Server stopped', exact: true }).waitFor();
+    console.log('PASS in-app server confirmation cancels safely and stops on approval');
   } finally {
     const { current } = await manage(data, { action: 'status' });
     if (current) await manage(data, { action: 'stop', identity: current.identity });

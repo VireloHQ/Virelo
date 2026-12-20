@@ -143,6 +143,16 @@
   height: 28px;
   font-size: 16px;
 }
+.group-title .sidebar-folders-toggle {
+  width: auto;
+  color: inherit;
+  font-size: inherit;
+  gap: 5px;
+}
+.sidebar-folders-toggle svg { width: 12px; height: 12px; transition: transform var(--dur-micro) var(--ease-out); }
+.sidebar-folders-toggle[aria-expanded=true] svg { transform: rotate(90deg); }
+.sidebar nav[hidden] { display: none; }
+.library-roots h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .muted-action {
   font-size: 13px;
   color: #a09fae;

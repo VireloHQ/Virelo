@@ -9,17 +9,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use tauri::{Emitter, Manager, State, WebviewWindow};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::DialogExt;
 
-pub fn confirm(win: &WebviewWindow, message: String) -> bool {
-    win.dialog()
-        .message(message)
-        .title("Virelo")
-        .parent(win)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancel)
-        .blocking_show()
-}
 pub fn folder_dialog(win: &WebviewWindow, title: &str) -> Result<Option<PathBuf>> {
     win.dialog()
         .file()
@@ -61,27 +52,37 @@ pub fn scan(win: WebviewWindow, ids: Vec<i64>) {
 }
 
 #[tauri::command]
-pub async fn incoming(win: WebviewWindow, app: State<'_, App>) -> Result<Vec<Video>> {
-    let paths = std::mem::take(&mut *app.inbox.lock().map_err(|_| "busy")?);
-    let mut files = Vec::new();
-    for p in paths {
-        if p.is_dir() {
-            if confirm(
-                &win,
-                format!("{}\n\n{}", crate::language(&app, "folder"), visible(&p)),
-            ) {
-                let id = app.library.grant(&p)?;
-                scan(win.clone(), vec![id]);
+pub async fn incoming(win: WebviewWindow) -> Result<Vec<Video>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = win.state::<App>();
+        let paths = std::mem::take(&mut *app.inbox.lock().map_err(|_| "busy")?);
+        let mut files = Vec::new();
+        for path in paths {
+            if path.is_dir() {
+                let path = canonical(&path)?;
+                if crate::confirmation::ask(
+                    &win,
+                    "import",
+                    crate::language(&app, "folder"),
+                    vec![visible(&path)],
+                )
+                .is_ok()
+                {
+                    let id = app.library.grant(&path)?;
+                    scan(win.clone(), vec![id]);
+                }
+            } else {
+                files.push(path);
             }
-        } else {
-            files.push(p)
         }
-    }
-    if files.is_empty() {
-        Ok(Vec::new())
-    } else {
-        app.library.temporary(&files)
-    }
+        if files.is_empty() {
+            Ok(Vec::new())
+        } else {
+            app.library.temporary(&files)
+        }
+    })
+    .await
+    .map_err(|_| "library-error")?
 }
 #[tauri::command]
 pub async fn pick_files(win: WebviewWindow, app: State<'_, App>) -> Result<Vec<Video>> {
@@ -112,6 +113,29 @@ pub async fn pick_library(win: WebviewWindow, app: State<'_, App>) -> Result<Opt
 #[tauri::command]
 pub async fn remove_folder(app: State<'_, App>, id: i64) -> Result<()> {
     app.library.remove(id)
+}
+#[tauri::command]
+pub async fn rename_folder(
+    app: State<'_, App>,
+    id: i64,
+    directory: Option<String>,
+    name: String,
+) -> Result<()> {
+    app.library.rename_folder(id, directory.as_deref(), &name)
+}
+
+#[tauri::command]
+pub fn reveal_folder(
+    win: WebviewWindow,
+    app: State<'_, App>,
+    id: i64,
+    directory: Option<String>,
+) -> Result<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = app.library.folder_path(id, directory.as_deref())?;
+    win.opener()
+        .open_path(visible(&path), None::<&str>)
+        .map_err(|_| "missing".into())
 }
 #[tauri::command]
 pub async fn rescan(win: WebviewWindow, app: State<'_, App>) -> Result<()> {
