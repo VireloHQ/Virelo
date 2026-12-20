@@ -393,7 +393,7 @@ pub async fn manage_server(win: WebviewWindow, request: Request) -> Result<Value
 // Recheck the authenticated socket and the remote account on both sides
 // of the picker. An arbitrary URL must never be able to request a local path.
 #[tauri::command]
-pub async fn save_server_folder(win: WebviewWindow, remote: u64) -> Result<()> {
+pub async fn save_server_folder(win: WebviewWindow, remote: u64) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         let app = win.state::<App>();
         let server = app.connections.get(remote)?;
@@ -417,7 +417,7 @@ pub async fn save_server_folder(win: WebviewWindow, remote: u64) -> Result<()> {
         };
         let before = verify()?;
         let Some(path) = folder_dialog(&win, message(&app, "save"))? else {
-            return Ok(());
+            return Ok(false);
         };
         let path = canonical(&path)?;
         if path.parent().is_none() || !path.is_dir() {
@@ -432,12 +432,13 @@ pub async fn save_server_folder(win: WebviewWindow, remote: u64) -> Result<()> {
                 visible(&data)
             ),
         ) {
-            return Ok(());
+            return Ok(false);
         }
         if verify()? != before {
             return Err("server-changed".into());
         }
-        server.post("libraries", json!({"path":visible(&path)}))
+        server.post("libraries", json!({"path":visible(&path)}))?;
+        Ok(true)
     })
     .await
     .map_err(|_| "server-action-failed")?

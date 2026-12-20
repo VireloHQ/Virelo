@@ -217,7 +217,8 @@ fn main() {
             remote::probe,
             remote::connect,
             remote::disconnect,
-            remote::check_session
+            remote::check_session,
+            remote::remote_scan_running
         ]));
     let context = tauri::generate_context!();
     #[cfg(all(windows, debug_assertions))]

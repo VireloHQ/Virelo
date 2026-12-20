@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, link, stat } from 'node:fs/promises';
+import { copyFile, mkdir, link, stat, utimes } from 'node:fs/promises';
 import { join, toNamespacedPath } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createVireloServer } from '../../server/dist/server.js';
@@ -32,7 +32,20 @@ export async function auditLibrary(page, root, media) {
   });
   await page.locator('.sidebar-middle nav button').first().click();
   await page.locator('.directories>div button').first().click();
-  await page.locator('.directories nav').waitFor();
+  const breadcrumbs = page.locator('.directories nav');
+  await breadcrumbs.getByRole('button', { name: 'Season 1', exact: true }).waitFor();
+  const centers = await breadcrumbs.locator('button, svg').evaluateAll(elements =>
+    elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return box.top + box.height / 2;
+    })
+  );
+  assert.equal(centers.length, 3);
+  assert.ok(Math.max(...centers) - Math.min(...centers) < 1, 'the root, separator and folder are vertically aligned');
+  await breadcrumbs.screenshot({ path: join(root, 'breadcrumbs.png') });
+  await breadcrumbs.getByRole('button', { name: 'Test clips', exact: true }).click();
+  await breadcrumbs.waitFor({ state: 'detached' });
+  await page.locator('.directories > div').getByRole('button', { name: /Season 1/ }).click();
   await local.waitFor();
   await page.locator('.card-tools .heart').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
@@ -192,6 +205,21 @@ export async function auditLibrary(page, root, media) {
   await page.setViewportSize(size);
   assert.equal(await page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) })
     .locator('.shelf-row').count(), 0);
+  const recentlyAdded = page.locator('.shelf').filter({ has: page.getByRole('heading', { name: 'Recently added' }) });
+  const archive = join(root, 'archive');
+  const archivedVideo = join(archive, 'Archived clip.mkv');
+  await mkdir(archive);
+  await copyFile(media, archivedVideo);
+  await utimes(archivedVideo, new Date('2001-01-01T00:00:00Z'), new Date('2001-01-01T00:00:00Z'));
+  const archiveDb = new DatabaseSync(join(root, 'profile', 'desktop.sqlite'));
+  try {
+    archiveDb.prepare('INSERT INTO folders(path,label) VALUES(?,?)').run(toNamespacedPath(archive), 'Archive');
+  } finally {
+    archiveDb.close();
+  }
+  await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('rescan'));
+  await recentlyAdded.locator('.open-video').first().and(page.getByRole('button', { name: 'Archived clip', exact: true })).waitFor();
+  console.log('PASS Home updates Recently added when a folder contains an older file');
   console.log('PASS Continue watching and Shorts horizontal shelves, wheel, buttons and keyboard');
   console.log('PASS hover, Play all, queue layouts, Shorts and Live TV import');
   console.log('PASS local library scan, thumbnail, favorites, playlists, watch history, locale switch');
@@ -352,6 +380,41 @@ export async function auditController(page, root) {
     await page.locator('.connect-view form .primary').click();
     await button('Disconnect').waitFor();
     assert.doesNotMatch(await page.locator('.content').innerText(), /Local sample/);
+    const scan = await page.evaluateHandle(() => {
+      const fetch = window.fetch;
+      const ipc = Object.fromEntries(['save_server_folder', 'remote_scan_running', 'sources']
+        .map(name => [name, window.__TAURI_INTERNALS__.convertFileSrc(name, 'ipc')]));
+      const response = data => Promise.resolve(new Response(JSON.stringify(data), {
+        headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' }
+      }));
+      const state = { remote: 0, polls: 0, finished: false, refreshed: false, close: () => { window.fetch = fetch; } };
+      window.fetch = (url, options) => {
+        if (url === ipc.save_server_folder) {
+          state.remote = JSON.parse(options.body).remote;
+          return response(true);
+        }
+        if (url === ipc.remote_scan_running) {
+          state.polls++;
+          return response(!state.finished);
+        }
+        if (url === ipc.sources && state.finished) state.refreshed = true;
+        return fetch(url, options);
+      };
+      return state;
+    });
+    let remoteId;
+    try {
+      await button('Add server folder').click();
+      await page.waitForFunction(state => state.polls >= 3, scan);
+      assert.equal(await scan.evaluate(state => state.refreshed), false);
+      remoteId = await scan.evaluate(state => { state.finished = true; return state.remote; });
+      await page.waitForFunction(state => state.refreshed, scan);
+    } finally {
+      await scan.evaluate(state => state.close());
+      await scan.dispose();
+    }
+    assert.equal(await page.evaluate(remote => window.__TAURI_INTERNALS__.invoke('remote_scan_running', { remote }), remoteId), false);
+    console.log('PASS connected Home refreshes after a server scan instead of a fixed delay');
     await button('Disconnect').click();
     await page.locator('.continue-shelf').waitFor();
     console.log('PASS isolated desktop server, first administrator, local-only bind, return to library');

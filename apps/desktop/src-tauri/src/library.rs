@@ -445,6 +445,8 @@ impl Library {
             Some("name") => "v.title COLLATE NOCASE",
             Some("duration") => "v.duration DESC",
             Some("played") => "v.played DESC",
+            // IDs are assigned on the first import and survive rescans.
+            Some("added") => "v.id DESC",
             Some("oldest") => "v.modified",
             _ => "v.modified DESC",
         };

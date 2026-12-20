@@ -623,3 +623,13 @@ pub async fn on_server<T: Send + 'static>(
 pub async fn check_session(app: tauri::State<'_, App>, remote: u64) -> Result<()> {
     on_server(&app, remote, |s| s.status()).await
 }
+
+#[tauri::command]
+pub async fn remote_scan_running(app: tauri::State<'_, App>, remote: u64) -> Result<bool> {
+    on_server(&app, remote, |s| {
+        s.get("scan/status")?["running"]
+            .as_bool()
+            .ok_or_else(|| "not-virelo".into())
+    })
+    .await
+}

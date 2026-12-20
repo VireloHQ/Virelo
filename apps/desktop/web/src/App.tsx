@@ -214,6 +214,7 @@ export function App() {
     [error, setError] = useState('');
   const [scan, setScan] = useState<number>(),
     [drag, setDrag] = useState(false);
+  const [serverScan, setServerScan] = useState<{ remote: number }>();
   const input = useRef<HTMLInputElement>(null),
     scroller = useRef<HTMLDivElement>(null),
     timed = useRef(0);
@@ -231,6 +232,7 @@ export function App() {
       if (e === 'signed-out') {
         setConnection(undefined);
         setOnline(false);
+        setServerScan(undefined);
         setShowing(undefined);
         setDialog(undefined);
         setPage('home');
@@ -278,6 +280,7 @@ export function App() {
     setShowing(undefined);
     setMini(false);
     setOnline(useServer);
+    setServerScan(undefined);
     setItems([]);
     setResume([]);
     setPortrait([]);
@@ -335,10 +338,10 @@ export function App() {
       playlist,
       directory,
       search: query,
-      sort: page === 'history' ? 'played' : page === 'home' ? 'newest' : sort,
+      sort: page === 'history' ? 'played' : page === 'home' ? (remote ? 'newest' : 'added') : sort,
       limit: page === 'home' ? 12 : 100
     }),
-    [kind, folder, playlist, directory, query, page, sort]
+    [kind, folder, playlist, directory, query, page, sort, remote]
   );
   const active = lists.find(l => l.id === playlist);
   const library = sourcesList.find(l => l.id === folder);
@@ -502,6 +505,32 @@ export function App() {
     if (issue) fail(issue);
     if (!online) refreshAll();
   });
+  useEffect(() => {
+    if (!serverScan || serverScan.remote !== remote) return;
+    let active = true;
+    let timer = 0;
+    async function checkScan() {
+      try {
+        const running = await invoke<boolean>('remote_scan_running', { remote });
+        if (!active) return;
+        if (running) {
+          timer = window.setTimeout(checkScan, 1000);
+        } else {
+          setServerScan(pending => pending === serverScan ? undefined : pending);
+          refreshAll();
+        }
+      } catch (error) {
+        if (!active) return;
+        setServerScan(pending => pending === serverScan ? undefined : pending);
+        fail(error);
+      }
+    }
+    void checkScan();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [serverScan, remote, refreshAll, fail]);
   useEvent<[number, number, number, number]>('metadata', ([id, duration, width, height]) => {
     if (remote) return;
     setItems(old => old.map(v => (v.id === id ? { ...v, duration, width, height } : v)));
@@ -553,10 +582,12 @@ export function App() {
       .catch(fail);
   }
   function saveServerFolder() {
-    void invoke('save_server_folder', { remote })
-      .then(() => {
+    if (remote === undefined) return;
+    void invoke<boolean>('save_server_folder', { remote })
+      .then(saved => {
+        if (!saved) return;
         refreshAll();
-        window.setTimeout(refreshAll, 1500);
+        setServerScan({ remote });
       })
       .catch(fail);
   }
@@ -1014,8 +1045,11 @@ export function App() {
                           <button onClick={() => setDirectory(undefined)}>{library.name}</button>
                           {directory.split('/').map((part, i, all) => (
                             <span key={i}>
-                              <CaretRight />
-                              <button onClick={() => setDirectory(all.slice(0, i + 1).join('/'))}>
+                              <CaretRight aria-hidden="true" />
+                              <button
+                                aria-current={i === all.length - 1 ? 'location' : undefined}
+                                onClick={() => setDirectory(all.slice(0, i + 1).join('/'))}
+                              >
                                 {part}
                               </button>
                             </span>

@@ -142,6 +142,40 @@ fn symlinks_cannot_expand_a_grant() {
 }
 
 #[test]
+fn recently_added_uses_first_import_instead_of_file_modification_time() {
+    let root = tempdir().unwrap();
+    let db = Library::open(&root.path().join("data")).unwrap();
+    let first = root.path().join("first");
+    fs::create_dir(&first).unwrap();
+    fs::write(first.join("new recording.mp4"), []).unwrap();
+    let first_id = db.grant(&first).unwrap();
+    db.scan(first_id, |_| {}).unwrap();
+
+    let second = root.path().join("second");
+    fs::create_dir(&second).unwrap();
+    fs::File::create(second.join("archive.mp4"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800))
+        .unwrap();
+    db.scan(db.grant(&second).unwrap(), |_| {}).unwrap();
+    db.scan(first_id, |_| {}).unwrap();
+
+    let first_title = |sort: &str| {
+        db.page(Filter {
+            sort: Some(sort.into()),
+            limit: Some(1),
+            ..Default::default()
+        })
+        .unwrap()
+        .items
+        .remove(0)
+        .title
+    };
+    assert_eq!(first_title("added"), "archive");
+    assert_eq!(first_title("newest"), "new recording");
+}
+
+#[test]
 fn paging_and_search_do_not_require_media_probes() {
     let root = tempdir().unwrap();
     let db = Library::open(&root.path().join("data")).unwrap();

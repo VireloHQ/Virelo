@@ -343,14 +343,25 @@
   margin-bottom: 20px;
 }
 .directories nav,
-.directories nav span {
+.directories nav > span {
   display: flex;
   align-items: center;
   gap: 7px;
+}
+.directories nav {
   flex-wrap: wrap;
   color: var(--muted);
   margin-bottom: 5px;
 }
+.directories nav > span,
+.directories nav button {
+  min-width: 0;
+}
+.directories nav button {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.directories nav svg { flex: none; }
 .directories nav button:hover {
   color: var(--accent);
 }
