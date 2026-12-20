@@ -396,9 +396,18 @@ export async function auditServer(page, root, media) {
     assert.deepEqual(
       await local.evaluate(button => {
         const style = getComputedStyle(button);
-        return [style.appearance, style.borderTopWidth, style.boxShadow];
+        const iconStyle = getComputedStyle(button.querySelector('svg'));
+        return [
+          style.appearance,
+          style.borderTopWidth,
+          style.boxShadow,
+          style.justifyContent,
+          style.alignItems,
+          iconStyle.width,
+          iconStyle.height
+        ];
       }),
-      ['none', '0px', 'none']
+      ['none', '0px', 'none', 'center', 'center', '28px', '28px']
     );
     await signIn('viewer');
     await full.goto(origin + '/library');
