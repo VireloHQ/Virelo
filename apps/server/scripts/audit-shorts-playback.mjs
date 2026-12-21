@@ -124,6 +124,15 @@ api.mediaSource = async id => {
       }
       const prefix = mode === 'web' ? '/app' : '';
       if(size.name!=='wide-landscape') {
+      await page.addInitScript(() => {
+        const firstFrames = new WeakMap();
+        window.__shortFirstFrames = firstFrames;
+        document.addEventListener('loadeddata', ({ target }) => {
+          if (target.matches?.('.short-player video') && !firstFrames.has(target)) {
+            firstFrames.set(target, getComputedStyle(target).opacity);
+          }
+        }, true);
+      });
       await page.goto(base + prefix + '/shorts?startId=' + items[0].id);
       await page.locator('.splash-screen').waitFor({ state: 'hidden' });
       const active = page.locator('.short-player video');
@@ -132,7 +141,13 @@ api.mediaSource = async id => {
       await page.getByRole('button', { name: 'Quality', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Subtitles', exact: true }).waitFor();
       check(await page.getByRole('button', { name: 'Audio', exact: true }).innerText() === 'Audio', label + ' Shorts audio has a visible label');
-      check(await active.count() === 1, label + ' only the active clip owns a playback controller');
+      const checkShortPicture = async phase => {
+        check(await page.locator('.short-slot video,.short-slot img').count() === 1,
+          label + ' ' + phase + ' only mounts the active video');
+        check(await active.evaluate(video => window.__shortFirstFrames.get(video) === '0' && getComputedStyle(video).opacity === '1'),
+          label + ' ' + phase + ' reveals the picture at playback');
+      };
+      await checkShortPicture('initial clip');
       check(await page.locator('.shorts-back').count() === 0, label + ' no overlay back button');
       check(await page.locator('.short-player .player-toolbar').count() === 0, label + ' no wide-video toolbar over the Short');
       const buttonStyles = await page.locator('.short-actions button').evaluateAll(buttons => buttons.map(button => {
@@ -180,6 +195,7 @@ api.mediaSource = async id => {
       check(await page.locator('.short-player .player-caption').textContent() === 'Shorts subtitle check', label + ' subtitles survive a quality change');
       await active.click();
       await page.waitForFunction(() => document.querySelector('.short-player video')?.paused);
+      check(await active.evaluate(video => getComputedStyle(video).opacity === '1'), label + ' pausing leaves the frame visible');
       const oldSource = mode === 'npm' ? await active.evaluate(video => {
         // Switch just before the current two-second HLS segment ends.
         video.currentTime = 5.8;
@@ -296,6 +312,7 @@ api.mediaSource = async id => {
       await page.getByRole('button', { name: 'Next short', exact: true }).click();
       await page.waitForFunction(title => document.querySelector('.short-info h2')?.textContent !== title, title);
       await page.waitForFunction(() => { const v = document.querySelector('.short-player video'); return v && !v.paused && v.currentTime > 0.1; });
+      await checkShortPicture('next clip');
       check(await page.evaluate(() => window.__previousShort.paused && !window.__previousShort.isConnected), label + ' swiping stops and releases the previous player');
       check(await page.getByRole('menu', { name: 'Quality', exact: true }).count() === 0, label + ' switching clips leaves no detached settings menu');
       }

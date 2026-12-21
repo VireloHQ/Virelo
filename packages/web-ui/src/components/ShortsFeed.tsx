@@ -15,7 +15,6 @@ const PAGE_SIZE = 40;
 
 export interface ShortsClipProps {
   item: MediaItem;
-  active: boolean;
   resumeFromHistory: boolean;
   onSkip?: () => void;
   feed?: MediaItem[];
@@ -100,7 +99,7 @@ function ShortsScroller({ Clip, items, playlist, loadMore, resumeFromHistory }: 
   const [pipOn,setPipOn] = useState(false);
   return <ShortsViewport items={items} activeIndex={activeIndex} onSelect={setActiveIndex}
     minimized={minimized} loadMore={loadMore}
-    clip={(item,i,goTo)=><Clip item={item} active={i===activeIndex} resumeFromHistory={resumeFromHistory} feed={items}
+    clip={(item,i,goTo)=><Clip item={item} resumeFromHistory={resumeFromHistory} feed={items}
       onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
       pipOn={pipOn} onPip={setPipOn}/>}
     info={item=>playlist ? <Link to={playlist.to} className="short-playlist-link">

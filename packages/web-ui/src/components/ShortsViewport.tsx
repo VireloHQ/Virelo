@@ -76,7 +76,9 @@ export function ShortsViewport<T extends {id:number;title:string}>({items,active
     <div className="shorts-scroller" ref={scrollerRef} onScroll={onScroll}>
       {items.map((item,i)=><div key={item.id} className="short-slot" data-active={i===activeIndex||undefined}>
         {i===activeIndex || !minimized && Math.abs(i-activeIndex)<=2
-          ? <div className="short-stage">{clip(item,i,goTo)}</div>
+          ? <div className="short-stage">{i===activeIndex
+            ? clip(item,i,goTo)
+            : <div className="short-frame" aria-hidden="true"/>}</div>
           : <div className="short-slot-placeholder"/>}
       </div>)}
     </div>

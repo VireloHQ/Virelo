@@ -115,6 +115,7 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const [audioError,setAudioError] = useState('');
   const [playbackReady,setPlaybackReady] = useState(false);
   const [playing,setPlaying] = useState(false);
+  const [shortStarted,setShortStarted] = useState(false);
   usePlaybackActivity(item.id,playing,videoRef);
   const [buffering,setBuffering] = useState(false);
   const [current,setCurrent] = useState(0);
@@ -386,6 +387,7 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     if(wantsPlayback.current&&!videoRef.current?.paused)setBuffering(true);
   }
   function handlePlaying(){
+    if(shorts)setShortStarted(true);
     setBuffering(false);
     if(autoBufferTimer.current!==null)window.clearTimeout(autoBufferTimer.current);
     autoBufferTimer.current=null;
@@ -719,6 +721,7 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     onKeyDown={event=>{revealControls();scheduleControlsHide();if((shorts||minimized)&&(event.target===event.currentTarget||event.target===videoRef.current)&&[' ','k','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();toggle();return;}if(!minimized&&event.target===event.currentTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const bounds=event.currentTarget.getBoundingClientRect();setContextPosition({x:bounds.left+24,y:bounds.top+24,keyboard:true});}}}>
     <div className="video-stage" ref={stageRef}><video
       className={shorts?'video-presentation short-video':'video-presentation'}
+      data-short-started={shorts ? shortStarted : undefined}
       tabIndex={shorts?0:undefined}
       aria-label={shorts?t('{value0}. Press Space to play or pause.',{value0:item.title}):undefined}
       style={presentation.style}

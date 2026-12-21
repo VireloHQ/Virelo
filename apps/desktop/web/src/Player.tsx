@@ -1136,7 +1136,6 @@ export function Player({
             select={choose}
             shuffled={queue.shuffled}
             toggleShuffle={() => setQueue(current => toggleQueueShuffle(current))}
-            viewer={!!viewer}
             playlist={playlistName}
             surface={surface}
             state={state}

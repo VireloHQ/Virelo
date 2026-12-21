@@ -168,6 +168,14 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   await latest.locator('.open-video').first().and(page.getByRole('button', { name: nextClip, exact: true })).waitFor();
   console.log('PASS a new file in a watched folder appears in Library and Recently added');
   await page.locator('.sidebar nav').getByRole('button', { name: 'Library', exact: true }).click();
+  const shortPreview = await page.evaluateHandle(() => {
+    let found = false;
+    const selector = '.short-slot .art, .short-slot video';
+    const check = () => { found ||= Boolean(document.querySelector(selector)); };
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return { finish() { observer.disconnect(); return found; } };
+  });
   await page.getByRole('button', { name: 'Play as Shorts', exact: true }).click();
   await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor();
   await page.locator('.shell[data-collapsed=false] .sidebar').waitFor();
@@ -191,6 +199,9 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
     initial
   );
   await page.locator('.short-player[data-player-ready=true]').waitFor();
+  assert.equal(await shortPreview.evaluate(audit => audit.finish()), false,
+    'opening and switching Shorts keep thumbnail elements out of the playback stage');
+  await shortPreview.dispose();
   await page.keyboard.press('5');
   await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 14);
   await picture.click();
