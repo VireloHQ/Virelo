@@ -115,6 +115,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   const [playbackError,setPlaybackError] = useState('');
   const [playbackReady,setPlaybackReady] = useState(false);
   const [playing,setPlaying] = useState(false);
+  const [shortStarted,setShortStarted] = useState(false);
   const [current,setCurrent] = useState(0);
   const [duration,setDuration] = useState(item.duration || 0);
   const volumeControls = usePlaybackVolume();
@@ -695,6 +696,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     onKeyDown={event=>{revealControls();scheduleControlsHide();if((shorts||minimized)&&(event.target===event.currentTarget||event.target===videoRef.current)&&[' ','k','Enter'].includes(event.key)){event.preventDefault();event.stopPropagation();toggle();return;}if(!minimized&&event.target===event.currentTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const bounds=event.currentTarget.getBoundingClientRect();setContextPosition({x:bounds.left+24,y:bounds.top+24,keyboard:true});}}}>
     <div className="video-stage" ref={stageRef}><video
       className={shorts?'video-presentation short-video':'video-presentation'}
+      data-short-started={shorts ? shortStarted : undefined}
       tabIndex={shorts?0:undefined}
       aria-label={shorts?t('{value0}. Press Space to play or pause.',{value0:item.title}):undefined}
       style={presentation.style}
@@ -707,7 +709,7 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       onClick={minimized?undefined:handleVideoClick}
       onVolumeChange={event=>onVolumeChange(event.currentTarget)}
       onPlay={()=>{if(qualityBlocked.current){videoRef.current?.pause();return;}sourceTransition.current=false;setPlaying(true);syncExternalAudio(true);requestExternalAudioPlayback();revealControls();scheduleControlsHide();}}
-      onPlaying={()=>{syncExternalAudio(true);dock?.onPlaying();}}
+      onPlaying={()=>{if(shorts)setShortStarted(true);syncExternalAudio(true);dock?.onPlaying();}}
       onWaiting={()=>{if(!background.audioIsClock())audioRef.current?.pause();}}
       onSeeking={()=>audioRef.current?.pause()}
       onSeeked={()=>syncExternalAudio(!videoRef.current?.paused)}

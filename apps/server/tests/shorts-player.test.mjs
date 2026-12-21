@@ -6,7 +6,8 @@ test('Shorts use the normal playback pipeline instead of a separate player', asy
   const shorts = await readFile(new URL('../web/src/views/ShortsView.tsx', import.meta.url), 'utf8');
   const player = await readFile(new URL('../web/src/components/Player.tsx', import.meta.url), 'utf8');
   assert.match(shorts, /<Player item=\{item\} autoPlay resumeFromHistory=\{resumeFromHistory\} repeatMode="one" shorts=/);
-  assert.match(shorts, /if \(!active\) return <ShortsPreview/);
+  const feed = await readFile(new URL('../../../packages/web-ui/src/components/ShortsFeed.tsx', import.meta.url), 'utf8');
+  assert.match(feed, /\{i === activeIndex\s*\? <Clip [\s\S]*?: <div className="short-frame" aria-hidden="true"\s*\/>/);
   assert.doesNotMatch(shorts, /useHlsFallback|startFallback|togglePlay|shorts-back/);
   assert.match(player, /<ShortsPlayerControls[\s\S]*?\{playbackSettings\(\)\}/);
   assert.equal((player.match(/<PlaybackSettingsMenu\b/g) || []).length, 1);
