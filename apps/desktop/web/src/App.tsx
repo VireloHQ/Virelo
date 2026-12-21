@@ -65,6 +65,18 @@ const Manage = lazy(() => import('./Servers').then(m => ({ default: m.Manage }))
 const Connect = lazy(() => import('./Servers').then(m => ({ default: m.Connect })));
 const Preferences = lazy(() => import('./Preferences').then(m => ({ default: m.Preferences })));
 const shortsLimitFor = (width: number) => Math.min(64, Math.max(18, Math.ceil(width / 135) + 5));
+async function readCatalogPrefix(filter: Filter, count: number) {
+  const data = await catalog({ ...filter, limit: Math.min(500, count) });
+  while (data.items.length < Math.min(data.total, count)) {
+    const part = await catalog({
+      ...filter, offset: data.items.length, limit: Math.min(500, count - data.items.length)
+    });
+    data.total = part.total;
+    if (!part.items.length) break;
+    data.items.push(...part.items);
+  }
+  return data;
+}
 const defaultSidebarWidth = (available: number) => (available <= 1000 ? 192 : 226);
 function applySidebarWidth(width: number) {
   document.documentElement.style.setProperty('--desktop-sidebar-width', width + 'px');
@@ -168,6 +180,10 @@ export function App() {
   const [tree, setTree] = useState<FolderEntry[]>([]);
   const [items, setItems] = useState<Video[]>([]),
     [total, setTotal] = useState(0);
+  const [pageOffset, setPageOffset] = useState(0);
+  const [pagination, setPagination] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const loadedPage = useRef<{ filter: Filter; offset: number } | undefined>(undefined);
+  const catalogTail = useRef<HTMLDivElement>(null);
   const [loadedFilter, setLoadedFilter] = useState<Filter>();
   const [homeItems, setHomeItems] = useState<Video[] | null>(null);
   const shortsSeed = useRef(Math.floor(Date.now() / 86400000)).current;
@@ -373,11 +389,14 @@ export function App() {
   useEffect(() => {
     if (obscured || !(browse || page === 'playlists' || page === 'settings')) return;
     const seq = ++generation.current;
+    const count = filter === loadedPage.current?.filter
+      ? Math.max(filter.limit ?? 100, loadedPage.current.offset)
+      : filter.limit ?? 100;
     setError('');
     setLoading(true);
     void Promise.all([
       sources(),
-      browse && !explorerOverview ? catalog(filter) : null,
+      browse && !explorerOverview ? readCatalogPrefix(filter, count) : null,
       page === 'home' ? catalog({ kind: 'resume', home: true, sort: 'played', limit: 8 }) : null
     ])
       .then(([[folders, playlists], data, recent]) => {
@@ -386,6 +405,10 @@ export function App() {
         setLists(playlists);
         setItems(data?.items ?? []);
         setTotal(data?.total ?? 0);
+        const offset = data?.items.length ?? 0;
+        loadedPage.current = data ? { filter, offset } : undefined;
+        setPageOffset(offset);
+        setPagination('idle');
         setLoadedFilter(data ? filter : undefined);
         if (page === 'home') {
           setHomeItems(data?.items ?? []);
@@ -405,6 +428,39 @@ export function App() {
       generation.current++;
     };
   }, [filter, refresh, obscured, page, browse, explorerOverview, fail]);
+  useEffect(() => {
+    const root = scroller.current;
+    const tail = catalogTail.current;
+    if (!root || !tail || loading || busy || obscured || pagination !== 'idle' ||
+      loadedFilter !== filter || pageOffset >= total) return;
+
+    const seq = generation.current;
+    let requested = false;
+    const observer = new IntersectionObserver(entries => {
+      if (requested || seq !== generation.current || !entries.some(entry => entry.isIntersecting)) return;
+      requested = true;
+      observer.disconnect();
+      setPagination('loading');
+      void catalog({ ...filter, offset: pageOffset }).then(part => {
+        if (seq !== generation.current) return;
+        const offset = part.items.length ? pageOffset + part.items.length : part.total;
+        setItems(previous => {
+          const known = new Set(previous.map(item => item.id));
+          return [...previous, ...part.items.filter(item => !known.has(item.id))];
+        });
+        loadedPage.current = { filter, offset };
+        setPageOffset(offset);
+        setTotal(part.total);
+        setPagination('idle');
+      }).catch(error => {
+        if (seq !== generation.current) return;
+        setPagination('failed');
+        fail(error);
+      });
+    }, { root, rootMargin: '0px 0px 360px 0px' });
+    observer.observe(tail);
+    return () => observer.disconnect();
+  }, [filter, loadedFilter, pageOffset, total, loading, busy, obscured, pagination, fail]);
   useEffect(() => {
     if (page !== 'home' || obscured) return;
     let current = true;
@@ -540,25 +596,23 @@ export function App() {
   });
   useEffect(() => () => window.clearTimeout(portraitRefresh.current), [page, obscured]);
   useEffect(incoming, []);
-  async function more(all = false, shorts = false) {
+  async function playEntireCatalog(shorts = false) {
     const seq = generation.current;
     const videos = shorts ? [] : [...items];
+    let offset = shorts ? 0 : pageOffset;
     setBusy(true);
     try {
       let n = total;
       do {
-        const part = await catalog({ ...filter, shorts, limit: all ? 200 : 100, offset: videos.length });
+        const part = await catalog({ ...filter, shorts, limit: 200, offset });
         if (seq !== generation.current) return;
         if (!part.items.length) break;
         n = part.total;
+        offset += part.items.length;
         videos.push(...part.items);
-      } while (all && videos.length < n && videos.length < 10000);
+      } while (offset < n && videos.length < 10000);
       if (shorts) playShorts(videos, 0);
-      else if (all) show(videos, 0, !!playlist, true);
-      else {
-        setTotal(n);
-        setItems(videos);
-      }
+      else show(videos, 0, !!playlist, true);
     } catch (e) {
       fail(e);
     } finally {
@@ -767,7 +821,7 @@ export function App() {
         </button>
       )}
       {items.length > 0 && (
-        <button className="btn" disabled={busy} onClick={() => void more(true, true)}>
+        <button className="btn" disabled={busy} onClick={() => void playEntireCatalog(true)}>
           <FilmStrip />
           {msg('Play as Shorts')}
         </button>
@@ -828,10 +882,11 @@ export function App() {
       ) : (page !== 'library' || !children.length) && (
         <Empty filter={filter} retry={() => void invoke('rescan').catch(fail)} />
       )}
-      {!loading && items.length < total && (
-        <button className="btn more" disabled={busy} onClick={() => void more()}>
-          {msg('Show more')}
-        </button>
+      {loadedFilter === filter && pageOffset < total && (
+        <div className="catalog-tail" ref={catalogTail}>
+          {pagination === 'loading' && <div className="purpose-loader" role="status" aria-label={msg('Loading…')} />}
+          {pagination === 'failed' && <button className="btn" onClick={() => setPagination('idle')}>{msg('Try again')}</button>}
+        </div>
       )}
     </>
   );
@@ -1141,7 +1196,7 @@ export function App() {
                   toolbar={
                     <div className="heading-controls">
                       {items.length > 0 && (
-                        <button className="btn primary" disabled={busy} onClick={() => void more(true)}>
+                        <button className="btn primary" disabled={busy} onClick={() => void playEntireCatalog()}>
                           <Play weight="fill" />{msg('Play all')}
                         </button>
                       )}
@@ -1161,7 +1216,7 @@ export function App() {
                     title={title}
                     count={total}
                     onDelete={active ? () => setDialog({ kind: 'delete' }) : undefined}
-                    play={items.length && !busy ? () => void more(true) : undefined}
+                    play={items.length && !busy ? () => void playEntireCatalog() : undefined}
                   />
                   {toolbar}
                   {videos}

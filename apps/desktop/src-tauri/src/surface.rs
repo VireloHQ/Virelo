@@ -74,6 +74,8 @@ pub struct Surface {
 #[cfg(windows)]
 static INPUT: std::sync::OnceLock<WebviewWindow> = std::sync::OnceLock::new();
 #[cfg(windows)]
+static CURSOR_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(windows)]
 unsafe extern "system" fn surface_input(
     hwnd: *mut c_void,
     msg: u32,
@@ -125,6 +127,10 @@ unsafe extern "system" fn surface_input(
         }
     }
     let event = match msg {
+        WM_SETCURSOR if CURSOR_HIDDEN.load(Ordering::Relaxed) => {
+            SetCursor(std::ptr::null_mut());
+            return 1;
+        }
         WM_NCHITTEST => return HTCLIENT as isize,
         WM_LBUTTONUP => "toggle",
         WM_RBUTTONUP => {
@@ -158,6 +164,29 @@ unsafe extern "system" fn surface_input(
 }
 #[cfg(windows)]
 impl Surface {
+    pub fn set_cursor_hidden(&self, hidden: bool) -> bool {
+        use std::sync::atomic::Ordering;
+        use windows_sys::Win32::{Foundation::POINT, UI::WindowsAndMessaging::*};
+        if CURSOR_HIDDEN.swap(hidden, Ordering::Relaxed) == hidden {
+            return false;
+        }
+        unsafe {
+            let hwnd = self.id as usize as *mut c_void;
+            let mut point = POINT { x: 0, y: 0 };
+            if GetCursorPos(&mut point) != 0 {
+                let hovered = WindowFromPoint(point);
+                if hovered == hwnd || IsChild(hwnd, hovered) != 0 {
+                    let cursor = if hidden {
+                        std::ptr::null_mut()
+                    } else {
+                        LoadCursorW(std::ptr::null_mut(), IDC_ARROW)
+                    };
+                    SetCursor(cursor);
+                }
+            }
+        }
+        true
+    }
     pub fn new(win: &WebviewWindow) -> Result<Self> {
         use windows_sys::Win32::{
             System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*,

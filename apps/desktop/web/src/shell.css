@@ -331,10 +331,13 @@ kbd {
     transform: rotate(360deg);
   }
 }
-.more {
-  display: flex;
-  margin: 24px auto 0;
+.catalog-tail {
+  display: grid;
+  place-items: center;
+  min-height: 1px;
 }
+.catalog-tail > .purpose-loader { margin: 12px auto; }
+.catalog-tail > .btn { margin: 12px 0; }
 .playlists {
   display: grid;
   gap: 10px;

@@ -5,6 +5,8 @@ use crate::{
     Result,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(not(windows))]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
     path::PathBuf,
     sync::{mpsc, Arc},
@@ -109,6 +111,8 @@ impl Command {
 }
 
 pub enum Action {
+    #[cfg(windows)]
+    CursorHidden(bool),
     Warm,
     Open(u64, Input, String, Options),
     Control(u64, Command),
@@ -128,6 +132,8 @@ pub struct Player {
     pub surface: Arc<Surface>,
     channel: mpsc::Sender<Action>,
     desired: Arc<std::sync::Mutex<Option<u64>>>,
+    #[cfg(not(windows))]
+    cursor_hidden: AtomicBool,
 }
 impl Player {
     pub fn new(win: WebviewWindow, path: PathBuf, preload: bool) -> Result<Self> {
@@ -184,6 +190,13 @@ impl Player {
                     let mut changed = cmd.is_some();
                     match cmd {
                         Some(Action::Shutdown) => break,
+                        #[cfg(windows)]
+                        Some(Action::CursorHidden(hidden)) => {
+                            if let Some(mpv) = &engine {
+                                let _ = mpv
+                                    .set("cursor-autohide", if hidden { "always" } else { "no" });
+                            }
+                        }
                         Some(Action::Warm) if engine.is_none() => {
                             engine = Engine::new(&path, view.clone()).ok();
                         }
@@ -395,6 +408,8 @@ impl Player {
             surface,
             channel,
             desired,
+            #[cfg(not(windows))]
+            cursor_hidden: AtomicBool::new(false),
         })
     }
     // A slow network open must never replace a newer local video, or start
@@ -412,9 +427,31 @@ impl Player {
     pub fn send(&self, action: Action) -> Result<()> {
         self.channel.send(action).map_err(|_| "engine-init".into())
     }
-    pub fn place(&self, win: &WebviewWindow, rect: Rect, cutouts: Vec<Rect>) -> Result<()> {
+    #[cfg(windows)]
+    pub fn set_cursor_hidden(&self, _win: &WebviewWindow, hidden: bool) -> Result<()> {
+        if self.surface.set_cursor_hidden(hidden) {
+            self.send(Action::CursorHidden(hidden))?;
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    pub fn set_cursor_hidden(&self, win: &WebviewWindow, hidden: bool) -> Result<()> {
+        if self.cursor_hidden.load(Ordering::Relaxed) != hidden {
+            win.set_cursor_visible(!hidden).map_err(|_| "surface")?;
+            self.cursor_hidden.store(hidden, Ordering::Relaxed);
+        }
+        Ok(())
+    }
+    pub fn place(
+        &self,
+        win: &WebviewWindow,
+        rect: Rect,
+        cutouts: Vec<Rect>,
+        cursor_hidden: bool,
+    ) -> Result<()> {
         let size = win.inner_size().map_err(|_| "surface")?;
         let rect = rect.constrain(size.width, size.height);
-        self.surface.place(rect, rect.cutouts(cutouts))
+        self.surface.place(rect, rect.cutouts(cutouts))?;
+        self.set_cursor_hidden(win, cursor_hidden && rect.width > 0 && rect.height > 0)
     }
 }

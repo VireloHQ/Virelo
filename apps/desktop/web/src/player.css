@@ -217,7 +217,8 @@
 .player-panel input {
   accent-color: var(--color-brand);
 }
-.hidden-transport .screen {
+.hidden-transport .screen,
+.hidden-transport .screen > .video-surface {
   cursor: none;
 }
 .hidden-transport .screen > :not(.video-surface) {

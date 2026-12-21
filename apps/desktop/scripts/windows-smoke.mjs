@@ -349,7 +349,11 @@ try {
         rect.width === Math.round(innerWidth * devicePixelRatio) &&
         rect.height === Math.round(innerHeight * devicePixelRatio);
       const bottomControls = cutouts.some(hole => hole.width === rect.width && hole.y + hole.height === rect.height);
-      return fillsViewport && (controlsVisible ? bottomControls : cutouts.length === 0);
+      const surface = document.querySelector('.theater .screen > .video-surface');
+      const cursorHidden = surface && getComputedStyle(surface).cursor === 'none';
+      return fillsViewport && cursorHidden === !controlsVisible &&
+        placement.cursorHidden === !controlsVisible &&
+        (controlsVisible ? bottomControls : cutouts.length === 0);
     }, { probe: nativePlacement, controlsVisible });
   }
   await assertFullPicture(true);

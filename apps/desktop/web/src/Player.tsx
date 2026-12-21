@@ -100,11 +100,12 @@ const empty: Details = {
 };
 const zero = { x: 0, y: 0, width: 0, height: 0 };
 type VideoRect = typeof zero & { radius?: number };
+type VideoPlacement = { rect: VideoRect; cutouts: VideoRect[]; cursorHidden?: boolean };
 let placingVideo = Promise.resolve();
-function placeVideo(rect: VideoRect, cutouts: VideoRect[], isCurrent = () => true) {
+function placeVideo(placement: VideoPlacement, isCurrent = () => true) {
   const placed = placingVideo.then(async () => {
     if (!isCurrent()) return false;
-    await invoke('place', { rect, cutouts });
+    await invoke('place', placement);
     return true;
   });
   placingVideo = placed.then(() => {}, () => {});
@@ -748,7 +749,7 @@ export function Player({
     []
   );
   useLayoutEffect(() => () => {
-    void placeVideo(zero, []).catch(() => {});
+    void placeVideo({ rect: zero, cutouts: [] }).catch(() => {});
   }, []);
   useLayoutEffect(() => {
     const el = surface.current;
@@ -818,13 +819,13 @@ export function Player({
             };
       const { cutouts, menuOpen } = popovers?.measure(r, scale) ?? { cutouts: [], menuOpen: false };
       setPopup(menuOpen);
-      const placement = { rect, cutouts };
+      const placement = { rect, cutouts, cursorHidden: hidden && !shorts && rect.width > 0 && rect.height > 0 };
       const key = JSON.stringify(placement);
       if (key !== previousPlacement) {
         previousPlacement = key;
         const revision = ++placementRevision;
         const current = () => !disposed && revision === placementRevision;
-        void placeVideo(rect, cutouts, current).then(applied => {
+        void placeVideo(placement, current).then(applied => {
           if (!applied) return;
           lastNativeRect.current = rect;
           if (current()) {

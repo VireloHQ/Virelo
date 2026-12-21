@@ -249,6 +249,7 @@ impl Engine {
             this.option("window-dragging", "no")?;
             this.option("input-vo-keyboard", "yes")?;
             this.option("input-cursor", "yes")?;
+            this.option("cursor-autohide", "no")?;
         }
         #[cfg(not(windows))]
         {
