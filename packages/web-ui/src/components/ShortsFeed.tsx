@@ -16,7 +16,6 @@ const RENDER_WINDOW = 2;
 
 export interface ShortsClipProps {
   item: MediaItem;
-  active: boolean;
   resumeFromHistory: boolean;
   onSkip?: () => void;
   pipOn: boolean;
@@ -154,9 +153,13 @@ function ShortsScroller({ Clip, items, playlist, loadMore, resumeFromHistory }: 
         {items.map((item, i) => (
           <div className="short-slot" data-active={i === activeIndex || undefined} key={item.id}>
             {i === activeIndex || !minimized && Math.abs(i - activeIndex) <= RENDER_WINDOW
-              ? <div className="short-stage"><Clip item={item} active={i === activeIndex} resumeFromHistory={resumeFromHistory}
-                  onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
-                  pipOn={pipOn} onPip={setPipOn}/></div>
+              ? <div className="short-stage">
+                  {i === activeIndex
+                    ? <Clip item={item} resumeFromHistory={resumeFromHistory}
+                        onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
+                        pipOn={pipOn} onPip={setPipOn}/>
+                    : <div className="short-frame" aria-hidden="true"/>}
+                </div>
               : <div className="short-slot-placeholder" />}
           </div>
         ))}
