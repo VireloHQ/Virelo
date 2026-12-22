@@ -61,6 +61,7 @@
 /* Shorts share playback behavior while keeping transport controls off the picture. */
 .player.short-player { height:100%; max-height:none; aspect-ratio:auto; overflow:visible; border-radius:14px; box-shadow:none; }
 .player.short-player video { border-radius:inherit; object-fit:contain; cursor:pointer; }
+.player.short-player video[data-short-started="false"] { opacity:0; }
 .player.short-player .short-player-controls { inset:0; padding:0; opacity:1; transform:none; pointer-events:none; transition:none; }
 .short-player-controls>input,.short-player-controls .short-actions { pointer-events:auto; }
 .short-actions { --short-action-width:64px; width:var(--short-action-width); }
