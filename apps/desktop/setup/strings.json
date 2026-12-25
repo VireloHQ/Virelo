@@ -7,19 +7,21 @@
     "folderHint": "Choose a new or empty folder on this PC.", "existing": "Setup will reuse your current Virelo installation.",
     "installing": "Installing Virelo", "installingDetails": "Setup is copying the application and playback tools.",
     "ready": "Virelo is ready", "readyDetails": "Open Virelo now or find it in the Windows Start menu.",
-    "badFolder": "Choose a new or empty folder on a local drive.", "failed": "Setup could not install Virelo. Check the folder and try again.",
+    "badFolder": "Choose an accessible folder on a local drive.", "occupiedFolder": "This folder already contains files. Choose an empty folder.",
+    "failed": "Setup could not install Virelo. Check the folder and try again.",
     "openFailed": "Virelo could not open. Try opening it from the Start menu.",
     "browse": "Browse", "start": "Get started", "install": "Install", "open": "Open Virelo", "cancel": "Cancel", "back": "Back", "finish": "Finish"
   },
   "ja": {
     "window": "Virelo セットアップ", "languageName": "日本語", "language": "セットアップの言語", "close": "セットアップを閉じる",
     "welcomeStep": "はじめに", "location": "インストール先", "finishStep": "完了",
-    "welcome": "Virelo へようこそ", "intro": "ローカル動画や Virelo のライブラリを楽しめるデスクトッププレイヤーをインストールします。",
+    "welcome": "Virelo へようこそ", "intro": "ローカル動画と Virelo のライブラリを再生できます。",
     "options": "インストール先を選択", "optionsIntro": "現在の Windows アカウントに Virelo をインストールします。",
     "folderHint": "この PC 上の新しいフォルダー、または空のフォルダーを選択してください。", "existing": "現在の Virelo と同じ場所にインストールします。",
     "installing": "Virelo をインストール中", "installingDetails": "アプリと再生に必要なファイルをコピーしています。",
     "ready": "Virelo の準備ができました", "readyDetails": "今すぐ開くか、Windows のスタートメニューから起動できます。",
-    "badFolder": "ローカルドライブにある新しいフォルダー、または空のフォルダーを選択してください。", "failed": "Virelo のインストールに失敗しました。フォルダーを確認して再試行してください。",
+    "badFolder": "アクセスできるローカルフォルダーを選択してください。", "occupiedFolder": "このフォルダーには既にファイルがあります。空のフォルダーを選択してください。",
+    "failed": "Virelo のインストールに失敗しました。フォルダーを確認して再試行してください。",
     "openFailed": "Virelo を開けませんでした。スタートメニューから起動してください。",
     "browse": "参照", "start": "はじめる", "install": "インストール", "open": "Virelo を開く", "cancel": "キャンセル", "back": "戻る", "finish": "完了"
   },
@@ -31,7 +33,8 @@
     "folderHint": "请选择此电脑上的新文件夹或空文件夹。", "existing": "安装程序将使用现有的 Virelo 安装位置。",
     "installing": "正在安装 Virelo", "installingDetails": "正在复制应用和播放工具。",
     "ready": "Virelo 已准备就绪", "readyDetails": "立即打开 Virelo，或从 Windows 开始菜单启动。",
-    "badFolder": "请选择本地驱动器上的新文件夹或空文件夹。", "failed": "无法安装 Virelo。请检查文件夹后重试。",
+    "badFolder": "请选择本地驱动器上可访问的文件夹。", "occupiedFolder": "此文件夹已有文件。请选择空文件夹。",
+    "failed": "无法安装 Virelo。请检查文件夹后重试。",
     "openFailed": "无法打开 Virelo。请尝试从开始菜单启动。",
     "browse": "浏览", "start": "开始", "install": "安装", "open": "打开 Virelo", "cancel": "取消", "back": "返回", "finish": "完成"
   },
@@ -43,7 +46,8 @@
     "folderHint": "이 PC의 새 폴더나 빈 폴더를 선택하세요.", "existing": "기존 Virelo 설치 위치를 사용합니다.",
     "installing": "Virelo 설치 중", "installingDetails": "앱과 재생에 필요한 파일을 복사하고 있습니다.",
     "ready": "Virelo가 준비되었습니다", "readyDetails": "지금 Virelo를 열거나 Windows 시작 메뉴에서 실행할 수 있습니다.",
-    "badFolder": "로컬 드라이브의 새 폴더나 빈 폴더를 선택하세요.", "failed": "Virelo를 설치하지 못했습니다. 폴더를 확인하고 다시 시도하세요.",
+    "badFolder": "로컬 드라이브에서 접근할 수 있는 폴더를 선택하세요.", "occupiedFolder": "이 폴더에 이미 파일이 있습니다. 빈 폴더를 선택하세요.",
+    "failed": "Virelo를 설치하지 못했습니다. 폴더를 확인하고 다시 시도하세요.",
     "openFailed": "Virelo를 열지 못했습니다. 시작 메뉴에서 실행해 보세요.",
     "browse": "찾아보기", "start": "시작하기", "install": "설치", "open": "Virelo 열기", "cancel": "취소", "back": "뒤로", "finish": "완료"
   },
@@ -55,7 +59,8 @@
     "folderHint": "Выберите новую или пустую папку на этом компьютере.", "existing": "Установщик использует текущую папку Virelo.",
     "installing": "Установка Virelo", "installingDetails": "Установщик копирует приложение и компоненты воспроизведения.",
     "ready": "Virelo готов к работе", "readyDetails": "Откройте Virelo сейчас или запустите его из меню «Пуск».",
-    "badFolder": "Выберите новую или пустую папку на локальном диске.", "failed": "Не удалось установить Virelo. Проверьте папку и повторите попытку.",
+    "badFolder": "Выберите доступную папку на локальном диске.", "occupiedFolder": "В папке уже есть файлы. Выберите пустую папку.",
+    "failed": "Не удалось установить Virelo. Проверьте папку и повторите попытку.",
     "openFailed": "Не удалось открыть Virelo. Попробуйте запустить его из меню «Пуск».",
     "browse": "Обзор", "start": "Начать", "install": "Установить", "open": "Открыть Virelo", "cancel": "Отмена", "back": "Назад", "finish": "Готово"
   }

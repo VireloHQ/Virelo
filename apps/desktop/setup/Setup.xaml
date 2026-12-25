@@ -14,6 +14,7 @@
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Padding" Value="14,0"/>
       <Setter Property="MinHeight" Value="36"/>
@@ -46,6 +47,36 @@
       </Setter>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
+    <Style x:Key="InstallPath" TargetType="TextBox">
+      <Setter Property="MinHeight" Value="42"/>
+      <Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Background" Value="#231F2B"/>
+      <Setter Property="Foreground" Value="{StaticResource Text}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="SelectionBrush" Value="#866BAB"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Field" CornerRadius="10" Background="{TemplateBinding Background}"
+                    BorderBrush="#51485D" BorderThickness="1"
+                    SnapsToDevicePixels="True">
+              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
+                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Field" Property="BorderBrush" Value="#71637F"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Field" Property="BorderBrush" Value="#AE93D3"/>
+                <Setter TargetName="Field" Property="Background" Value="#2A2334"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style x:Key="Body" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
@@ -72,7 +103,7 @@
       </Border>
       <Grid x:Name="Header" Grid.ColumnSpan="2" Background="Transparent">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
-          <Button x:Name="LanguageToggle" Background="Transparent" Margin="0,0,5,0">
+          <Button x:Name="LanguageToggle" Background="#211D29" BorderBrush="#3F354B" Margin="0,0,5,0">
             <StackPanel Orientation="Horizontal">
               <TextBlock x:Name="LanguageName" VerticalAlignment="Center"/>
               <Path Data="M0,0 L4,4 L8,0" Stroke="{StaticResource Muted}" StrokeThickness="1.3"
@@ -94,6 +125,7 @@
       </StackPanel>
 
       <Grid x:Name="Page" Grid.Row="1" Grid.Column="1" Margin="32,28,34,8">
+        <Grid.RenderTransform><TranslateTransform x:Name="PageSlide"/></Grid.RenderTransform>
         <StackPanel x:Name="PageBody">
           <TextBlock x:Name="Heading" FontSize="29" FontWeight="SemiBold" TextWrapping="Wrap"/>
           <TextBlock x:Name="Description" Style="{StaticResource Body}" Margin="0,9,0,0"/>
@@ -101,9 +133,7 @@
             <TextBlock x:Name="LocationLabel" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBox x:Name="Destination" MinHeight="40" Padding="10,0" VerticalContentAlignment="Center"
-                       VerticalScrollBarVisibility="Disabled" BorderBrush="#60586C" BorderThickness="1"
-                       Background="#231F2B" Foreground="{StaticResource Text}" CaretBrush="{StaticResource Accent}"/>
+              <TextBox x:Name="Destination" Style="{StaticResource InstallPath}"/>
               <Button x:Name="Browse" Grid.Column="1" Margin="8,0,0,0"/>
             </Grid>
             <TextBlock x:Name="LocationHint" Style="{StaticResource Body}" Margin="0,10,0,0"/>
@@ -126,9 +156,50 @@
       </Grid>
 
       <Border x:Name="LanguagePanel" Grid.RowSpan="2" Grid.Column="1" Panel.ZIndex="5"
-              Margin="0,48,56,0" Padding="4" Width="184" HorizontalAlignment="Right" VerticalAlignment="Top"
-              Background="#25212D" BorderBrush="#50465E" BorderThickness="1" CornerRadius="11" Visibility="Collapsed">
-        <StackPanel x:Name="LanguageChoices"/>
+              Margin="0,51,56,0" Padding="5" Width="190" HorizontalAlignment="Right" VerticalAlignment="Top"
+              Background="#241F2B" BorderBrush="#51445E" BorderThickness="1" CornerRadius="13" Visibility="Collapsed">
+        <Border.RenderTransform><TranslateTransform x:Name="LanguageSlide"/></Border.RenderTransform>
+        <Border.Effect><DropShadowEffect Color="#08050F" BlurRadius="18" ShadowDepth="4" Opacity=".44"/></Border.Effect>
+        <ListBox x:Name="LanguageChoices" BorderThickness="0" Background="Transparent" Padding="0"
+                 ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 KeyboardNavigation.TabNavigation="Cycle">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem">
+              <Setter Property="Foreground" Value="{StaticResource Text}"/>
+              <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+              <Setter Property="Cursor" Value="Hand"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Choice" Height="36" Padding="10,0" Background="Transparent"
+                            BorderBrush="Transparent" BorderThickness="1" CornerRadius="8">
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/></Grid.ColumnDefinitions>
+                        <ContentPresenter VerticalAlignment="Center"/>
+                        <Path x:Name="Check" Grid.Column="1" Data="M1,6 L5,10 L12,2" Stroke="{StaticResource Accent}"
+                              StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Choice" Property="Background" Value="#332A3F"/>
+                      </Trigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter TargetName="Choice" Property="Background" Value="#382D47"/>
+                        <Setter TargetName="Check" Property="Opacity" Value="1"/>
+                        <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="Choice" Property="BorderBrush" Value="#806A98"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
+            </Style>
+          </ListBox.ItemContainerStyle>
+        </ListBox>
       </Border>
     </Grid>
   </Border>

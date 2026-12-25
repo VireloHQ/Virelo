@@ -14,10 +14,47 @@ $window = $type.GetField('window', $private).GetValue($wizard)
 $pageType = $type.GetNestedType('Page', 'NonPublic')
 $show = $type.GetMethod('Show', $private)
 $locale = $type.GetField('locale', $private)
-$initialLocale = $locale.GetValue($wizard)
 $languageMenu = $window.FindName('LanguageChoices')
-if ($languageMenu.Children.Count -ne 5 -or !$window.FindName('Brand').Source) {
+if ($languageMenu.Items.Count -ne 5 -or !$window.FindName('Brand').Source) {
   throw 'The setup window lost its language selector or Virelo logo'
+}
+$menuPanel = $window.FindName('LanguagePanel')
+$menuToggle = $window.FindName('LanguageToggle')
+$click = [System.Windows.Controls.Primitives.ButtonBase]::ClickEvent
+$menuToggle.RaiseEvent([System.Windows.RoutedEventArgs]::new($click))
+if ($menuPanel.Visibility -ne 'Visible' -or $languageMenu.SelectedItem.Tag -ne $locale.GetValue($wizard)) {
+  throw 'The language menu did not open on the selected language'
+}
+$chooseLanguage = $type.GetMethod('ChooseLanguage', $private)
+$null = $chooseLanguage.Invoke($wizard, @($languageMenu.Items[1]))
+if ($window.Language.IetfLanguageTag -ne 'ja' -or $menuPanel.IsHitTestVisible) {
+  throw 'Selecting Japanese did not update the screen and dismiss the menu'
+}
+
+function Save-SetupPreview($Name) {
+  $window.FindName('Page').BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+  foreach ($transform in @('PageSlide', 'LanguageSlide')) {
+    $slide = $window.FindName($transform)
+    $slide.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $null)
+    $slide.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $null)
+  }
+  $menuPanel.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
+  $content = $window.Content
+  $size = [System.Windows.Size]::new($window.Width, $window.Height)
+  $content.Measure($size)
+  $content.Arrange([System.Windows.Rect]::new([System.Windows.Point]::new(0, 0), $size))
+  $content.UpdateLayout()
+  $image = [System.Windows.Media.Imaging.RenderTargetBitmap]::new($window.Width, $window.Height, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
+  $image.Render($content)
+  $png = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
+  $png.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($image))
+  $file = [System.IO.File]::Create((Join-Path $PreviewDirectory "$Name.png"))
+  try { $png.Save($file) } finally { $file.Dispose() }
+}
+
+if ($PreviewDirectory) {
+  New-Item -ItemType Directory -Path $PreviewDirectory -Force | Out-Null
+  $window.FindName('Destination').Text = 'C:\Users\User\AppData\Local\Programs\Virelo'
 }
 
 foreach ($language in @('en', 'ja', 'zh-CN', 'ko', 'ru')) {
@@ -27,21 +64,15 @@ foreach ($language in @('en', 'ja', 'zh-CN', 'ko', 'ru')) {
     if (!$window.FindName('Heading').Text -or !$window.FindName('Description').Text) {
       throw "$language setup is missing text on $page"
     }
-    if ($PreviewDirectory -and ($language -eq $initialLocale -or $language -eq 'en')) {
-      New-Item -ItemType Directory -Path $PreviewDirectory -Force | Out-Null
-      $content = $window.Content
-      $size = [System.Windows.Size]::new($window.Width, $window.Height)
-      $content.Measure($size)
-      $content.Arrange([System.Windows.Rect]::new([System.Windows.Point]::new(0, 0), $size))
-      $content.UpdateLayout()
-      $image = [System.Windows.Media.Imaging.RenderTargetBitmap]::new($window.Width, $window.Height, 96, 96, [System.Windows.Media.PixelFormats]::Pbgra32)
-      $image.Render($content)
-      $png = [System.Windows.Media.Imaging.PngBitmapEncoder]::new()
-      $png.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($image))
-      $file = [System.IO.File]::Create((Join-Path $PreviewDirectory "$language-$page.png"))
-      try { $png.Save($file) } finally { $file.Dispose() }
+    if ($PreviewDirectory -and ($language -eq 'ja' -or $language -eq 'en')) {
+      Save-SetupPreview "$language-$page"
+      if ($page -eq 'Welcome') {
+        $menuToggle.RaiseEvent([System.Windows.RoutedEventArgs]::new($click))
+        Save-SetupPreview "$language-Language"
+        $menuToggle.RaiseEvent([System.Windows.RoutedEventArgs]::new($click))
+      }
     }
   }
 }
 $app.Shutdown()
-Write-Output 'PASS Virelo setup resources, logo and all four screens in five languages'
+Write-Output 'PASS Virelo setup screens in five languages and language menu selection'

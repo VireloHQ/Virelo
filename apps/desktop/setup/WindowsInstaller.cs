@@ -27,8 +27,28 @@ internal static class WindowsInstaller
 
     internal static string DefaultDirectory()
     {
-        return CurrentDirectory() ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Virelo");
+        return CurrentDirectory() ?? NewInstallDirectory(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    }
+
+    internal static string NewInstallDirectory(string localAppData)
+    {
+        return AvailableDirectory(Path.Combine(localAppData, "Programs", "Virelo"));
+    }
+
+    internal static string AvailableDirectory(string preferred)
+    {
+        string candidate = preferred;
+        for (int number = 2; PathExistsAndIsUnavailable(candidate); number++)
+            candidate = preferred + " (" + number + ")";
+        return candidate;
+    }
+
+    private static bool PathExistsAndIsUnavailable(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        return File.Exists(path) || (directory.Exists &&
+            ((directory.Attributes & FileAttributes.ReparsePoint) != 0 || directory.EnumerateFileSystemInfos().Any()));
     }
 
     internal static string ValidateDirectory(string path)
@@ -53,7 +73,7 @@ internal static class WindowsInstaller
         }
         else if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
         {
-            throw new ArgumentException("Choose a new or empty folder.");
+            throw new InstallFolderOccupiedException();
         }
         return path;
     }
@@ -89,4 +109,9 @@ internal static class WindowsInstaller
             File.Delete(payload);
         }
     }
+}
+
+internal sealed class InstallFolderOccupiedException : ArgumentException
+{
+    internal InstallFolderOccupiedException() : base("This folder already contains files. Choose an empty folder.") { }
 }

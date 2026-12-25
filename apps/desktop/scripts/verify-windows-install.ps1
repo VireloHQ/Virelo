@@ -40,7 +40,18 @@ $providers = @(
   '{BB2E617C-0920-11D1-9A0B-00C04FC2D6C1}',
   '{8895B1C6-B41F-4C1C-A562-0D564250836F}'
 )
-$installDir = Join-Path $env:RUNNER_TEMP ('Virelo install ' + [guid]::NewGuid().ToString('N'))
+$legacyDir = Join-Path $env:LOCALAPPDATA 'Virelo'
+$preferredDir = Join-Path $env:LOCALAPPDATA 'Programs\Virelo'
+$installDir = Join-Path $env:LOCALAPPDATA 'Programs\Virelo (2)'
+$legacyMarker = Join-Path $legacyDir 'legacy-data-fixture.txt'
+$preferredMarker = Join-Path $preferredDir 'occupied-folder-fixture.txt'
+$setupLog = Join-Path $env:RUNNER_TEMP ('virelo-setup-' + [guid]::NewGuid().ToString('N') + '.log')
+foreach ($fixture in @($legacyMarker, $preferredMarker, $installDir)) {
+  if (Test-Path -LiteralPath $fixture) { throw "Unexpected existing installer test fixture at $fixture" }
+}
+New-Item -ItemType Directory -Path $legacyDir,$preferredDir -Force | Out-Null
+Set-Content -LiteralPath $legacyMarker -Value 'Existing Virelo data'
+Set-Content -LiteralPath $preferredMarker -Value 'Existing files'
 $uninstaller = Join-Path $installDir 'uninstall.exe'
 $executable = Join-Path $installDir 'virelo-desktop.exe'
 $sentinel = Join-Path $profile 'installation-test.txt'
@@ -49,9 +60,9 @@ New-Item -ItemType Directory -Path $profile -Force | Out-Null
 Set-Content -LiteralPath $sentinel -Value 'Virelo user data'
 
 try {
-  $arguments = '--silent --install-dir "{0}"' -f $installDir
-  $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
+  $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList '--silent' -RedirectStandardError $setupLog -WindowStyle Hidden -Wait -PassThru
   if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $executable -PathType Leaf)) {
+    Get-Content -LiteralPath $setupLog
     throw "Virelo setup did not finish successfully (status $($setup.ExitCode))"
   }
   if ((Get-RegistryValue $registeredApps 'Virelo') -ne 'Software\Virelo\Capabilities') {
@@ -80,7 +91,7 @@ try {
       }
     }
   }
-  Write-Output 'PASS per-user Windows installation, Open With registrations, Windows defaults and available Explorer handlers'
+  Write-Output 'PASS default per-user setup skips occupied folders and preserves Windows defaults and available Explorer handlers'
 } finally {
   if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
     # Run the uninstaller from outside the installation so it can remove its original copy.
@@ -93,6 +104,8 @@ try {
 }
 if ((Test-Path -LiteralPath $executable) -or (Test-Path -LiteralPath $uninstaller) -or
     (Get-RegistryValue $registeredApps 'Virelo') -or
+    (Get-Content -LiteralPath $legacyMarker -Raw).Trim() -cne 'Existing Virelo data' -or
+    (Get-Content -LiteralPath $preferredMarker -Raw).Trim() -cne 'Existing files' -or
     (Get-Content -LiteralPath $sentinel -Raw).Trim() -cne 'Virelo user data' -or
     (ConvertTo-Json -InputObject @(Get-VideoDefaults) -Compress) -cne $before) {
   throw 'Removing Virelo left its app registration or changed user data or defaults'
