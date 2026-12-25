@@ -1,19 +1,20 @@
+#settings-panel-about { font-size:1rem; }
 .settings-about-intro {
   display:flex;
   align-items:center;
   gap:clamp(12px, 3vw, 24px);
-  max-inline-size:36rem;
+  max-inline-size:36em;
   padding:clamp(16px, 3vw, 24px);
   border-radius:12px;
   background:color-mix(in srgb, var(--color-brand) 7%, var(--surface));
 }
 .settings-about-intro img { flex:none; inline-size:clamp(54px, 13vw, 72px); block-size:auto; }
-.settings-about-intro h2 { margin:0 0 4px; color:var(--text-muted); font-size:.9375rem; font-weight:500; }
-.settings-about-name { margin:0; color:var(--text); font-size:clamp(1.75rem, 4vw, 2.125rem); font-weight:700; line-height:1.05; letter-spacing:-.03em; }
+#settings-panel-about .settings-about-intro h2 { margin:0 0 4px; color:var(--text-muted); font-size:.9375em; font-weight:500; line-height:1.5; }
+#settings-panel-about .settings-about-name { margin:0; color:var(--text); font-size:clamp(1.75em, 4vw, 2.125em); font-weight:700; line-height:1.05; letter-spacing:-.03em; }
 
 .settings-about-links {
   display: grid;
-  max-inline-size: 36rem;
+  max-inline-size: 36em;
   margin-block-start: 16px;
   border-block: 1px solid var(--line);
 }
@@ -31,13 +32,13 @@
 .settings-about-links a:hover { background: var(--surface-2); }
 .settings-about-links a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .settings-about-links svg { width: 100%; height: auto; color: var(--text-muted); }
-.settings-about-notice { margin: 16px 0 0; color: var(--text-muted); font-size: .8125rem; line-height: 1.5; }
+#settings-panel-about .settings-about-notice { margin: 16px 0 0; color: var(--text-muted); font-size: .8125em; line-height: 1.5; }
 .settings-about-support {
   display:grid;
   grid-template-columns:20px minmax(0,1fr) 16px;
   align-items:center;
   gap:12px;
-  max-inline-size:36rem;
+  max-inline-size:36em;
   margin-block-start:16px;
   padding:14px 12px;
   border:1px solid var(--line);
@@ -49,5 +50,5 @@
 .settings-about-support:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
 .settings-about-support svg { inline-size:100%; block-size:auto; color:var(--text-muted); }
 .settings-about-support strong,.settings-about-support small { display:block; overflow-wrap:anywhere; }
-.settings-about-support strong { font-size:1rem; font-weight:650; }
-.settings-about-support small { margin-block-start:3px; color:var(--text-muted); font-size:.8125rem; line-height:1.5; }
+.settings-about-support strong { font-size:1em; font-weight:650; }
+#settings-panel-about .settings-about-support small { margin-block-start:3px; color:var(--text-muted); font-size:.8125em; line-height:1.5; }

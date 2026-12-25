@@ -16,6 +16,7 @@ interface TransportProps {
   volume: number; muted: boolean; pip: boolean; pipSupported: boolean;
   onToggle: () => void; onVolume: (value: number) => void; onMute: () => void;
   fullscreenAction: FullscreenAction; onPip: () => void;
+  volumeControl?: ReactNode;
 }
 interface VideoControlsProps extends TimelineProps {
   live?: false;
@@ -73,7 +74,7 @@ export function PlayerControls(props: PlayerControlsProps) {
       </div>
       <div className="player-tools">
         {!props.live && props.favorite}
-        <PlayerVolume visible={props.visible} volume={props.volume} muted={props.muted} onVolume={props.onVolume} onMute={props.onMute}/>
+        {props.volumeControl ?? <PlayerVolume visible={props.visible} volume={props.volume} muted={props.muted} onVolume={props.onVolume} onMute={props.onMute}/>}
         <button type="button" aria-label={props.fullscreenAction.label} onClick={props.fullscreenAction.action}>{props.fullscreenAction.icon}</button>
         {props.pipSupported && <button type="button" aria-label={props.pip ? t("Exit Picture in Picture") : t("Picture in Picture")} aria-pressed={props.pip} onClick={props.onPip}><PictureInPicture/></button>}
         {!props.live && props.settings}

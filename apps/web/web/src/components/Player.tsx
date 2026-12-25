@@ -4,7 +4,6 @@ import { Button } from '@heroui/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useVolumeLeveling } from '@virelo/web-ui/hooks/useVolumeLeveling.ts';
 import { audioMeasurement } from '@virelo/web-ui/utils/volume-leveling.ts';
-import { FastForward, Pause, PictureInPicture, Play, Repeat, Rewind, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
 import { LoadingSpinner } from '@virelo/web-ui/components/LoadingSpinner.tsx';
 import { api } from '../api';
 import { prepareBrowserAudio, prepareBrowserQuality, prepareBrowserSubtitle, probeBrowserPlayback } from '../browser-transcode';
@@ -19,7 +18,7 @@ import { DraggableCaption, HiddenSubtitleTrack } from '@virelo/web-ui/components
 import { FavoriteButton } from '@virelo/web-ui/components/FavoriteButton.tsx';
 import { PlaybackSettingsMenu } from '@virelo/web-ui/components/PlaybackSettingsMenu.tsx';
 import { ShortsContextMenu, ShortsPlayerControls, type ShortsPlaybackOptions } from '@virelo/web-ui/components/ShortsPlayerControls.tsx';
-import { PlayerActionMenu } from '@virelo/web-ui/components/PlayerActionMenu.tsx';
+import { VideoActionMenu } from '@virelo/web-ui/components/VideoActionMenu.tsx';
 import { type RepeatMode } from '@virelo/core/playback-repeat';
 import { useBackgroundPlayback } from '@virelo/web-ui/hooks/useBackgroundPlayback.ts';
 import { usePlaybackVolume } from '@virelo/web-ui/hooks/usePlaybackVolume.ts';
@@ -36,7 +35,10 @@ import type { MediaItem, PlaybackInfo } from '../types';
 import '@virelo/web-ui/player-ui.css';
 import '@virelo/web-ui/video-settings.css';
 
-interface PlayerProps {
+import { desktopPlayback, DesktopPlayback, type DesktopOptions } from '@virelo/web-ui/components/DesktopPlayback.tsx';
+import { viewer } from '../local-library';
+
+interface PlayerProps extends DesktopOptions {
   item: MediaItem;
   queue?: MediaItem[];
   queueIndex?: number;
@@ -54,7 +56,12 @@ interface PlayerProps {
   onRepeatChange?: (mode:RepeatMode) => void;
 }
 
-export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
+const native = typeof window !== 'undefined' && desktopPlayback();
+export const Player = native ? function NativePlayer(props:PlayerProps) {
+  return viewer?.readBlock ? <DesktopPlayback {...props} open={native} read={viewer.readBlock}/> : <BrowserPlayer {...props}/>;
+} : BrowserPlayer;
+
+function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {
   useLocale();
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const historyPosition = initialPlaybackPosition(item.progress_position, resumeFromHistory);
@@ -759,16 +766,10 @@ export function Player({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     {!minimized&&contextPosition&&shorts&&<ShortsContextMenu item={item} position={contextPosition} returnFocus={videoRef.current}
       onPlay={()=>{wantsPlayback.current=true;setPlayRequested(true);requestVideoPlayback();}}
       onDetails={shorts.onDetails} onClose={()=>setContextPosition(null)} />}
-    {!minimized&&contextPosition&&!shorts&&<PlayerActionMenu label={t("Video actions")} position={contextPosition} returnFocus={containerRef.current} onClose={()=>setContextPosition(null)}
-      actions={[
-        {label:pauseAction?'Pause':'Play',icon:pauseAction?<Pause/>:<Play/>,action:toggle},
-        {label:t("Rewind 10 seconds"),icon:<Rewind/>,action:()=>seekBy(-10)},
-        {label:t("Fast-forward 30 seconds"),icon:<FastForward/>,action:()=>seekBy(30)},
-        {label:muted?'Unmute':'Mute',icon:muted?<SpeakerSlash/>:<SpeakerHigh/>,action:toggleMute},
-        {label:t("Repeat video"),icon:<Repeat/>,checked:repeat==='one',action:()=>changeRepeat(repeat==='one'?'off':'one')},
-        {label:t("Settings"),content:playbackSettings(true)},
-        ...(pipSupported?[{label:pip?'Exit Picture in Picture':'Picture in Picture',icon:<PictureInPicture/>,action:()=>void togglePip()}]:[]),
-        fullscreenAction
-      ]}/>}
+    {!minimized&&contextPosition&&!shorts&&<VideoActionMenu position={contextPosition} returnFocus={containerRef.current}
+      onClose={()=>setContextPosition(null)} playing={pauseAction} toggle={toggle} seekBy={seekBy}
+      muted={muted} toggleMute={toggleMute} repeat={repeat} changeRepeat={changeRepeat}
+      settings={playbackSettings(true)} pip={pip} togglePip={pipSupported?togglePip:undefined}
+      fullscreenAction={fullscreenAction}/>}
   </div>;
 }

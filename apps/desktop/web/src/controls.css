@@ -1,0 +1,199 @@
+.validation-note {
+  color: #ffb5b2;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 6px;
+}
+body input[aria-invalid='true'] {
+  outline-color: #ffb5b2;
+}
+.choice {
+  display: flex;
+  justify-content: space-between;
+  text-align: left;
+  gap: 14px;
+  padding: 8px 12px;
+  min-width: 140px;
+  max-width: 100%;
+  border-radius: 10px;
+  color: var(--text);
+  background: #1b1b20;
+  border: 1px solid #343439;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.choice:hover:not(:disabled) {
+  background: #242429;
+  border-color: #51515b;
+}
+.choice[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--color-brand-soft);
+}
+.choice svg {
+  color: var(--muted);
+  width: 14px;
+  height: 14px;
+  transition: transform 0.18s var(--ease-out);
+}
+.choice[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+.choice span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.choice-menu {
+  position: fixed;
+  z-index: 160;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #42414c;
+  box-shadow:
+    0 12px 38px #0009,
+    0 2px 6px #0004;
+  border-radius: 13px;
+  background: #202025;
+  padding: 5px;
+  scroll-padding: 5px;
+  animation: choice-appear 135ms var(--ease-out);
+}
+@keyframes choice-appear {
+  from {
+    transform: translateY(-3px);
+  }
+}
+.choice-menu [role='option'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-height: 35px;
+  padding: 7px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.choice-menu [aria-selected='true'] {
+  color: var(--accent);
+  font-weight: 560;
+}
+.choice-menu [data-active='true'] {
+  background: #ffffff10;
+}
+.choice-menu [aria-selected='true'][data-active='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.choice-menu svg {
+  flex: none;
+  font-size: 16px;
+}
+body input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid #676675;
+  border-radius: 5px;
+  background: #17171c;
+  cursor: pointer;
+  transition: background 0.14s;
+}
+body input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+body input[type='checkbox']:checked:before {
+  content: '';
+  width: 10px;
+  height: 6px;
+  transform: translateY(-1px) rotate(-45deg);
+  border: solid #160f21;
+  border-width: 0 0 2px 2px;
+}
+body input[type='checkbox']:hover {
+  border-color: var(--accent);
+}
+body input[type='number'] {
+  appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button,
+input::-webkit-search-cancel-button {
+  appearance: none;
+  display: none;
+}
+body .theater input[type='range']:not(.short-progress) {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  height: 22px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+body .theater input[type='range']:not(.short-progress)::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--range-fill, 0%),
+    #42424a var(--range-fill, 0%) 100%
+  );
+}
+body .theater input[type='range']:not(.short-progress)::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  background: var(--accent);
+  margin-top: -4.5px;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0004;
+  transition: box-shadow 0.15s;
+}
+body .theater input[type='range']:not(.short-progress):hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 21%, transparent);
+}
+body .theater .player-seek {
+  width: 100%;
+  min-width: 0;
+}
+body .theater input[type='range']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: #43434c;
+  border-radius: 8px;
+}
+.desktop-tip {
+  position: fixed;
+  z-index: 190;
+  pointer-events: none;
+  background: #302f37;
+  color: #fff;
+  border: 1px solid #494854;
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 16px #0005;
+  max-width: min(320px, 90vw);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+}
+input:invalid:focus-visible {
+  box-shadow: none;
+}

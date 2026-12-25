@@ -16,6 +16,7 @@ interface MediaServices {
     updatePlaylist: (id: number, body: PlaylistWrite) => Promise<PlaylistSummary>;
     renameLibrary: (id: number, label: string, folder: string) => Promise<unknown>;
     progress: (id: number, position: number, duration: number) => Promise<unknown>;
+    setLike: (id: number, liked: boolean) => Promise<unknown>;
   };
 }
 

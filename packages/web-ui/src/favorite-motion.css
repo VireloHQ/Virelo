@@ -1,0 +1,9 @@
+.favorite-button .favorite-icon-wrap,.favorite-button .favorite-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; line-height:0; }
+.favorite-button .favorite-icon-wrap { position:relative; }
+.favorite-button .favorite-icon { transform-origin:center; }
+.favorite-button .favorite-burst { position:absolute; inset:0; pointer-events:none; }
+.favorite-button .favorite-spark { position:absolute; top:50%; left:50%; width:3px; height:8px; border-radius:999px; background:#fff; box-shadow:0 0 3px rgba(0,0,0,.45); opacity:0; pointer-events:none; }
+.favorite-button .favorite-spark:nth-child(odd) { background:var(--color-brand); }
+@media (prefers-reduced-motion:reduce) {
+  .favorite-button .favorite-burst { display:none; }
+}

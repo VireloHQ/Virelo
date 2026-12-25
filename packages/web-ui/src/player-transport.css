@@ -92,31 +92,32 @@
   .player-transport { gap:0; }
   .player:not(.short-player) .player-transport>.player-play-button { width:48px; min-width:48px; height:48px; min-height:48px; margin-inline:4px; }
 }
+/* Native Desktop playback has a separate video surface above the transport. */
 @media (max-width:650px), (max-width:1000px) and (max-height:500px) {
-  .player:not(.short-player) .player-controls {
+  .player:not(.short-player,[data-inline-transport]) .player-controls {
     inset:0; padding:0; border:0; pointer-events:none;
     background:linear-gradient(180deg,#0008,transparent 56px,transparent calc(100% - 56px),#0009);
     backdrop-filter:none; -webkit-backdrop-filter:none;
   }
-  .player:not(.short-player).controls-visible .player-controls { pointer-events:none; }
-  .player:not(.short-player).controls-visible :is(.player-timeline,.player-transport,.player-tools) { pointer-events:auto; }
-  .player:not(.short-player) .player-toolbar { display:contents; }
-  .player:not(.short-player) .player-queue-position { display:none; }
-  .player:not(.short-player):fullscreen .player-queue-position { position:absolute; top:4px; left:12px; right:236px; width:auto; height:44px; display:flex; text-shadow:0 1px 4px #000; }
-  .player:not(.short-player) .player-tools { position:absolute; top:4px; right:8px; gap:0; }
-  .player:not(.short-player) .player-tools :is(button,.playback-settings>button),
-  .player:not(.short-player) .player-transport>button { width:44px; min-width:44px; }
-  .player:not(.short-player) .player-transport { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:max-content; max-width:calc(100% - 16px); gap:2px; }
-  .player:not(.short-player) .player-transport button>:is(svg,.player-seek-icon) { filter:drop-shadow(0 1px 2px #000b); }
-  .player:not(.short-player) .player-transport>.player-play-button { background:#0004; }
-  .player:not(.short-player) .player-transport>button[aria-label="Shuffle queue"],
-  .player:not(.short-player) .player-transport>.repeat-control,
-  .player:not(.short-player):not(.has-queue) .player-transport :is(.queue-previous,.queue-next) { display:none; }
-  .player.has-queue:not(.short-player):fullscreen .player-transport>button[aria-label="Shuffle queue"] { display:grid; }
-  .player:not(.short-player) .player-controls .player-timeline { position:absolute; bottom:0; left:12px; right:12px; height:44px; gap:8px; }
-  .app-shell .player:not(.short-player) .player-controls .player-timeline .player-seek { height:44px; }
-  .player:not(.short-player) .player-controls .player-timeline .player-time { font-size:11px; text-shadow:0 1px 4px #000; }
-  .player:not(.short-player).controls-visible .player-caption { translate:0 calc(var(--caption-bottom) - 58px); }
+  .player:not(.short-player,[data-inline-transport]).controls-visible .player-controls { pointer-events:none; }
+  .player:not(.short-player,[data-inline-transport]).controls-visible :is(.player-timeline,.player-transport,.player-tools) { pointer-events:auto; }
+  .player:not(.short-player,[data-inline-transport]) .player-toolbar { display:contents; }
+  .player:not(.short-player,[data-inline-transport]) .player-queue-position { display:none; }
+  .player:not(.short-player,[data-inline-transport]):fullscreen .player-queue-position { position:absolute; top:4px; left:12px; right:236px; width:auto; height:44px; display:flex; text-shadow:0 1px 4px #000; }
+  .player:not(.short-player,[data-inline-transport]) .player-tools { position:absolute; top:4px; right:8px; gap:0; }
+  .player:not(.short-player,[data-inline-transport]) .player-tools :is(button,.playback-settings>button),
+  .player:not(.short-player,[data-inline-transport]) .player-transport>button { width:44px; min-width:44px; }
+  .player:not(.short-player,[data-inline-transport]) .player-transport { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:max-content; max-width:calc(100% - 16px); gap:2px; }
+  .player:not(.short-player,[data-inline-transport]) .player-transport button>:is(svg,.player-seek-icon) { filter:drop-shadow(0 1px 2px #000b); }
+  .player:not(.short-player,[data-inline-transport]) .player-transport>.player-play-button { background:#0004; }
+  .player:not(.short-player,[data-inline-transport]) .player-transport>button[aria-label="Shuffle queue"],
+  .player:not(.short-player,[data-inline-transport]) .player-transport>.repeat-control,
+  .player:not(.short-player,[data-inline-transport]):not(.has-queue) .player-transport :is(.queue-previous,.queue-next) { display:none; }
+  .player.has-queue:not(.short-player,[data-inline-transport]):fullscreen .player-transport>button[aria-label="Shuffle queue"] { display:grid; }
+  .player:not(.short-player,[data-inline-transport]) .player-controls .player-timeline { position:absolute; bottom:0; left:12px; right:12px; height:44px; gap:8px; }
+  .app-shell .player:not(.short-player,[data-inline-transport]) .player-controls .player-timeline .player-seek { height:44px; }
+  .player:not(.short-player,[data-inline-transport]) .player-controls .player-timeline .player-time { font-size:11px; text-shadow:0 1px 4px #000; }
+  .player:not(.short-player,[data-inline-transport]).controls-visible .player-caption { translate:0 calc(var(--caption-bottom) - 58px); }
 }
 @media (max-width:1000px) and (max-height:500px) {
   .watch-view { padding-top:0; }

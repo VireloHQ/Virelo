@@ -96,6 +96,9 @@ function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshEr
   return <div className="watch-view has-queue" data-queue-layout={layout}>
     <div className="watch-main">
       <Player item={current} queue={items} queueIndex={activeIndex} onEnded={() => advance(1, true)} resumeFromHistory={!restartPlaylist && resumeFromHistory}
+        automatic={behavior!=='manual'} resumeQueue={queueResumePosition&&!restartPlaylist}
+        onDesktopSelect={id=>{const index=items.findIndex(item=>item.id===id); if(index>=0&&index!==activeIndex) select(index);}}
+        onDesktopEnd={id=>{if(items[items.length-1]?.id===id) session.complete();}}
         onNext={() => advance(1)} onPrev={() => advance(-1)}
         canGoNext={items.length > 1 && (activeIndex < items.length - 1 || wraps)} canGoPrev={items.length > 1 && (activeIndex > 0 || wraps)}
         repeatMode={repeat} onRepeatChange={setRepeatOverride} shuffled={queue.shuffled} onShuffle={()=>update(toggleQueueShuffle)} autoPlay/>

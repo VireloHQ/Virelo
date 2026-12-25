@@ -8,7 +8,7 @@ import type { QualityPreference } from '@edition/utils/playback-quality';
 import { repeatLabels, type RepeatMode } from '@virelo/core/playback-repeat';
 import { sidePopoverPlacement } from '../utils/context-menu';
 
-type Setting = 'settings'|'quality'|'audio'|'subtitles'|'video'|'repeat'|'speed';
+type Setting = 'settings'|'quality'|'audio'|'subtitles'|'video'|'advanced'|'repeat'|'speed';
 type FocusRequest = 'first'|'last'|'selected'|Setting;
 
 interface PlaybackSettingsMenuProps {
@@ -26,6 +26,10 @@ interface PlaybackSettingsMenuProps {
   unified?: boolean;
   context?: boolean;
   pictureControls?: ReactNode;
+  advancedPictureControls?: ReactNode;
+  audioControls?: ReactNode;
+  subtitleControls?: ReactNode;
+  subtitleRequest?: number;
   repeatMode?: RepeatMode;
   hasQueue?: boolean;
   onRepeatChange?: (mode: RepeatMode) => void;
@@ -40,12 +44,12 @@ interface PlaybackSettingsMenuProps {
   onSelectQuality: (preference: QualityPreference) => void;
 }
 
-const titles: Record<Setting,string> = { settings:'Settings', quality:'Quality', audio:'Audio', subtitles:'Subtitles', video:'Picture', repeat:'Repeat', speed:'Playback speed' };
+const titles: Record<Setting,string> = { settings:'Settings', quality:'Quality', audio:'Audio', subtitles:'Subtitles', video:'Picture', advanced:'Advanced', repeat:'Repeat', speed:'Playback speed' };
 
 export function PlaybackSettingsMenu({
   audioTracks, subtitleTracks, selectedAudio, selectedSubtitle, busy=false,
   qualityOptions, selectedQuality, qualityPreference, activeQuality=null, allowAutoQuality=false, allowConversion=true,
-  unified=false, context=false, pictureControls, repeatMode='off', hasQueue=false, onRepeatChange, speed=1, onSpeedChange,
+  unified=false, context=false, pictureControls, advancedPictureControls, audioControls, subtitleControls, subtitleRequest, repeatMode='off', hasQueue=false, onRepeatChange, speed=1, onSpeedChange,
   onSelectAudio, onSelectSubtitle, onSelectQuality, leveling=false,onLevelingChange,levelingError='',levelingAvailable=true
 }: PlaybackSettingsMenuProps) {
   useLocale();
@@ -64,6 +68,21 @@ export function PlaybackSettingsMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const focusRequest = useRef<FocusRequest>('selected');
   const menuId = useId();
+  const previousSubtitleRequest=useRef(subtitleRequest);
+  const showAudio=Boolean(audioControls||onLevelingChange||allowConversion&&audioTracks.length>1);
+  const showSubtitles=Boolean(subtitleControls||subtitleTracks.length);
+  const isDialogSection=(section:Setting)=>section==='video'||section==='advanced'||section==='audio'&&Boolean(audioControls)||section==='subtitles'&&Boolean(subtitleControls);
+  const dialog=isDialogSection(shown);
+  const picturePage=shown==='video'||shown==='advanced';
+
+  useEffect(()=>{
+    if(subtitleRequest===previousSubtitleRequest.current)return;
+    previousSubtitleRequest.current=subtitleRequest;
+    if(!subtitleRequest||!showSubtitles)return;
+    focusRequest.current='selected';
+    setAnimateOpen(false);
+    setOpen('subtitles');
+  },[subtitleRequest,showSubtitles]);
 
   function trigger(setting:Setting) {
     return rootRef.current?.querySelector<HTMLButtonElement>('[data-setting="' + (unified?'settings':setting) + '"]');
@@ -108,8 +127,8 @@ export function PlaybackSettingsMenu({
     const position=()=>{
       const bounds=controls.getBoundingClientRect(), button=trigger(open)?.getBoundingClientRect();
       if(!button)return;
-      const limit=open==='video'?440:320;
-      const width=Math.min(open==='video'?300:280,context?window.innerWidth-32:bounds.width-16,window.innerWidth-16);
+      const limit=picturePage?440:320;
+      const width=Math.min(picturePage?300:280,context?window.innerWidth-32:bounds.width-16,window.innerWidth-16);
       const above=Math.max(0,button.top-22), below=Math.max(0,window.innerHeight-button.bottom-22);
       const content=menuRef.current?.querySelector<HTMLElement>('.video-settings-content,.playback-track-list');
       const desiredHeight=Math.min(limit,(content?.scrollHeight||0)
@@ -156,7 +175,7 @@ export function PlaybackSettingsMenu({
     label=t(label);
     const expanded=unified?Boolean(open):open===setting;
     return <button type="button" role={context?'menuitem':undefined} data-setting={setting} className={expanded?'active':''}
-      aria-label={label} title={detail?label+': '+detail:label} aria-haspopup="menu"
+      aria-label={label} title={detail?label+': '+detail:label} aria-haspopup={isDialogSection(setting)?'dialog':'menu'}
       aria-expanded={expanded} aria-controls={expanded?menuId:undefined}
       onClick={event=>toggleMenu(setting,event.detail>0)}
       onKeyDownCapture={()=>setAnimateOpen(false)}
@@ -174,7 +193,7 @@ export function PlaybackSettingsMenu({
   }
   function sectionButton(setting:Setting,icon:ReactNode,detail:string) {
     detail=t(detail);
-    return <button type="button" role="menuitem" aria-label={t(titles[setting])} data-setting={setting} aria-haspopup={setting==='video'?'dialog':'menu'}
+    return <button type="button" role="menuitem" aria-label={t(titles[setting])} data-setting={setting} aria-haspopup={isDialogSection(setting)?'dialog':'menu'}
       className="playback-setting-row" disabled={busy&&['quality','audio','subtitles'].includes(setting)}
       onClick={event=>{focusRequest.current='selected';setAnimateOpen(event.detail>0);setOpen(setting);}}>
       {icon}<span><strong>{t(titles[setting])}</strong><small>{detail}</small></span><CaretRight/>
@@ -191,11 +210,11 @@ export function PlaybackSettingsMenu({
   return <div className={'playback-settings'+(context?' context-playback-settings':'')} ref={rootRef} onDoubleClick={event=>event.stopPropagation()}>
     {unified?settingButton('settings',context?'Settings':'Playback settings',context?<><Gear/><span>{t("Settings")}</span><CaretRight/></>:<DotsThree/>):<>
       {qualityOptions.length>0&&settingButton('quality','Quality',<><MonitorPlay/><span className="playback-quality-label">{displayedQuality}</span></>,displayedQuality)}
-      {(onLevelingChange||allowConversion&&audioTracks.length>1)&&settingButton('audio','Audio',<Waveform/>,audioLabel)}
-      {subtitleTracks.length>0&&settingButton('subtitles','Subtitles',<Subtitles weight={selectedSubtitle===null?'regular':'fill'}/>,subtitleLabel)}
+      {showAudio&&settingButton('audio','Audio',<Waveform/>,audioLabel)}
+      {showSubtitles&&settingButton('subtitles','Subtitles',<Subtitles weight={selectedSubtitle===null?'regular':'fill'}/>,subtitleLabel)}
     </>}
-    {createPortal(<div ref={menuRef} id={menuId} className={'playback-settings-menu'+(shown==='video'?' video-settings-menu':'')+(context?' context-popover context-settings-menu':'')}
-      hidden={!open} inert={!open} aria-hidden={!open} role={shown==='video'?'dialog':'menu'} aria-label={label} tabIndex={-1}
+    {createPortal(<div ref={menuRef} id={menuId} className={'playback-settings-menu'+(picturePage?' video-settings-menu':'')+(context?' context-popover context-settings-menu':'')}
+      hidden={!open} inert={!open} aria-hidden={!open} role={dialog?'dialog':'menu'} aria-label={label} tabIndex={-1}
       data-side={placement.side} data-animate={animateOpen}
       style={{left:placement.left,top:placement.top,width:placement.width,maxHeight:placement.maxHeight,
         '--popover-anchor-x':placement.anchor+'px','--popover-anchor-y':placement.anchor+'px'} as CSSProperties}
@@ -207,13 +226,13 @@ export function PlaybackSettingsMenu({
         if(event.key==='ArrowLeft'&&unified&&open!=='settings'&&!(event.target instanceof HTMLInputElement)){event.preventDefault();setAnimateOpen(false);goBack();return;}
         if(context&&event.key==='ArrowLeft'&&open==='settings'){event.preventDefault();setAnimateOpen(false);closeMenu(true);return;}
         if(event.key==='Tab'){
-          if(open==='video'){
+          if(dialog){
             const inputs=Array.from(menuRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input')||[]);
             if((!event.shiftKey&&document.activeElement===inputs.at(-1))||(event.shiftKey&&document.activeElement===inputs[0])){event.preventDefault();closeMenu(true);}
           }else closeMenu(true);
           return;
         }
-        if(open==='video'||!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+        if(dialog||!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
         event.preventDefault();
         const options=Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')||[]);
         if(!options.length)return;
@@ -226,12 +245,13 @@ export function PlaybackSettingsMenu({
         {unified?<><button type="button" className="playback-menu-back" aria-label={context&&shown==='settings'?t("Back to video actions"):t("Back to playback settings")} onClick={event=>{setAnimateOpen(event.detail>0);context&&shown==='settings'?closeMenu(true):goBack();}}><CaretLeft/></button><h3>{label}</h3></>
           :<h3>{shown==='quality'?<MonitorPlay/>:shown==='audio'?<SpeakerHigh/>:shown==='speed'?<Gauge/>:<Subtitles/>}{label}</h3>}
       </div>}
-      {shown==='video'?pictureControls:<div className="playback-track-list">
+      {picturePage?(shown==='video'?pictureControls:advancedPictureControls):<div className="playback-track-list">
         {shown==='settings'&&<>
           {qualityOptions.length>0&&sectionButton('quality',<MonitorPlay/>,displayedQuality)}
-          {(onLevelingChange||allowConversion&&audioTracks.length>1)&&sectionButton('audio',<Waveform/>,audioLabel+(leveling?' · '+t('Leveling on'):''))}
-          {subtitleTracks.length>0&&sectionButton('subtitles',<Subtitles/>,subtitleLabel)}
+          {showAudio&&sectionButton('audio',<Waveform/>,audioLabel+(leveling?' · '+t('Leveling on'):''))}
+          {showSubtitles&&sectionButton('subtitles',<Subtitles/>,subtitleLabel)}
           {pictureControls&&sectionButton('video',<SlidersHorizontal/>,'Fit, rotation and color')}
+          {advancedPictureControls&&sectionButton('advanced',<Gear/>,'Zoom')}
           {onRepeatChange&&sectionButton('repeat',<Repeat/>,t(repeatLabels[repeatMode]))}
           {onSpeedChange&&sectionButton('speed',<Gauge/>,speed===1?'1×':speedLabel(speed))}
         </>}
@@ -263,23 +283,26 @@ export function PlaybackSettingsMenu({
           {typeof qualityPreference==='number'&&selectedQuality===quality.height&&<Check weight="bold"/>}
         </button>)}
         {shown==='audio'&&onLevelingChange&&<div className="playback-leveling"><button type="button" className="playback-toggle-row" role="menuitemcheckbox" tabIndex={-1} disabled={!levelingAvailable} aria-checked={leveling} onClick={()=>onLevelingChange(!leveling)}><Waveform aria-hidden="true"/><span><strong>{t("Volume leveling")}</strong><small>{!levelingAvailable?t("Unavailable"):leveling?t("On"):t("Off")}</small></span>{leveling&&<Check weight="bold" aria-hidden="true"/>}</button>{levelingError&&<p role="status">{t(levelingError)}</p>}</div>}
-        {shown==='audio'&&allowConversion&&audioTracks.map(track=><button type="button" role="menuitemradio" tabIndex={-1}
-          aria-checked={selectedAudio===track.index} className={selectedAudio===track.index?'selected':''}
+        {shown==='audio'&&allowConversion&&audioTracks.map(track=><button type="button" role={dialog?undefined:'menuitemradio'} tabIndex={dialog?undefined:-1}
+          aria-checked={dialog?undefined:selectedAudio===track.index} aria-pressed={dialog?selectedAudio===track.index:undefined} className={selectedAudio===track.index?'selected':''}
           disabled={busy||!track.supported} key={track.index} onClick={()=>select(()=>onSelectAudio(track.index))}>
           <span><strong>{trackLabel(track,'Audio',track.typeIndex+1)}</strong><small>{track.supported?trackMeta(track):`${track.codec.toUpperCase()} · ${t('Unavailable')}`}</small></span>
           {selectedAudio===track.index&&<Check weight="bold"/>}
         </button>)}
+        {shown==='audio'&&audioControls}
         {shown==='subtitles'&&<>
-          <button type="button" role="menuitemradio" tabIndex={-1} aria-checked={selectedSubtitle===null}
+          <button type="button" role={dialog?undefined:'menuitemradio'} tabIndex={dialog?undefined:-1}
+            aria-checked={dialog?undefined:selectedSubtitle===null} aria-pressed={dialog?selectedSubtitle===null:undefined}
             className={selectedSubtitle===null?'selected':''} disabled={busy} onClick={()=>select(()=>onSelectSubtitle(null))}>
             <span><strong>{t("Off")}</strong></span>{selectedSubtitle===null&&<Check weight="bold"/>}
           </button>
-          {subtitleTracks.map(track=><button type="button" role="menuitemradio" tabIndex={-1}
-            aria-checked={selectedSubtitle===track.index} className={selectedSubtitle===track.index?'selected':''}
+          {subtitleTracks.map(track=><button type="button" role={dialog?undefined:'menuitemradio'} tabIndex={dialog?undefined:-1}
+            aria-checked={dialog?undefined:selectedSubtitle===track.index} aria-pressed={dialog?selectedSubtitle===track.index:undefined} className={selectedSubtitle===track.index?'selected':''}
             disabled={busy||!track.supported} key={track.index} onClick={()=>select(()=>onSelectSubtitle(track.index))}>
             <span><strong>{trackLabel(track,'Subtitle',track.typeIndex+1)}</strong><small>{track.supported?track.codec.toUpperCase():t("Image subtitles are not supported")}</small></span>
             {selectedSubtitle===track.index&&<Check weight="bold"/>}
           </button>)}
+          {subtitleControls}
         </>}
       </div>}
       </div>

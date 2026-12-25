@@ -1,0 +1,134 @@
+name: Desktop
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/server/**'
+      - 'packages/**'
+      - 'package*.json'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/server/**'
+      - 'packages/**'
+      - 'package*.json'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: macos-26
+            target: macos-arm64
+          - os: macos-26-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install Linux build and playback dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libmpv-dev libepoxy-dev librsvg2-dev libxdo-dev ffmpeg xvfb xauth xdotool
+      - run: rustup show active-toolchain
+      - run: npm ci
+      - run: npm run setup:runtime -w apps/desktop
+      - name: Check desktop renderer and server controls
+        run: npm run check:desktop
+      - name: Check native core
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked
+      - name: Build the native test app
+        working-directory: apps/desktop/src-tauri
+        run: cargo build --locked --features custom-protocol
+      - name: Exercise Windows playback, library and server sessions
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $env:PATH = "$(Resolve-Path .runtime/bundle/bin);$env:PATH"
+          $env:VIRELO_TEST_FULL = "1"
+          $env:VIRELO_TEST_FORMATS = "1"
+          node scripts/windows-smoke.mjs
+      - name: Exercise Linux rendering
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- bash scripts/linux-smoke.sh
+      - name: Capture Windows rendering failure
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-rendering
+          path: apps/desktop/.audit/windows-*/native*.png
+          include-hidden-files: true
+      - name: Capture Linux rendering failure
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-rendering
+          path: apps/desktop/.audit/linux-rendering/*.png
+          include-hidden-files: true
+      - name: Exercise the macOS player
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        run: PATH="$PWD/.runtime/bundle/bin:$PATH" bash scripts/mac-smoke.sh
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        run: npm run tauri -- build --ci --config src-tauri/bundle.json --bundles nsis
+      - name: Check Windows registration and packaged binaries
+        if: runner.os == 'Windows'
+        working-directory: apps/desktop
+        shell: pwsh
+        run: ./scripts/verify-windows.ps1
+      - name: Package Linux
+        if: runner.os == 'Linux'
+        working-directory: apps/desktop
+        run: |
+          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles deb
+          dpkg-deb -f src-tauri/target/release/bundle/deb/*.deb Depends | grep libmpv2
+          extracted=$(mktemp -d)
+          dpkg-deb -x src-tauri/target/release/bundle/deb/*.deb "$extracted"
+          grep -F 'Exec=virelo-desktop %F' "$extracted"/usr/share/applications/*.desktop
+          grep 'MimeType=.*video/mp4' "$extracted"/usr/share/applications/*.desktop
+      - name: Package macOS
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop
+        run: |
+          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles app
+          app=src-tauri/target/release/bundle/macos/Virelo.app
+          test -f "$app/Contents/Resources/runtime/mpv/libmpv.2.dylib"
+          test -x "$app/Contents/Resources/runtime/bin/node"
+          "$app/Contents/Resources/runtime/bin/ffprobe" -version
+          "$app/Contents/Resources/runtime/bin/node" "$app/Contents/Resources/runtime/server/dist/cli.js" --version
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "Virelo-${{ matrix.target }}.zip"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: Virelo-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/Virelo-macos-*.zip

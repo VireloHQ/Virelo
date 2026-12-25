@@ -32,13 +32,21 @@ export function playbackBounds(node: HTMLElement) {
 const playbackClip=(outer: DOMRect, inner: DOMRect)=>
   `inset(${inner.top-outer.top}px ${outer.right-inner.right}px ${outer.bottom-inner.bottom}px ${inner.left-outer.left}px)`;
 
-export function movePlaybackFrame(node: HTMLElement, from: DOMRect, part?: HTMLElement) {
+export function frameWithAspect(rect: DOMRect, aspect: number) {
+  const width = Math.min(rect.width, rect.height * aspect);
+  const height = width / aspect;
+  return new DOMRect(rect.left + (rect.width - width) / 2, rect.top + (rect.height - height) / 2, width, height);
+}
+
+export function movePlaybackFrame(node: HTMLElement, from: DOMRect, part?: HTMLElement, aspect?: number) {
   cancelPlaybackModeMotion(node);
   const outer=playbackBounds(node), to=part?playbackBounds(part):outer;
   if (!from.width||!from.height||!to.width||!to.height) return;
-  const sx=from.width/to.width, sy=from.height/to.height;
-  const dx=from.left-outer.left-(to.left-outer.left)*sx, dy=from.top-outer.top-(to.top-outer.top)*sy;
   if (Math.max(Math.abs(from.left-to.left),Math.abs(from.top-to.top),Math.abs(from.width-to.width),Math.abs(from.height-to.height))<1) return;
+  const startFrame=aspect?frameWithAspect(from,aspect):from;
+  const endFrame=aspect?frameWithAspect(to,aspect):to;
+  const sx=startFrame.width/endFrame.width, sy=aspect?sx:startFrame.height/endFrame.height;
+  const dx=startFrame.left-outer.left-(endFrame.left-outer.left)*sx, dy=startFrame.top-outer.top-(endFrame.top-outer.top)*sy;
   const start={transform:`translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,transformOrigin:'0 0'};
   const end={transform:'none',transformOrigin:'0 0'};
   // Restore the picture across the iframe boundary without dragging the guide with it.

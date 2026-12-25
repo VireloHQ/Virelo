@@ -9,7 +9,7 @@ const DB_NAME = 'virelo-web';
 // A viewer never opens the device owner's database or file handles.
 export const viewing = typeof location !== 'undefined' && location.hash.startsWith('#share=');
 let viewerDatabase = '';
-export let viewer: {openQuality?:import('./hosting/quality').OpenQuality;collection?: import('./hosting/collections').CollectionRequest;path:string;room:string;name:string;displayName?:string;avatar?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
+export let viewer: {readBlock?:import('./hosting/viewer').ReadBlock;openQuality?:import('./hosting/quality').OpenQuality;collection?: import('./hosting/collections').CollectionRequest;path:string;room:string;name:string;displayName?:string;avatar?:string;logout:()=>void;thumbnail:(id:number)=>Promise<ArrayBuffer|null>} | undefined;
 export function clearViewerThumbnail(id:number) {
   if (viewing) releaseMediaUrls(id);
 }

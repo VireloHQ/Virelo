@@ -1,4 +1,4 @@
-import { type ComponentType, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@heroui/react';
@@ -9,15 +9,15 @@ import type { MediaItem } from '@virelo/core/media';
 import { MediaEmptyState } from './MediaEmptyState';
 import { PageSkeleton } from './PageSkeleton';
 import { usePlaybackDock, usePlaybackSource } from './PlaybackDock';
-import './ShortsFeed.css';
+import { ShortsViewport } from './ShortsViewport';
 
 const PAGE_SIZE = 40;
-const RENDER_WINDOW = 2;
 
 export interface ShortsClipProps {
   item: MediaItem;
   resumeFromHistory: boolean;
   onSkip?: () => void;
+  feed?: MediaItem[];
   pipOn: boolean;
   onPip: (on: boolean) => void;
 }
@@ -95,85 +95,14 @@ function ShortsScroller({ Clip, items, playlist, loadMore, resumeFromHistory }: 
   loadMore?: () => Promise<unknown>;
 }) {
   const minimized=usePlaybackDock()?.minimized;
-  const scrollerRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const activeIndexRef = useRef(0);
-  const scrollerHeight = useRef(0);
-  activeIndexRef.current = activeIndex;
-  const [pipOn, setPipOn] = useState(false);
-  const activeItem = items[activeIndex];
-
-  const onScroll = useCallback(() => {
-    const el = scrollerRef.current;
-    if (minimized || !el || el.clientHeight < 1 || scrollerHeight.current !== el.clientHeight) return;
-    const index = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / el.clientHeight)));
-    setActiveIndex((prev) => (prev === index ? prev : index));
-  }, [items.length, minimized]);
-
-  const goTo = useCallback((index: number) => {
-    const el = scrollerRef.current;
-    if (minimized || !el || items.length === 0) return;
-    const clamped = Math.max(0, Math.min(index, items.length - 1));
-    el.scrollTo({ top: clamped * el.clientHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }, [items.length,minimized]);
-
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!el || minimized) return;
-    const align = () => {
-      scrollerHeight.current = el.clientHeight;
-      el.scrollTo({ top: activeIndexRef.current * el.clientHeight, behavior: 'instant' });
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [minimized]);
-
-  useEffect(() => {
-    if (loadMore && items.length - activeIndex < 4) void loadMore();
-  }, [activeIndex, items.length, loadMore]);
-
-  useEffect(() => {
-    if (minimized) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('input, textarea, select, button, [role="menu"], [role="dialog"]'))) return;
-      if (e.key === 'ArrowDown' || e.key === 'PageDown') { e.preventDefault(); goTo(activeIndex + 1); }
-      else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); goTo(activeIndex - 1); }
-      else if (e.key === 'Home') { e.preventDefault(); goTo(0); }
-      else if (e.key === 'End') { e.preventDefault(); goTo(items.length - 1); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [goTo, activeIndex, items.length,minimized]);
-
-  return (
-    <div className="shorts-view">
-      <div className="shorts-scroller" ref={scrollerRef} onScroll={onScroll}>
-        {items.map((item, i) => (
-          <div className="short-slot" data-active={i === activeIndex || undefined} key={item.id}>
-            {i === activeIndex || !minimized && Math.abs(i - activeIndex) <= RENDER_WINDOW
-              ? <div className="short-stage">
-                  {i === activeIndex
-                    ? <Clip item={item} resumeFromHistory={resumeFromHistory}
-                        onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
-                        pipOn={pipOn} onPip={setPipOn}/>
-                    : <div className="short-frame" aria-hidden="true"/>}
-                </div>
-              : <div className="short-slot-placeholder" />}
-          </div>
-        ))}
-      </div>
-      {!minimized && activeItem && (
-        <div className="short-info" aria-live="polite">
-          <h2>{activeItem.title}</h2>
-          {playlist ? <Link to={playlist.to} className="short-playlist-link">
-            <Queue aria-hidden="true"/>
-            <span>{playlist.name}</span>
-            <small>{activeIndex + 1} / {items.length}</small>
-          </Link> : <p>{activeItem.filename}</p>}
-        </div>
-      )}
-    </div>
-  );
+  const [activeIndex,setActiveIndex] = useState(0);
+  const [pipOn,setPipOn] = useState(false);
+  return <ShortsViewport items={items} activeIndex={activeIndex} onSelect={setActiveIndex}
+    minimized={minimized} loadMore={loadMore}
+    clip={(item,i,goTo)=><Clip item={item} resumeFromHistory={resumeFromHistory} feed={items}
+      onSkip={playlist && i === items.length - 1 ? undefined : () => goTo(i + 1)}
+      pipOn={pipOn} onPip={setPipOn}/>}
+    info={item=>playlist ? <Link to={playlist.to} className="short-playlist-link">
+      <Queue aria-hidden="true"/><span>{playlist.name}</span><small>{activeIndex+1} / {items.length}</small>
+    </Link>:<p>{item.filename}</p>}/>;
 }

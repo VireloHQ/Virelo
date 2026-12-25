@@ -33,10 +33,11 @@ test('the splash waits for visible startup before its horizontal handoff', async
   const css = await source('styles.css');
   assert.match(css, /html \{[^}]*scroll-behavior: auto/);
   assert.doesNotMatch(css, /splashSlideUp|splashNameReveal|@keyframes picker-in|transition:width/);
-  assert.match(css, /prefers-reduced-motion:reduce\) \{\s*\.splash-screen \{ transition:none/);
-  assert.match(css, /--splash-exit-duration:560ms/);
-  assert.match(css, /transition:transform var\(--splash-exit-duration\) var\(--ease-in-out\)/);
-  assert.match(css, /splash-screen.splash-phase-leaving \{ transform:translate3d\(-100%,0,0\)/);
+  const splashCss = (await source('components/SplashScreen.css')).replace(/\s+/g, '');
+  assert.match(splashCss, /prefers-reduced-motion:reduce\)\{\.splash-screen\{transition:none/);
+  assert.match(splashCss, /--splash-exit-duration:560ms/);
+  assert.match(splashCss, /transition:transformvar\(--splash-exit-duration\)var\(--ease-in-out,ease-in-out\)/);
+  assert.match(splashCss, /\.splash-screen\.splash-phase-leaving\{transform:translate3d\(-100%,0,0\)/);
 });
 
 test('settings pointer navigation moves a shared selection and fades the panel without layout travel', async () => {

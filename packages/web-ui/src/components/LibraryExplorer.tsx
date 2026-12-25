@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUp, CaretDown, CaretRight, FolderSimple, FolderOpen, House, List } from '@phosphor-icons/react';
 import { t, useLocale } from '@edition/i18n';
-import { LibraryFolderButton } from './LibraryFolderButton';
+import { LibraryFolderButton, type LibraryFolderButtonProps } from './LibraryFolderButton';
 import { ExplorerDivider } from './ExplorerDivider';
 import { folderKey, libraryAddressSuggestions, resolveLibraryAddress, type ExplorerFolder, type LibraryLocation } from '../utils/library-explorer';
 import './LibraryExplorer.css';
@@ -10,8 +10,10 @@ interface Props {
   roots:ExplorerFolder[]; nodes:Map<string,ExplorerFolder>; location:LibraryLocation; canRename:boolean;
   canBack:boolean; canForward:boolean; onBack:()=>void; onForward:()=>void; onNavigate:(next:LibraryLocation)=>void;
   children:ReactNode; searching?:boolean;
+  renderFolder?:(props:LibraryFolderButtonProps)=>ReactNode;
 }
-export function LibraryExplorer({roots,nodes,location,canRename,canBack,canForward,onBack,onForward,onNavigate,children,searching=false}:Props) {
+const defaultFolder=(props:LibraryFolderButtonProps)=><LibraryFolderButton {...props}/>;
+export function LibraryExplorer({roots,nodes,location,canRename,canBack,canForward,onBack,onForward,onNavigate,children,searching=false,renderFolder=defaultFolder}:Props) {
   useLocale();
   const current=location.libraryId===null?undefined:nodes.get(folderKey(location.libraryId,location.folder??''));
   const address=current?.address??'/';
@@ -47,14 +49,15 @@ export function LibraryExplorer({roots,nodes,location,canRename,canBack,canForwa
     <div className="explorer-panes">
       <nav id="library-explorer-folders" className="explorer-sidebar" data-open={showFolders} aria-label={t('Folders')}>
         <button type="button" className={'explorer-home'+(!current?' active':'')} aria-current={!current?'location':undefined} onClick={()=>{onNavigate({libraryId:null,folder:null});setShowFolders(false);}}><House/><span>{t('All libraries')}</span></button>
-        <ul>{roots.map(node=><FolderBranch key={node.key} node={node} selected={current?.key} expanded={expanded} onToggle={toggle} onOpen={open} canRename={canRename}/>)}</ul>
+        <ul>{roots.map(node=><FolderBranch key={node.key} node={node} selected={current?.key} expanded={expanded} onToggle={toggle} onOpen={open} canRename={canRename} renderFolder={renderFolder}/>)}</ul>
       </nav>
       <ExplorerDivider/>
       <div className="explorer-content">
         {!searching&&<div className="explorer-folder-grid">
-          {(current?.children??roots).map(node=><LibraryFolderButton key={node.key} library={node.library} folder={node.folder} label={node.name} canRename={canRename} onClick={()=>open(node)}>
+          {(current?.children??roots).map(node=><ExplorerFolderButton key={node.key} render={renderFolder}
+            library={node.library} folder={node.folder} label={node.name} canRename={canRename} onClick={()=>open(node)}>
             <FolderSimple/><span>{node.name}</span><em>{node.count}</em>
-          </LibraryFolderButton>)}
+          </ExplorerFolderButton>)}
         </div>}
         {children}
       </div>
@@ -62,18 +65,23 @@ export function LibraryExplorer({roots,nodes,location,canRename,canBack,canForwa
   </section>;
 }
 
-function FolderBranch({node,selected,expanded,onToggle,onOpen,canRename}:{
+function ExplorerFolderButton({render,...props}:LibraryFolderButtonProps&{render:(props:LibraryFolderButtonProps)=>ReactNode}) {
+  return render(props);
+}
+
+function FolderBranch({node,selected,expanded,onToggle,onOpen,canRename,renderFolder}:{
   node:ExplorerFolder;selected?:string;expanded:Set<string>;onToggle:(key:string)=>void;onOpen:(node:ExplorerFolder)=>void;canRename:boolean;
+  renderFolder:(props:LibraryFolderButtonProps)=>ReactNode;
 }) {
   const open=expanded.has(node.key),active=node.key===selected;
   return <li>
     <div className="explorer-tree-row">
       {node.children.length>0?<button type="button" className="explorer-disclosure" aria-label={t(open?'Collapse {value0}':'Expand {value0}',{value0:node.name})} aria-expanded={open} onClick={()=>onToggle(node.key)}>{open?<CaretDown/>:<CaretRight/>}</button>:<span className="explorer-disclosure"/>}
-      <LibraryFolderButton library={node.library} folder={node.folder} label={node.name} active={active} canRename={canRename} onClick={()=>onOpen(node)}>
+      <ExplorerFolderButton render={renderFolder} library={node.library} folder={node.folder} label={node.name} active={active} canRename={canRename} onClick={()=>onOpen(node)}>
         {active?<FolderOpen/>:<FolderSimple/>}<span>{node.name}</span>
-      </LibraryFolderButton>
+      </ExplorerFolderButton>
     </div>
-    {open&&node.children.length>0&&<ul>{node.children.map(child=><FolderBranch key={child.key} node={child} selected={selected} expanded={expanded} onToggle={onToggle} onOpen={onOpen} canRename={canRename}/>)}</ul>}
+    {open&&node.children.length>0&&<ul>{node.children.map(child=><FolderBranch key={child.key} node={child} selected={selected} expanded={expanded} onToggle={onToggle} onOpen={onOpen} canRename={canRename} renderFolder={renderFolder}/>)}</ul>}
   </li>;
 }
 
