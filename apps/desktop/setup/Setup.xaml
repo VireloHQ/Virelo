@@ -1,16 +1,16 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="738" Height="466" WindowStartupLocation="CenterScreen"
+        Width="584" Height="484" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
         Background="Transparent" Foreground="#F6F3FA"
         FontFamily="Segoe UI Variable Text, Segoe UI, Yu Gothic UI"
         FontSize="14" UseLayoutRounding="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#B9B1C3"/>
-    <SolidColorBrush x:Key="Accent" Color="#CAB2FA"/>
+    <SolidColorBrush x:Key="Muted" Color="#ABA8B6"/>
+    <SolidColorBrush x:Key="Accent" Color="#CFB8FF"/>
     <SolidColorBrush x:Key="Text" Color="#F6F3FA"/>
     <Style TargetType="Button">
-      <Setter Property="Background" Value="#2A2632"/>
+      <Setter Property="Background" Value="#302E38"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="BorderBrush" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="1"/>
@@ -22,7 +22,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Surface" CornerRadius="9" Padding="{TemplateBinding Padding}"
+            <Border x:Name="Surface" CornerRadius="10" Padding="{TemplateBinding Padding}"
                     Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}">
               <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -30,10 +30,10 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Surface" Property="Opacity" Value=".82"/>
+                <Setter TargetName="Surface" Property="Opacity" Value=".88"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Surface" Property="Opacity" Value=".65"/>
+                <Setter TargetName="Surface" Property="Opacity" Value=".72"/>
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
                 <Setter TargetName="Surface" Property="BorderBrush" Value="#FAF2FF"/>
@@ -48,9 +48,9 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
     <Style x:Key="InstallPath" TargetType="TextBox">
-      <Setter Property="MinHeight" Value="42"/>
-      <Setter Property="Padding" Value="12,0"/>
-      <Setter Property="Background" Value="#231F2B"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontSize" Value="13"/>
       <Setter Property="Foreground" Value="{StaticResource Text}"/>
       <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
       <Setter Property="SelectionBrush" Value="#866BAB"/>
@@ -58,21 +58,8 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
-            <Border x:Name="Field" CornerRadius="10" Background="{TemplateBinding Background}"
-                    BorderBrush="#51485D" BorderThickness="1"
-                    SnapsToDevicePixels="True">
-              <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
-                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-            </Border>
-            <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Field" Property="BorderBrush" Value="#71637F"/>
-              </Trigger>
-              <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                <Setter TargetName="Field" Property="BorderBrush" Value="#AE93D3"/>
-                <Setter TargetName="Field" Property="Background" Value="#2A2334"/>
-              </Trigger>
-            </ControlTemplate.Triggers>
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False" VerticalAlignment="Center"
+                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
@@ -80,84 +67,237 @@
     <Style x:Key="Body" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource Muted}"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
-      <Setter Property="LineHeight" Value="22"/>
+      <Setter Property="LineHeight" Value="20"/>
+      <Setter Property="TextAlignment" Value="Center"/>
     </Style>
   </Window.Resources>
 
-  <Border x:Name="Frame" Margin="8" CornerRadius="18" Background="#15131A" BorderBrush="#3D3448" BorderThickness="1">
+  <Border x:Name="Frame" Margin="12" CornerRadius="20" Background="#111116" BorderBrush="#3D3949" BorderThickness="1">
     <Border.Effect>
-      <DropShadowEffect Color="#09060D" BlurRadius="14" ShadowDepth="3" Opacity=".5"/>
+      <DropShadowEffect Color="#06050A" BlurRadius="22" ShadowDepth="4" Opacity=".55"/>
     </Border.Effect>
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition/><RowDefinition Height="70"/></Grid.RowDefinitions>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition/></Grid.ColumnDefinitions>
-
-      <Border Grid.RowSpan="3" CornerRadius="17,0,0,17">
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#2B2240" Offset="0"/>
-            <GradientStop Color="#211B2B" Offset=".65"/>
-            <GradientStop Color="#1B1724" Offset="1"/>
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-      <Grid x:Name="Header" Grid.ColumnSpan="2" Background="Transparent">
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
-          <Button x:Name="LanguageToggle" Background="#211D29" BorderBrush="#3F354B" Margin="0,0,5,0">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock x:Name="LanguageName" VerticalAlignment="Center"/>
-              <Path Data="M0,0 L4,4 L8,0" Stroke="{StaticResource Muted}" StrokeThickness="1.3"
-                    Margin="9,2,0,0" VerticalAlignment="Center"/>
-            </StackPanel>
-          </Button>
-          <Button x:Name="Close" Width="36" Padding="0" Background="Transparent">
-            <Path Data="M1,1 L11,11 M11,1 L1,11" Stroke="{StaticResource Text}" StrokeThickness="1.4"/>
-          </Button>
-        </StackPanel>
+      <!-- A fixed frame keeps the ribbon, logo and primary action aligned across setup states. -->
+      <Grid Height="226" VerticalAlignment="Top" IsHitTestVisible="False">
+        <Grid.Clip><RectangleGeometry Rect="0,0,558,226" RadiusX="19" RadiusY="19"/></Grid.Clip>
+        <Grid.Background>
+          <RadialGradientBrush Center=".5,.23" GradientOrigin=".5,.2" RadiusX=".67" RadiusY=".78">
+            <GradientStop Color="#352450" Offset="0"/>
+            <GradientStop Color="#1D1931" Offset=".55"/>
+            <GradientStop Color="#111116" Offset="1"/>
+          </RadialGradientBrush>
+        </Grid.Background>
+        <Canvas>
+          <Path Data="M-5,47 C80,50 133,147 258,134 C397,119 451,42 566,48 L566,91 C444,60 399,149 253,147 C131,145 65,79 -5,134 Z">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,.22">
+                <GradientStop Color="#392768" Offset="0"/>
+                <GradientStop Color="#211E38" Offset=".33"/>
+                <GradientStop Color="#28213D" Offset=".61"/>
+                <GradientStop Color="#503793" Offset=".91"/>
+                <GradientStop Color="#7869BC" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+          <Path Data="M-6,80 C110,73 130,185 262,152 C391,120 477,62 566,97 L566,56 C443,61 411,172 278,152 C155,134 87,53 -6,61 Z">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#8C6EB9" Offset="0"/>
+                <GradientStop Color="#FAAEFF" Offset=".1"/>
+                <GradientStop Color="#9B78C0" Offset=".18"/>
+                <GradientStop Color="#332349" Offset=".4"/>
+                <GradientStop Color="#43257D" Offset=".72"/>
+                <GradientStop Color="#8765D4" Offset=".9"/>
+                <GradientStop Color="#BB9FED" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+          <Path Data="M-6,86 C109,42 149,158 270,157 C401,155 461,38 566,48 L566,56 C443,61 411,172 278,152 C155,134 87,53 -6,61 Z">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,.16">
+                <GradientStop Color="#7352BC" Offset="0"/>
+                <GradientStop Color="#B58AED" Offset=".11"/>
+                <GradientStop Color="#5F3BB2" Offset=".3"/>
+                <GradientStop Color="#13122A" Offset=".45"/>
+                <GradientStop Color="#43268C" Offset=".8"/>
+                <GradientStop Color="#E0C9FF" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+          <Path Data="M-5,65 C93,67 118,146 237,144 C391,142 455,28 566,87 L566,150 C454,76 394,156 271,165 C141,177 55,81 -5,122 Z">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#D0B4FD" Offset="0"/>
+                <GradientStop Color="#9465E2" Offset=".1"/>
+                <GradientStop Color="#442777" Offset=".26"/>
+                <GradientStop Color="#1C1629" Offset=".45"/>
+                <GradientStop Color="#3E306D" Offset=".72"/>
+                <GradientStop Color="#796AE7" Offset=".9"/>
+                <GradientStop Color="#A6B9FF" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+          <Path Data="M-6,122 C102,49 175,180 309,147 C410,122 478,24 566,87 L566,165 C448,113 415,150 280,175 C156,199 101,134 -6,161 Z">
+            <Path.Fill>
+              <LinearGradientBrush StartPoint="0,.1" EndPoint="0,.91">
+                <GradientStop Color="#7865CC" Offset="0"/>
+                <GradientStop Color="#473775" Offset=".29"/>
+                <GradientStop Color="#251E46" Offset=".64"/>
+                <GradientStop Color="#111116" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Fill>
+          </Path>
+          <Path Data="M-5,119 C104,47 179,181 309,147 C410,122 478,24 566,87" StrokeThickness="1">
+            <Path.Stroke>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#AB93FF" Offset="0"/>
+                <GradientStop Color="#00AFA5FF" Offset=".38"/>
+                <GradientStop Color="#00AFA5FF" Offset=".65"/>
+                <GradientStop Color="#C2B8FF" Offset="1"/>
+              </LinearGradientBrush>
+            </Path.Stroke>
+          </Path>
+        </Canvas>
+        <Rectangle>
+          <Rectangle.Fill>
+            <RadialGradientBrush Center=".5,.5" RadiusX=".45" RadiusY=".92">
+              <GradientStop Color="#251A39" Offset=".1"/>
+              <GradientStop Color="#ED221A34" Offset=".24"/>
+              <GradientStop Color="#55211936" Offset=".66"/>
+              <GradientStop Color="#00211936" Offset="1"/>
+            </RadialGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
+        <Rectangle>
+          <Rectangle.Fill>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+              <GradientStop Color="#9F100F19" Offset="0"/>
+              <GradientStop Color="#00111116" Offset=".38"/>
+              <GradientStop Color="#30111116" Offset=".5"/>
+              <GradientStop Color="#111116" Offset=".83"/>
+            </LinearGradientBrush>
+          </Rectangle.Fill>
+        </Rectangle>
       </Grid>
-      <StackPanel Grid.Row="1" Margin="26,4,18,0">
-        <Image x:Name="Brand" Height="112" Width="112" HorizontalAlignment="Left"
-               RenderOptions.BitmapScalingMode="HighQuality" Margin="-4,0,0,3"/>
-        <TextBlock Text="Virelo" FontSize="25" FontWeight="SemiBold" Margin="3,0,0,24"/>
-        <TextBlock x:Name="WelcomeStep" Margin="3,0,0,12" FontWeight="SemiBold"/>
-        <TextBlock x:Name="LocationStep" Margin="3,0,0,12" FontWeight="SemiBold"/>
-        <TextBlock x:Name="FinishStep" Margin="3,0,0,12" FontWeight="SemiBold"/>
-      </StackPanel>
-
-      <Grid x:Name="Page" Grid.Row="1" Grid.Column="1" Margin="32,28,34,8">
-        <Grid.RenderTransform><TranslateTransform x:Name="PageSlide"/></Grid.RenderTransform>
-        <StackPanel x:Name="PageBody">
-          <TextBlock x:Name="Heading" FontSize="29" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock x:Name="Description" Style="{StaticResource Body}" Margin="0,9,0,0"/>
-          <StackPanel x:Name="Location" Margin="0,22,0,0" Visibility="Collapsed">
-            <TextBlock x:Name="LocationLabel" FontWeight="SemiBold" Margin="0,0,0,8"/>
-            <Grid>
-              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBox x:Name="Destination" Style="{StaticResource InstallPath}"/>
-              <Button x:Name="Browse" Grid.Column="1" Margin="8,0,0,0"/>
-            </Grid>
-            <TextBlock x:Name="LocationHint" Style="{StaticResource Body}" Margin="0,10,0,0"/>
+      <Grid x:Name="Header" Height="212" VerticalAlignment="Top" Background="Transparent">
+        <Button x:Name="LanguageToggle" Background="#94151420" BorderBrush="#2AFFFFFF"
+                Margin="16,14,0,0" Padding="10,0" MinHeight="31" HorizontalAlignment="Left" VerticalAlignment="Top">
+          <StackPanel Orientation="Horizontal">
+            <Path Data="M7,0 A7,7 0 1 1 6.99,0 M7,0 C3.1,3 3.1,11 7,14 C10.9,11 10.9,3 7,0 M0,7 L14,7"
+                  Stroke="#DCD7E7" StrokeThickness="1.1" VerticalAlignment="Center" Margin="0,0,7,0"/>
+            <TextBlock x:Name="LanguageName" FontSize="12.5" VerticalAlignment="Center"/>
+            <Path Data="M0,0 L4,4 L8,0" Stroke="#CFCBD8" StrokeThickness="1.3" StrokeLineJoin="Round"
+                  Margin="9,2,0,0" VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
+              <Path.RenderTransform><RotateTransform x:Name="LanguageArrow"/></Path.RenderTransform>
+            </Path>
           </StackPanel>
-          <Grid x:Name="Progress" Height="5" ClipToBounds="True" Margin="0,24,0,0" Visibility="Collapsed">
-            <Border Background="#302838" CornerRadius="2.5"/>
-            <Border Width="96" HorizontalAlignment="Left" Background="{StaticResource Accent}" CornerRadius="2.5">
-              <Border.RenderTransform><TranslateTransform x:Name="ProgressSlide" X="0"/></Border.RenderTransform>
-            </Border>
-          </Grid>
-          <TextBlock x:Name="Error" Margin="0,16,0,0" Foreground="#F3A9B7"
-                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+        </Button>
+        <Button x:Name="Close" Width="34" MinHeight="34" Padding="0" Background="#5414141D"
+                Margin="0,12,13,0" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Path Data="M1,1 L11,11 M11,1 L1,11" Stroke="{StaticResource Text}" StrokeThickness="1.4"/>
+        </Button>
+        <Grid x:Name="Emblem" Width="116" Height="116" Margin="0,28,0,0" IsHitTestVisible="False"
+              RenderTransformOrigin=".5,.5" HorizontalAlignment="Center" VerticalAlignment="Top">
+          <Grid.RenderTransform>
+            <TransformGroup>
+              <ScaleTransform x:Name="LogoScale"/>
+              <TranslateTransform x:Name="LogoPosition"/>
+            </TransformGroup>
+          </Grid.RenderTransform>
+          <Image x:Name="Brand" RenderOptions.BitmapScalingMode="HighQuality">
+            <Image.Effect><DropShadowEffect Color="#120725" BlurRadius="21" ShadowDepth="6" Opacity=".75"/></Image.Effect>
+          </Image>
+          <Border x:Name="CompleteMark" Width="35" Height="35" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                  Margin="0,0,4,9" Background="#DCCBFF" BorderBrush="#1A1726" BorderThickness="3" CornerRadius="18"
+                  Visibility="Collapsed" RenderTransformOrigin=".5,.5">
+            <Border.RenderTransform><ScaleTransform x:Name="MarkScale"/></Border.RenderTransform>
+            <Path Data="M0,6 L5,11 L15,1" Stroke="#281941" StrokeThickness="2.4" StrokeLineJoin="Round"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <Grid x:Name="Page" Margin="52,147,52,0">
+        <Grid.RenderTransform><TranslateTransform x:Name="PageSlide"/></Grid.RenderTransform>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+          <RowDefinition Height="48"/><RowDefinition Height="66"/>
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="Heading" TextAlignment="Center" FontSize="32" LineHeight="42" FontWeight="SemiBold"
+                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="Description" Grid.Row="1" Style="{StaticResource Body}" Margin="0,4,0,0"
+                   AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel x:Name="Location" Grid.Row="2" VerticalAlignment="Center">
+          <DockPanel Margin="1,0,1,9">
+            <TextBlock x:Name="Size" FontSize="12.5" Foreground="{StaticResource Muted}" DockPanel.Dock="Right"
+                       VerticalAlignment="Center"/>
+            <TextBlock x:Name="LocationLabel" FontWeight="SemiBold"/>
+          </DockPanel>
+          <Border CornerRadius="12" BorderThickness="1" Padding="13,5,5,5" Height="47">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Setter Property="BorderBrush" Value="#3C3946"/>
+                <Setter Property="Background" Value="#1D1C24"/>
+                <Style.Triggers>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="#605969"/></Trigger>
+                  <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="#BEA2ED"/>
+                    <Setter Property="Background" Value="#22202B"/>
+                  </Trigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <Path Data="M0,14 L0,2 Q0,0 2,0 L7,0 L9,3 L16,3 Q18,3 18,5 L18,14 Q18,16 16,16 L2,16 Q0,16 0,14 M0,6 H18"
+                    Stroke="#C4BBD5" StrokeLineJoin="Round" VerticalAlignment="Center" StrokeThickness="1.4"/>
+              <TextBox x:Name="Destination" Grid.Column="1" Margin="10,0" VerticalContentAlignment="Center"
+                       Style="{StaticResource InstallPath}"/>
+              <Button x:Name="Browse" Grid.Column="2" MinHeight="33" Padding="14,0" FontSize="13"/>
+            </Grid>
+          </Border>
         </StackPanel>
+        <Grid x:Name="Progress" Grid.Row="2" Height="6" ClipToBounds="True" Visibility="Collapsed">
+          <Border Background="#2C2935" CornerRadius="3"/>
+          <Border Width="138" HorizontalAlignment="Left" CornerRadius="3">
+            <Border.Background>
+              <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#8870DE" Offset="0"/><GradientStop Color="#DBBAFF" Offset="1"/>
+              </LinearGradientBrush>
+            </Border.Background>
+            <Border.RenderTransform><TranslateTransform x:Name="ProgressSlide" X="0"/></Border.RenderTransform>
+          </Border>
+        </Grid>
+        <TextBlock x:Name="InstallingPath" Grid.Row="3" Text="{Binding Text, ElementName=Destination}"
+                   HorizontalAlignment="Center" VerticalAlignment="Top" Foreground="{StaticResource Muted}"
+                   FontSize="13" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+        <Button x:Name="Primary" Grid.Row="3" Foreground="#211632" IsDefault="True" FontSize="15">
+          <Button.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,.3">
+              <GradientStop Color="#D8C8FF" Offset="0"/><GradientStop Color="#C3A1FF" Offset="1"/>
+            </LinearGradientBrush>
+          </Button.Background>
+          <StackPanel Orientation="Horizontal">
+            <Path x:Name="InstallIcon" Data="M9,0 V12 M4,7 L9,12 L14,7 M1,12 V16 Q1,17 2,17 H16 Q17,17 17,16 V12"
+                  Stroke="#211632" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeThickness="1.7"
+                  Margin="0,0,10,0" VerticalAlignment="Center"/>
+            <Path x:Name="PlayIcon" Data="M1,1 L14,9 L1,17 Z" Fill="#211632" Stroke="#211632" StrokeThickness="1.5"
+                  StrokeLineJoin="Round" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+            <TextBlock x:Name="ActionName" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Grid Grid.Row="4">
+          <TextBlock x:Name="LocationHint" Style="{StaticResource Body}" FontSize="12.5" Margin="0,12,0,0"/>
+          <Button x:Name="Secondary" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,7,0,0"
+                  Foreground="#D2CFDA" Background="Transparent" Visibility="Collapsed"/>
+          <TextBlock x:Name="Error" Foreground="#F8ABBB" FontSize="13" TextAlignment="Center" Margin="0,9,0,0"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/>
+        </Grid>
       </Grid>
 
-      <Grid Grid.Row="2" Grid.Column="1" Margin="32,0,34,0">
-        <Button x:Name="Secondary" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent"/>
-        <Button x:Name="Primary" HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="124"
-                MinHeight="40" Padding="17,0" Background="{StaticResource Accent}" Foreground="#20132F" IsDefault="True"/>
-      </Grid>
-
-      <Border x:Name="LanguagePanel" Grid.RowSpan="2" Grid.Column="1" Panel.ZIndex="5"
-              Margin="0,51,56,0" Padding="5" Width="190" HorizontalAlignment="Right" VerticalAlignment="Top"
-              Background="#241F2B" BorderBrush="#51445E" BorderThickness="1" CornerRadius="13" Visibility="Collapsed">
+      <Border x:Name="LanguagePanel" Panel.ZIndex="5" Margin="16,51,0,0" Padding="5" Width="158"
+              HorizontalAlignment="Left" VerticalAlignment="Top" Background="#201F28"
+              BorderBrush="#45414F" BorderThickness="1" CornerRadius="13" Visibility="Collapsed">
         <Border.RenderTransform><TranslateTransform x:Name="LanguageSlide"/></Border.RenderTransform>
         <Border.Effect><DropShadowEffect Color="#08050F" BlurRadius="18" ShadowDepth="4" Opacity=".44"/></Border.Effect>
         <ListBox x:Name="LanguageChoices" BorderThickness="0" Background="Transparent" Padding="0"
@@ -171,7 +311,7 @@
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="Choice" Height="36" Padding="10,0" Background="Transparent"
+                    <Border x:Name="Choice" Height="34" Padding="10,0" Background="Transparent"
                             BorderBrush="Transparent" BorderThickness="1" CornerRadius="8">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="18"/></Grid.ColumnDefinitions>

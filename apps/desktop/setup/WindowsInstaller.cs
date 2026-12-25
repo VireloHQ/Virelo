@@ -78,7 +78,9 @@ internal static class WindowsInstaller
         return path;
     }
 
-    internal static string Install(string path)
+    internal enum Stage { Installing, Verifying }
+
+    internal static string Install(string path, IProgress<Stage> progress = null)
     {
         path = ValidateDirectory(path);
         string payload = Path.Combine(Path.GetTempPath(), "virelo-setup-" + Guid.NewGuid().ToString("N") + ".exe");
@@ -87,6 +89,7 @@ internal static class WindowsInstaller
             using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Virelo.Setup.Payload"))
             using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 input.CopyTo(output);
+            if (progress != null) progress.Report(Stage.Installing);
             // NSIS reads all characters after /D= as the directory, without surrounding quotes.
             using (var process = Process.Start(new ProcessStartInfo(payload, "/S /D=" + path)
             {
@@ -98,6 +101,7 @@ internal static class WindowsInstaller
                 if (process.ExitCode != 0)
                     throw new InvalidOperationException("Setup exited with status " + process.ExitCode + ".");
             }
+            if (progress != null) progress.Report(Stage.Verifying);
             string app = Path.Combine(path, AppName);
             if (!File.Exists(app) || !File.Exists(Path.Combine(path, "uninstall.exe")) ||
                 !String.Equals(CurrentDirectory(), path, StringComparison.OrdinalIgnoreCase))

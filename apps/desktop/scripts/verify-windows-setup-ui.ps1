@@ -33,11 +33,15 @@ if ($window.Language.IetfLanguageTag -ne 'ja' -or $menuPanel.IsHitTestVisible) {
 
 function Save-SetupPreview($Name) {
   $window.FindName('Page').BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
-  foreach ($transform in @('PageSlide', 'LanguageSlide')) {
+  foreach ($transform in @('PageSlide', 'LanguageSlide', 'LogoPosition')) {
     $slide = $window.FindName($transform)
     $slide.BeginAnimation([System.Windows.Media.TranslateTransform]::XProperty, $null)
     $slide.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $null)
   }
+  $mark = $window.FindName('MarkScale')
+  $mark.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $null)
+  $mark.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleYProperty, $null)
+  $window.FindName('LanguageArrow').BeginAnimation([System.Windows.Media.RotateTransform]::AngleProperty, $null)
   $menuPanel.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $null)
   $content = $window.Content
   $size = [System.Windows.Size]::new($window.Width, $window.Height)
@@ -54,19 +58,30 @@ function Save-SetupPreview($Name) {
 
 if ($PreviewDirectory) {
   New-Item -ItemType Directory -Path $PreviewDirectory -Force | Out-Null
+  $window.FindName('Destination').IsReadOnly = $false
+  $window.FindName('Browse').Visibility = 'Visible'
   $window.FindName('Destination').Text = 'C:\Users\User\AppData\Local\Programs\Virelo'
 }
 
 foreach ($language in @('en', 'ja', 'zh-CN', 'ko', 'ru')) {
   $locale.SetValue($wizard, $language)
-  foreach ($page in @('Welcome', 'Location', 'Installing', 'Finished')) {
+  foreach ($page in @('Location', 'Installing', 'Finished')) {
     $null = $show.Invoke($wizard, @([Enum]::Parse($pageType, $page)))
     if (!$window.FindName('Heading').Text -or !$window.FindName('Description').Text) {
       throw "$language setup is missing text on $page"
     }
-    if ($PreviewDirectory -and ($language -eq 'ja' -or $language -eq 'en')) {
+    if ($page -eq 'Location' -and ($window.FindName('Location').Visibility -ne 'Visible' -or
+        !$window.FindName('Destination').Text -or !$window.FindName('Size').Text -or
+        $window.FindName('Primary').Visibility -ne 'Visible' -or !$window.FindName('ActionName').Text)) {
+      throw "$language setup must offer a destination and installation on the opening screen"
+    }
+    if ($page -eq 'Installing' -and ($window.FindName('Primary').Visibility -ne 'Collapsed' -or
+        $window.FindName('Progress').Visibility -ne 'Visible')) { throw 'Missing progress state' }
+    if ($page -eq 'Finished' -and ($window.FindName('CompleteMark').Visibility -ne 'Visible' -or
+        $window.FindName('Secondary').Visibility -ne 'Visible')) { throw 'Missing completion controls' }
+    if ($PreviewDirectory) {
       Save-SetupPreview "$language-$page"
-      if ($page -eq 'Welcome') {
+      if ($page -eq 'Location') {
         $menuToggle.RaiseEvent([System.Windows.RoutedEventArgs]::new($click))
         Save-SetupPreview "$language-Language"
         $menuToggle.RaiseEvent([System.Windows.RoutedEventArgs]::new($click))
