@@ -16,8 +16,8 @@ $classes = 'Registry::HKEY_CLASSES_ROOT'
 $userClasses = 'HKCU:\Software\Classes'
 $registeredApps = 'HKCU:\Software\RegisteredApplications'
 $profile = Join-Path $env:LOCALAPPDATA $config.identifier
-if ((Test-Path -LiteralPath $profile) -or (Get-RegistryValue $registeredApps 'Virelo')) {
-  throw 'The test requires a fresh Virelo profile'
+if (Get-RegistryValue $registeredApps 'Virelo') {
+  throw 'The test runner already has Virelo installed'
 }
 
 function Get-VideoDefaults {
@@ -44,12 +44,13 @@ $installDir = Join-Path $env:RUNNER_TEMP ('Virelo install ' + [guid]::NewGuid().
 $uninstaller = Join-Path $installDir 'uninstall.exe'
 $executable = Join-Path $installDir 'virelo-desktop.exe'
 $sentinel = Join-Path $profile 'installation-test.txt'
-New-Item -ItemType Directory -Path $profile | Out-Null
+if (Test-Path -LiteralPath $sentinel) { throw 'The setup test data file already exists' }
+New-Item -ItemType Directory -Path $profile -Force | Out-Null
 Set-Content -LiteralPath $sentinel -Value 'Virelo user data'
 
 try {
-  # NSIS requires an unquoted, final /D argument, even for a path with spaces.
-  $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList "/S /D=$installDir" -WindowStyle Hidden -Wait -PassThru
+  $arguments = '--silent --install-dir "{0}"' -f $installDir
+  $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
   if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $executable -PathType Leaf)) {
     throw "Virelo setup did not finish successfully (status $($setup.ExitCode))"
   }

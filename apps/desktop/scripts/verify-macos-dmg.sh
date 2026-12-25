@@ -19,7 +19,7 @@ app="$mount_dir/Virelo.app"
 runtime="$app/Contents/Resources/runtime"
 codesign --verify --deep --strict "$app"
 for binary in "$app/Contents/MacOS/virelo-desktop" "$runtime/mpv/libmpv.2.dylib" "$runtime/bin/node"; do
-  lipo -verify_arch "$arch" "$binary"
+  lipo "$binary" -verify_arch "$arch"
 done
 "$runtime/bin/ffprobe" -version
 "$runtime/bin/node" "$runtime/server/dist/cli.js" --version

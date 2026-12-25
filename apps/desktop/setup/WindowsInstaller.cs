@@ -1,0 +1,92 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+internal static class WindowsInstaller
+{
+    internal const string AppName = "virelo-desktop.exe";
+
+    internal static string CurrentDirectory()
+    {
+        // This is the per-user Open With registration written by our NSIS hook.
+        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Applications\virelo-desktop.exe\shell\open\command"))
+        {
+            var command = key == null ? null : key.GetValue("") as string;
+            if (String.IsNullOrEmpty(command) || command[0] != '"') return null;
+            int end = command.IndexOf('"', 1);
+            if (end < 2) return null;
+            string app = command.Substring(1, end - 1);
+            return String.Equals(Path.GetFileName(app), AppName, StringComparison.OrdinalIgnoreCase) && File.Exists(app)
+                ? Path.GetDirectoryName(app) : null;
+        }
+    }
+
+    internal static string DefaultDirectory()
+    {
+        return CurrentDirectory() ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Virelo");
+    }
+
+    internal static string ValidateDirectory(string path)
+    {
+        if (String.IsNullOrWhiteSpace(path) || !Regex.IsMatch(path.Trim(), @"^[a-zA-Z]:[\\/]"))
+            throw new ArgumentException("Choose an absolute local folder.");
+        path = Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar);
+        string root = Path.GetPathRoot(path);
+        if (String.Equals(path, root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase) ||
+            new DriveInfo(root).DriveType != DriveType.Fixed || File.Exists(path))
+            throw new ArgumentException("Choose a folder on a local drive.");
+
+        for (var folder = new DirectoryInfo(path); folder != null; folder = folder.Parent)
+            if (folder.Exists && (folder.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new ArgumentException("Choose a folder outside redirected locations.");
+
+        string current = CurrentDirectory();
+        if (current != null)
+        {
+            if (!String.Equals(current, path, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Use the current Virelo installation folder.");
+        }
+        else if (Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any())
+        {
+            throw new ArgumentException("Choose a new or empty folder.");
+        }
+        return path;
+    }
+
+    internal static string Install(string path)
+    {
+        path = ValidateDirectory(path);
+        string payload = Path.Combine(Path.GetTempPath(), "virelo-setup-" + Guid.NewGuid().ToString("N") + ".exe");
+        try
+        {
+            using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("Virelo.Setup.Payload"))
+            using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                input.CopyTo(output);
+            // NSIS reads all characters after /D= as the directory, without surrounding quotes.
+            using (var process = Process.Start(new ProcessStartInfo(payload, "/S /D=" + path)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true
+            }))
+            {
+                process.WaitForExit();
+                if (process.ExitCode != 0)
+                    throw new InvalidOperationException("Setup exited with status " + process.ExitCode + ".");
+            }
+            string app = Path.Combine(path, AppName);
+            if (!File.Exists(app) || !File.Exists(Path.Combine(path, "uninstall.exe")) ||
+                !String.Equals(CurrentDirectory(), path, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Setup did not register the Virelo installation.");
+            return app;
+        }
+        finally
+        {
+            File.Delete(payload);
+        }
+    }
+}

@@ -96,22 +96,24 @@ jobs:
       - name: Package Windows
         if: runner.os == 'Windows'
         working-directory: apps/desktop
-        run: npm run tauri -- build --ci --config src-tauri/bundle.json --bundles nsis
+        run: node scripts/package-installer.mjs --ci
       - name: Verify the Windows installer and installed registration
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         shell: pwsh
         run: |
-          $installer = @(Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
-          if ($installer.Count -ne 1) { throw 'Expected exactly one Windows installer' }
+          $wizard = @(Get-ChildItem -LiteralPath src-tauri/target/release/bundle/setup -Filter '*-setup.exe')
+          if ($wizard.Count -ne 1) { throw 'Expected exactly one Virelo setup wizard' }
           ./scripts/verify-windows.ps1
-          ./scripts/verify-windows-install.ps1 -Installer $installer[0].FullName
-          node scripts/stage-installer.mjs "${{ matrix.target }}" $installer[0].FullName "$env:RUNNER_TEMP/virelo-installers"
+          powershell.exe -NoProfile -STA -File ./scripts/verify-windows-setup-ui.ps1 -Installer $wizard[0].FullName
+          if ($LASTEXITCODE) { throw 'The Virelo setup screens could not be loaded' }
+          ./scripts/verify-windows-install.ps1 -Installer $wizard[0].FullName
+          node scripts/stage-installer.mjs "${{ matrix.target }}" $wizard[0].FullName "$env:RUNNER_TEMP/virelo-installers"
       - name: Package Linux
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: |
-          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles deb
+          node scripts/package-installer.mjs --ci
           set -- src-tauri/target/release/bundle/deb/*.deb
           test "$#" -eq 1
           test -f "$1"
@@ -123,7 +125,7 @@ jobs:
         env:
           APPLE_SIGNING_IDENTITY: '-'
         run: |
-          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles dmg
+          node scripts/package-installer.mjs --ci
           set -- src-tauri/target/release/bundle/dmg/*.dmg
           test "$#" -eq 1
           test -f "$1"

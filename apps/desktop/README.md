@@ -110,13 +110,13 @@ The native smoke tests run the last command's executable. On Windows, set `VIREL
 
 ## Packaging and verification
 
-Run `npm run package:desktop` on the target OS. Runtime files are staged below `.runtime`. Generated packages stay in the Cargo target tree. Desktop runs with its packaged server runtime and does not require an npm install on the viewer's computer. On Linux the package manager supplies FFmpeg and libmpv. The desktop client is private in npm workspaces.
+Run `npm run package:desktop` on the target OS. Runtime files are staged below `.runtime`. Generated packages stay in the Cargo target tree. The Windows wizard is under `src-tauri/target/release/bundle/setup` in the Desktop workspace. Desktop runs with its packaged server runtime and does not require an npm install on the viewer's computer. On Linux the package manager supplies FFmpeg and libmpv. The desktop client is private in npm workspaces.
 
 The [Desktop workflow](../../.github/workflows/desktop.yml) builds and verifies packages on relevant pull requests and main pushes. Manual runs and pull requests from branches in this repository upload the verified packages as `Virelo-preview-<platform>` artifacts for 14 days. Each download contains a versioned package and its SHA-256 checksum.
 
 | Preview package | Install |
 | --- | --- |
-| Windows x64 `-setup.exe` | Run the setup wizard for the current user. Choose default file types in Windows Settings. |
+| Windows x64 `-setup.exe` | Open Virelo Setup, choose the setup language and install location, and install for your Windows account. Choose default file types in Windows Settings. |
 | macOS Apple Silicon or Intel `.dmg` | Open the disk image matching your Mac and drag Virelo to Applications. |
 | Ubuntu 24.04 x64 `.deb` | Install through your package manager or run `sudo apt install ./<package>.deb`. |
 
@@ -126,6 +126,6 @@ Release assets belong to this GitHub repository. Before public distribution, ver
 
 Tag published Desktop releases as `desktop-v<version>` so the update checker can distinguish them from npm releases in the same repository.
 
-On Windows, `scripts/verify-windows.ps1` extracts the NSIS installer and checks packaged bytes, media tools, IPC and first-run authentication without installing it. It also runs the Rust server manager against the extracted runtime using canonical Windows paths and a temporary profile to verify status and log retrieval.
+On Windows, Virelo Setup embeds the current-user NSIS package. The standalone Virelo window guides users through location, installation and the first launch, with all five Virelo languages. CI loads the wizard screens and verifies installation and uninstall through the packaged setup executable. The NSIS payload also runs through `scripts/verify-windows.ps1`, which checks packaged bytes, native media tools, loopback server control and first-run authentication in a temporary profile.
 
 The current-user installer registers per-format ProgIDs and Open With entries, preserves available thumbnail and preview handlers, and leaves defaults to Windows. To verify a real switch on a disposable test PC, run `scripts/check-explorer.ps1` before installation. Select Virelo for MP4 and MKV in Settings and rerun with `-ExpectVirelo`. Check Explorer's large icons and preview pane, then switch back and uninstall. Existing OS, codec and Explorer settings still determine whether individual files have previews.
