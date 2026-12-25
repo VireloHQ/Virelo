@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {openPlaybackSetting} from './helpers/playback-settings.mjs';
+import { AVI_CORE_PATH } from '../web/src/utils/avi.ts';
 
 const repo=fileURLToPath(new URL('../',import.meta.url)),root=await mkdtemp(join(tmpdir(),'virelo-avi-'));
 const csp=(await readFile(join(repo,'web/public/_headers'),'utf8')).match(/Content-Security-Policy: (.+)/)[1];
@@ -49,8 +50,8 @@ try{
     if(failure!=='net::ERR_ABORTED')console.log('REQUEST_FAILED',request.url(),failure);
   });
   page.on('console',message=>{if(message.type()==='error')console.log('BROWSER_ERROR',message.text());});
-  page.on('request',request=>{const url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin)external.set(request,url.href);if(url.pathname.includes('/ffmpeg-0.12.10/'))codecRequests.push(url.pathname);});
-  if(width<600&&!process.env.VIRELO_TEST_AVI_BASE_URL)await page.route('**/ffmpeg-core.wasm.gz',async route=>route.fulfill({body:await readFile(join(repo,'dist/assets/ffmpeg-0.12.10/ffmpeg-core.wasm.gz')),contentType:'application/gzip'}));
+  page.on('request',request=>{const url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin)external.set(request,url.href);if(url.pathname.startsWith(AVI_CORE_PATH+'/'))codecRequests.push(url.pathname);});
+  if(width<600&&!process.env.VIRELO_TEST_AVI_BASE_URL)await page.route('**/ffmpeg-core.wasm.gz',async route=>route.fulfill({body:await readFile(join(repo,'dist',AVI_CORE_PATH,'ffmpeg-core.wasm.gz')),contentType:'application/gzip'}));
   if(!process.env.VIRELO_TEST_AVI_BASE_URL)await context.route(url=>url.origin===origin,async route=>{const response=await route.fetch({maxRetries:2});await route.fulfill({response,headers:{...response.headers(),'content-security-policy':csp,'cross-origin-opener-policy':'same-origin'}});});
   await page.route('**/__avi-fixture/*',route=>{const item=fixtures.find(item=>String(item.id)===new URL(route.request().url()).pathname.split('/').at(-1));return route.fulfill({body:item.bytes,contentType:item.name.endsWith('.mp4')?'video/mp4':'video/x-msvideo'});});
   await page.goto(base+'/app/settings');await page.locator('.settings-heading').waitFor();

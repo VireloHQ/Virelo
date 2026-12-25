@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { AVI_CORE_PATH } from '../web/src/utils/avi.ts';
 
 const repo=fileURLToPath(new URL('../',import.meta.url));
 const root=await mkdtemp(join(tmpdir(),'virelo-codec-compatibility-'));
@@ -31,7 +32,7 @@ try {
     const context=await browser.newContext({viewport:{width,height:900},locale:'en-US',serviceWorkers:'block',reducedMotion:'reduce'});
     const page=await context.newPage(),codecRequests=[],external=[],errors=[];page.setDefaultTimeout(60000);
     page.on('pageerror',error=>{errors.push(error.message);console.error('BROWSER_ERROR',error.message);});
-    page.on('request',request=>{const url=new URL(request.url());if(url.pathname.includes('/ffmpeg-0.12.10/'))codecRequests.push(url.pathname);if(['http:','https:'].includes(url.protocol)&&url.origin!==origin)external.push(url.href);});
+    page.on('request',request=>{const url=new URL(request.url());if(url.pathname.startsWith(AVI_CORE_PATH+'/'))codecRequests.push(url.pathname);if(['http:','https:'].includes(url.protocol)&&url.origin!==origin)external.push(url.href);});
     await context.route(url=>url.origin===origin,async route=>{if(route.request().url().endsWith('/ffmpeg-core.wasm.gz'))return route.continue();const response=await route.fetch({maxRetries:2});await route.fulfill({response,headers:{...response.headers(),'content-security-policy':csp,'cross-origin-opener-policy':'same-origin'}});});
     let releaseDecoder;
     const decoderGate=new Promise(resolve=>{releaseDecoder=resolve;});

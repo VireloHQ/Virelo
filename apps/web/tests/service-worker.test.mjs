@@ -345,7 +345,7 @@ if (isWeb) test('web installation validates MIME of each precached shell asset',
 });
 
 if(isWeb)test('AVI decoder assets accept gzip or transparently decoded WASM and reject app-shell HTML',async()=>{
-  const path='/assets/ffmpeg-0.12.10/ffmpeg-core.wasm.gz';
+  const path='/assets/ffmpeg-'+metadata.dependencies['@ffmpeg/core']+'/ffmpeg-core.wasm.gz';
   for(const mime of ['application/gzip','application/x-gzip','application/octet-stream','application/wasm']){
     const sw=worker({network:async()=>response('decoder bytes',mime)}),event=sw.fetch(path);
     assert.equal(await(await event.response).text(),'decoder bytes');await event.done;

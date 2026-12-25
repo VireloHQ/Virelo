@@ -1,4 +1,5 @@
 import { sharedModuleBase } from '../../../scripts/vite-audit-url.mjs';
+import { AVI_CORE_PATH } from '../web/src/utils/avi.ts';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -58,7 +59,7 @@ try {
   page.on('worker', worker => workers.push(worker.url()));
   page.on('request', request => {
     const url = new URL(request.url());
-    if (url.pathname.includes('/ffmpeg-0.12.10/')) codecs.push(url.pathname);
+    if (url.pathname.startsWith(AVI_CORE_PATH + '/')) codecs.push(url.pathname);
     if (['http:', 'https:'].includes(url.protocol) && url.origin !== base) external.push(url.href);
     if (request.method() !== 'GET') uploads.push(request.url());
   });

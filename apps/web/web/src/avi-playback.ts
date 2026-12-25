@@ -78,7 +78,7 @@ export function probeSoftwareVideo(file: File) {
   let result = probes.get(file);
   if (!result) {
     result = withAvi(file, undefined, async ffmpeg => {
-      // Core 0.12.10 may return -1 after writing valid ffprobe output; validate the complete JSON instead.
+      // Some core versions return -1 even when ffprobe writes valid output. Validate the complete JSON.
       await ffmpeg.ffprobe(['-v', 'error', '-show_format', '-show_streams', '-of', 'json', '-o', 'probe.json', '/input/source.avi'], 30_000);
       return softwarePlaybackInfo(JSON.parse(await ffmpeg.readFile('probe.json', 'utf8') as string));
     });
