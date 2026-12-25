@@ -1,7 +1,8 @@
+import webPackage from '../../../package.json' with { type: 'json' };
 import { playbackQualities } from './playback-quality.ts';
 import type { PlaybackInfo } from '../types.ts';
 
-export const AVI_CORE_PATH = '/assets/ffmpeg-0.12.10';
+export const AVI_CORE_PATH = '/assets/ffmpeg-' + webPackage.dependencies['@ffmpeg/core'];
 export const AVI_MAX_FILE_BYTES = 2_000_000_000;
 
 export async function isAviFile(file: File) {

@@ -1,4 +1,4 @@
-Browser software video playback, including AVI and legacy MKV, uses @ffmpeg/core 0.12.10 and @ffmpeg/ffmpeg 0.12.15.
+Browser software video playback, including AVI and legacy MKV, uses @ffmpeg/core 0.13.0 and @ffmpeg/ffmpeg 0.13.0.
 
 The FFmpeg WebAssembly core is distributed under GPL-2.0-or-later. Virelo
 distributes this component under GPL version 3, included in LICENSE.txt
@@ -11,12 +11,12 @@ to another site or service.
 
 Corresponding source code and build scripts:
 https://github.com/ffmpegwasm/ffmpeg.wasm
-https://github.com/ffmpegwasm/ffmpeg.wasm/tree/f876f907c7e9b9bf51d4ed0b913a855a63ae63fc
-https://github.com/ffmpegwasm/ffmpeg.wasm/blob/f876f907c7e9b9bf51d4ed0b913a855a63ae63fc/Dockerfile
+https://github.com/ffmpegwasm/ffmpeg.wasm/tree/446408e72652486ca7f759ee777440e93cc81d40
+https://github.com/ffmpegwasm/ffmpeg.wasm/blob/446408e72652486ca7f759ee777440e93cc81d40/Dockerfile
 
 The Dockerfile and build directory identify the FFmpeg source version,
 external codec libraries, their source locations, and build settings.
 Upstream component copyrights and licenses remain in those source trees.
 
 JavaScript wrapper license:
-https://github.com/ffmpegwasm/ffmpeg.wasm/blob/f876f907c7e9b9bf51d4ed0b913a855a63ae63fc/LICENSE
+https://github.com/ffmpegwasm/ffmpeg.wasm/blob/446408e72652486ca7f759ee777440e93cc81d40/LICENSE
