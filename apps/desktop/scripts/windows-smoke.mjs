@@ -598,11 +598,33 @@ try {
   await tray.press('Space');
   await page.waitForFunction(() => localStorage.getItem('virelo.desktop.close-to-tray') === 'yes');
   await page.locator('.desktop-window-close').click();
+  // A hidden player still has a visible single-instance message target.
+  // Match the actual Virelo window instead of the process's first HWND.
   function waitForMainWindow(visible) {
     execFileSync('pwsh', ['-NoProfile', '-Command', `
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class PlayerVisibility {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint owner);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+    public static bool Matches(uint pid, bool visible) {
+        IntPtr window = IntPtr.Zero;
+        while ((window = FindWindowEx(IntPtr.Zero, window, "Tauri Window", "Virelo")) != IntPtr.Zero) {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == pid) return IsWindowVisible(window) == visible;
+        }
+        return false;
+    }
+}
+'@
       for ($i = 0; $i -lt 100; $i++) {
-        $handle = (Get-Process -Id ${child.pid} -ErrorAction Stop).MainWindowHandle
-        if (($handle -ne [IntPtr]::Zero) -eq $${visible}) { exit 0 }
+        if ([PlayerVisibility]::Matches(${child.pid}, $${visible})) { exit 0 }
         Start-Sleep -Milliseconds 100
       }
       throw 'Unexpected main window visibility'

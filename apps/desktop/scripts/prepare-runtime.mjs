@@ -69,11 +69,14 @@ async function prepareWindows() {
   );
   run('7z', ['e', '-y', '-r', '-o' + bin, ffmpeg, 'ffmpeg.exe', 'ffprobe.exe', '*.dll']);
   run('7z', ['e', '-y', '-r', '-o' + licenses, ffmpeg, 'LICENSE', 'README.txt']);
+  const dir = 'node-v' + nodeVersion + '-win-x64';
   const node = await download(
-    'https://nodejs.org/dist/v' + nodeVersion + '/win-x64/node.exe',
-    'dccc52de28d8df2ee22d2062424f8c563070d95d8ad70c54c4bf01d590dec14f'
+    'https://nodejs.org/dist/v' + nodeVersion + '/' + dir + '.zip',
+    'cbc74b5e0982c9dbb41525fd8fb5dcd32fbee237863f7829072f4639a1ce5f20'
   );
-  await copyFile(node, join(bin, 'node.exe'));
+  run('7z', ['x', '-y', '-o' + build, node, dir + '/node.exe', dir + '/LICENSE']);
+  await copyFile(join(build, dir, 'node.exe'), join(bin, 'node.exe'));
+  await copyFile(join(build, dir, 'LICENSE'), join(licenses, 'Node.txt'));
   await access(join(licenses, 'LICENSE'));
   console.log(run(join(bin, 'ffmpeg.exe'), ['-version']).split('\n')[0]);
   console.log(run(join(bin, 'ffprobe.exe'), ['-version']).split('\n')[0]);
@@ -91,17 +94,13 @@ async function prepareUnix() {
     'https://nodejs.org/dist/v' + nodeVersion + '/' + dir + (mac ? '.tar.gz' : '.tar.xz'),
     hashes[target]
   );
-  run('tar', ['-xf', tar, '-C', build, dir + '/bin/node']);
+  run('tar', ['-xf', tar, '-C', build, dir + '/bin/node', dir + '/LICENSE']);
   await copyFile(join(build, dir, 'bin/node'), join(bin, 'node'));
+  await copyFile(join(build, dir, 'LICENSE'), join(licenses, 'Node.txt'));
   await chmod(join(bin, 'node'), 0o755);
   if (mac) {
     const intel = process.arch === 'x64';
     // Homebrew no longer publishes Intel bottles for the full mpv dependency tree.
-    const headers = await download(
-      'https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0',
-      'bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd'
-    );
-    run('tar', ['-xf', headers, '-C', build, 'mpv-0.42.0/include/mpv']);
     const libs = await download(
       'https://github.com/media-kit/libmpv-darwin-build/releases/download/v0.7.3/libmpv-libs_v0.7.3_macos-' +
         (intel ? 'amd64' : 'arm64') +
@@ -189,14 +188,14 @@ if (!process.argv.includes('--engine-only')) {
   await stageServer();
   await copyFile(resolve(desktop, '../../LICENSE'), join(licenses, 'Virelo-AGPL-3.0.txt'));
   await copyFile(join(desktop, 'THIRD_PARTY.md'), join(licenses, 'THIRD_PARTY.md'));
-  for (const [name, url] of [
-    ['Node.txt', 'https://raw.githubusercontent.com/nodejs/node/v' + nodeVersion + '/LICENSE'],
-    ['mpv-GPL.txt', 'https://raw.githubusercontent.com/mpv-player/mpv/v0.42.0/LICENSE.GPL'],
-    ['mpv-LGPL.txt', 'https://raw.githubusercontent.com/mpv-player/mpv/v0.42.0/LICENSE.LGPL']
-  ]) {
-    const response = await fetch(url);
-    if (!response.ok) throw Error('Missing notice ' + name);
-    await writeFile(join(licenses, name), await response.text());
-  }
+  // Ship the notices from the same verified archives used by the build.
+  const mpvSource = await download(
+    'https://codeload.github.com/mpv-player/mpv/tar.gz/refs/tags/v0.42.0',
+    'bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd'
+  );
+  run('tar', ['-xf', mpvSource, '-C', build, 'mpv-0.42.0/LICENSE.GPL', 'mpv-0.42.0/LICENSE.LGPL',
+    ...(mac ? ['mpv-0.42.0/include/mpv'] : [])]);
+  for (const license of ['GPL', 'LGPL'])
+    await copyFile(join(build, 'mpv-0.42.0', 'LICENSE.' + license), join(licenses, 'mpv-' + license + '.txt'));
   console.log('Runtime ready in', bundle);
 }
