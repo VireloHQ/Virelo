@@ -1,6 +1,6 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="584" Height="484" WindowStartupLocation="CenterScreen"
+        Width="584" Height="590" WindowStartupLocation="CenterScreen"
         WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize"
         Background="Transparent" Foreground="#F6F3FA"
         FontFamily="Segoe UI Variable Text, Segoe UI, Yu Gothic UI"
@@ -46,6 +46,38 @@
         </Setter.Value>
       </Setter>
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style TargetType="CheckBox">
+      <Setter Property="Foreground" Value="#EEEAF6"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Height="34" Background="Transparent">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="40"/></Grid.ColumnDefinitions>
+              <ContentPresenter VerticalAlignment="Center"/>
+              <Border x:Name="Track" Grid.Column="1" Width="38" Height="21" CornerRadius="11" Background="#44434D"
+                      BorderThickness="1" BorderBrush="Transparent">
+                <Ellipse x:Name="Thumb" Width="15" Height="15" Margin="2,0" HorizontalAlignment="Left" Fill="#F6F5FC"/>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="{StaticResource Accent}"/>
+                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Thumb" Property="Fill" Value="#281D40"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Track" Property="BorderBrush" Value="White"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Track" Property="Opacity" Value=".85"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="InstallPath" TargetType="TextBox">
       <Setter Property="Background" Value="Transparent"/>
@@ -256,6 +288,9 @@
               <Button x:Name="Browse" Grid.Column="2" MinHeight="33" Padding="14,0" FontSize="13"/>
             </Grid>
           </Border>
+          <CheckBox x:Name="DesktopShortcut" Margin="0,13,0,0"/>
+          <CheckBox x:Name="StartMenuShortcut"/>
+          <CheckBox x:Name="StartWithWindows"/>
         </StackPanel>
         <Grid x:Name="Progress" Grid.Row="2" Height="6" ClipToBounds="True" Visibility="Collapsed">
           <Border Background="#2C2935" CornerRadius="3"/>

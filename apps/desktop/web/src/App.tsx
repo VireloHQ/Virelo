@@ -28,6 +28,7 @@ import {
 } from '@phosphor-icons/react';
 import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
+import { closeToTray, configureTray } from './integration';
 import {
   type Filter, type Folder, type Video, type Playlist, type VisibilitySurface,
   readableSize, time, visibilityField
@@ -306,8 +307,9 @@ export function App() {
   }
   useEffect(() => {
     document.documentElement.lang = locale;
-    void invoke('locale', { code: locale });
-  }, [locale]);
+    void invoke('locale', { code: locale }).catch(fail);
+    if (closeToTray()) void configureTray(true).catch(fail);
+  }, [locale, fail]);
   useEffect(() => {
     for (const [name, value] of Object.entries(appearanceVariables(activeLook.accentColor)))
       document.documentElement.style.setProperty(name, value);

@@ -9,6 +9,49 @@ using Microsoft.Win32;
 internal static class WindowsInstaller
 {
     internal const string AppName = "virelo-desktop.exe";
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    private const string DesktopKey = @"Software\Virelo\Desktop";
+
+    internal static string SavedLanguage()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(DesktopKey))
+            return key == null ? null : key.GetValue("Language") as string;
+    }
+
+    internal sealed class Preferences
+    {
+        internal bool Desktop, StartMenu, Startup;
+        internal string Language;
+
+        internal Preferences(string current)
+        {
+            Desktop = current == null || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Virelo.lnk"));
+            StartMenu = current == null || File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Virelo.lnk"));
+            if (current != null)
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
+                    Startup = key != null && String.Equals(key.GetValue("Virelo") as string,
+                        "\"" + Path.Combine(current, AppName) + "\"", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        internal void Apply(string app)
+        {
+            string command = "\"" + app + "\"";
+            using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                if (Startup) key.SetValue("Virelo", command);
+                else if (String.Equals(key.GetValue("Virelo") as string, command, StringComparison.OrdinalIgnoreCase))
+                    key.DeleteValue("Virelo", false);
+            }
+            if (Language != null)
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(DesktopKey))
+                    key.SetValue("Language", Language);
+            }
+        }
+    }
 
     internal static string CurrentDirectory()
     {
@@ -80,7 +123,7 @@ internal static class WindowsInstaller
 
     internal enum Stage { Installing, Verifying }
 
-    internal static string Install(string path, IProgress<Stage> progress = null)
+    internal static string Install(string path, Preferences preferences, IProgress<Stage> progress = null)
     {
         path = ValidateDirectory(path);
         string payload = Path.Combine(Path.GetTempPath(), "virelo-setup-" + Guid.NewGuid().ToString("N") + ".exe");
@@ -91,7 +134,9 @@ internal static class WindowsInstaller
                 input.CopyTo(output);
             if (progress != null) progress.Report(Stage.Installing);
             // NSIS reads all characters after /D= as the directory, without surrounding quotes.
-            using (var process = Process.Start(new ProcessStartInfo(payload, "/S /D=" + path)
+            string arguments = "/S /NS /VIRELOWIZARD" + (preferences.Desktop ? " /VIRELODESKTOP" : "")
+                + (preferences.StartMenu ? " /VIRELOMENU" : "") + " /D=" + path;
+            using (var process = Process.Start(new ProcessStartInfo(payload, arguments)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true
@@ -106,6 +151,7 @@ internal static class WindowsInstaller
             if (!File.Exists(app) || !File.Exists(Path.Combine(path, "uninstall.exe")) ||
                 !String.Equals(CurrentDirectory(), path, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Setup did not register the Virelo installation.");
+            preferences.Apply(app);
             return app;
         }
         finally

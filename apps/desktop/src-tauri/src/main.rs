@@ -4,6 +4,7 @@ mod commands;
 mod confirmation;
 mod full;
 mod host;
+mod integration;
 mod library;
 mod library_watch;
 mod mpv;
@@ -71,22 +72,21 @@ fn main_only(
 }
 
 fn main() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_autostart::Builder::new().app_name("Virelo").build());
+    let builder = builder
+        .manage(integration::Tray::default())
+        .on_menu_event(integration::menu_event)
+        .on_tray_icon_event(integration::tray_event)
         .manage(confirmation::Confirmations::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if args.len() <= 1 {
+                integration::restore(app);
+                return;
+            }
+            integration::forget_hidden(app);
             if let Some(full) = app.get_webview_window("full") {
-                if args.len() <= 1 {
-                    let visible = if full.is_visible().unwrap_or(false) {
-                        full
-                    } else if let Some(main) = app.get_webview_window("main") {
-                        main
-                    } else {
-                        return;
-                    };
-                    let _ = visible.unminimize();
-                    let _ = visible.set_focus();
-                    return;
-                }
                 let _ = full.close();
             }
             if let Some(win) = app.get_webview_window("main") {
@@ -228,6 +228,9 @@ fn main() {
             fullscreen,
             always_on_top,
             locale,
+            integration::setup_language,
+            integration::login_startup,
+            integration::configure_tray,
             host::manage_server,
             open_defaults,
             open_about_link,
@@ -283,6 +286,13 @@ fn main() {
             }
             RunEvent::WindowEvent {
                 label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } if (label == "main" || label == "full") && integration::hide_on_close(app, &label) => {
+                api.prevent_close();
+            }
+            RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "main" => {
@@ -310,12 +320,14 @@ fn main() {
                 app.state::<App>().viewer.destroy(app);
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.emit_to("main", "server-closed", ());
-                    if !main.is_visible().unwrap_or(true) {
+                    if !integration::hidden(app) && !main.is_visible().unwrap_or(true) {
                         let _ = main.show();
                         let _ = main.set_focus();
                     }
                 }
             }
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } if integration::hidden(app) => integration::restore(app),
             #[cfg(target_os = "macos")]
             RunEvent::Opened { urls } => take_paths(
                 app,

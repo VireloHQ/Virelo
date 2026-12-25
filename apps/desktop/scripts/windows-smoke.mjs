@@ -580,6 +580,41 @@ try {
     await auditController(page, root);
     await auditInvitations(page, root);
   }
+  await page.locator('.side-bottom').getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Startup and close', exact: true }).click();
+  const startup = page.getByRole('switch', { name: 'Start Virelo with Windows' });
+  const tray = page.getByRole('switch', { name: 'Close to the system tray' });
+  await startup.waitFor();
+  await page.waitForFunction(() => !document.querySelector('#settings-panel-startup input')?.disabled);
+  // Startup changes the current user's account. Exercise registration only on a fresh hosted runner.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted') {
+    assert.equal(await startup.isChecked(), false);
+    await startup.press('Space');
+    await page.waitForFunction(() => document.querySelector('#settings-panel-startup input')?.checked);
+    await startup.press('Space');
+    await page.waitForFunction(() => !document.querySelector('#settings-panel-startup input')?.checked);
+  }
+  assert.equal(await tray.isChecked(), false);
+  await tray.press('Space');
+  await page.waitForFunction(() => localStorage.getItem('virelo.desktop.close-to-tray') === 'yes');
+  await page.locator('.desktop-window-close').click();
+  function waitForMainWindow(visible) {
+    execFileSync('pwsh', ['-NoProfile', '-Command', `
+      for ($i = 0; $i -lt 100; $i++) {
+        $handle = (Get-Process -Id ${child.pid} -ErrorAction Stop).MainWindowHandle
+        if (($handle -ne [IntPtr]::Zero) -eq $${visible}) { exit 0 }
+        Start-Sleep -Milliseconds 100
+      }
+      throw 'Unexpected main window visibility'
+    `], { windowsHide: true, timeout: 20000 });
+  }
+  waitForMainWindow(false);
+  execFileSync(exe, [], { cwd: root, env, windowsHide: true, timeout: 15000 });
+  waitForMainWindow(true);
+  assert.equal(await tray.isChecked(), true);
+  await tray.press('Space');
+  await page.waitForFunction(() => localStorage.getItem('virelo.desktop.close-to-tray') === 'no');
+  console.log('PASS startup settings, close to tray, single-instance restore and opt out');
 } catch (error) {
   if (page) {
     console.log((await page.locator('body').innerText()).slice(0, 700));

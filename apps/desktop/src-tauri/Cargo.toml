@@ -1,6 +1,6 @@
 [package]
 name = "virelo-desktop"
-version = "0.1.0-dev.1"
+version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-only"
 rust-version = "1.88"
@@ -14,7 +14,7 @@ pkg-config = "0.3"
 tauri-runtime = "2.13"
 base64 = "0.22"
 sha2 = "0.11"
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
@@ -32,7 +32,11 @@ notify = "8.2.0"
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-autostart = "2.5"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19"

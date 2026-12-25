@@ -73,9 +73,40 @@
   DeleteRegKey HKCU "Software\Classes\Virelo.Video.${EXT}"
 !macroend
 
+; The wizard passes /NS so the silent installer leaves shortcut decisions to
+; these two independent options. Only replace links pointing at this install.
+!macro VireloShortcut DIRECTORY FLAG
+  StrCpy $R3 0
+  ${If} ${FileExists} "${DIRECTORY}\${PRODUCTNAME}.lnk"
+    !insertmacro IsShortcutTarget "${DIRECTORY}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    Pop $R3
+  ${EndIf}
+  ${If} $R3 == 1
+  ${OrIfNot} ${FileExists} "${DIRECTORY}\${PRODUCTNAME}.lnk"
+    ClearErrors
+    ${GetOptions} $InstallerArgs "${FLAG}" $R2
+    ${IfNot} ${Errors}
+      CreateShortcut "${DIRECTORY}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+      !insertmacro SetLnkAppUserModelId "${DIRECTORY}\${PRODUCTNAME}.lnk"
+    ${ElseIf} $R3 == 1
+      Delete "${DIRECTORY}\${PRODUCTNAME}.lnk"
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   Push $R1
   Push $R2
+  Push $R3
+  ClearErrors
+  ${GetOptions} $InstallerArgs "/VIRELOWIZARD" $R2
+  ${IfNot} ${Errors}
+    !insertmacro VireloShortcut "$DESKTOP" "/VIRELODESKTOP"
+    !insertmacro VireloShortcut "$SMPROGRAMS" "/VIRELOMENU"
+  ${EndIf}
+  ClearErrors
+  Pop $R3
   WriteRegStr HKCU "Software\Virelo\Capabilities" "ApplicationName" "Virelo"
   WriteRegStr HKCU "Software\Virelo\Capabilities" "ApplicationDescription" "Virelo Desktop video player"
   WriteRegStr HKCU "Software\Virelo\Capabilities" "ApplicationIcon" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
@@ -89,6 +120,10 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+    DeleteRegValue HKCU "Software\Virelo\Desktop" "Language"
+    DeleteRegKey /ifempty HKCU "Software\Virelo\Desktop"
+  ${EndIf}
   !insertmacro VireloExtensions VireloUnregister
   DeleteRegValue HKCU "Software\RegisteredApplications" "Virelo"
   DeleteRegKey HKCU "Software\Virelo\Capabilities"
