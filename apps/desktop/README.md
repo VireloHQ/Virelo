@@ -112,7 +112,17 @@ The native smoke tests run the last command's executable. On Windows, set `VIREL
 
 Run `npm run package:desktop` on the target OS. Runtime files are staged below `.runtime`. Generated packages stay in the Cargo target tree. Desktop runs with its packaged server runtime and does not require an npm install on the viewer's computer. On Linux the package manager supplies FFmpeg and libmpv. The desktop client is private in npm workspaces.
 
-The Desktop workflow builds on relevant pull requests and main pushes. A manual run additionally uploads artifacts for review. The workflow has read-only repository permissions and does not create releases. For public distribution, verify the source revision, [third-party notices and source availability](THIRD_PARTY.md), platform signing and notarization, package checksums, update and uninstall behavior, and real hardware playback. Release assets belong to this same GitHub repository.
+The [Desktop workflow](../../.github/workflows/desktop.yml) builds and verifies packages on relevant pull requests and main pushes. Manual runs and pull requests from branches in this repository upload the verified packages as `Virelo-preview-<platform>` artifacts for 14 days. Each download contains a versioned package and its SHA-256 checksum.
+
+| Preview package | Install |
+| --- | --- |
+| Windows x64 `-setup.exe` | Run the setup wizard for the current user. Choose default file types in Windows Settings. |
+| macOS Apple Silicon or Intel `.dmg` | Open the disk image matching your Mac and drag Virelo to Applications. |
+| Ubuntu 24.04 x64 `.deb` | Install through your package manager or run `sudo apt install ./<package>.deb`. |
+
+CI mounts each macOS disk image and verifies its Applications link, architecture, ad-hoc app signature and bundled runtime. On disposable hosted runners, it installs and removes the Debian package and runs the Windows setup and uninstaller, checking the available Explorer handlers, existing file defaults and application data.
+
+Release assets belong to this GitHub repository. Before public distribution, verify the source revision, [third-party notices and source availability](THIRD_PARTY.md), platform signing and notarization, package checksums, upgrades from a previous version and real hardware playback. Preview artifacts use unsigned Windows packages and ad-hoc signed macOS apps. The workflow has read-only repository permissions.
 
 Tag published Desktop releases as `desktop-v<version>` so the update checker can distinguish them from npm releases in the same repository.
 

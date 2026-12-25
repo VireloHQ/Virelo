@@ -32,8 +32,10 @@ jobs:
             target: linux-x64
           - os: macos-26
             target: macos-arm64
+            arch: arm64
           - os: macos-26-intel
             target: macos-x64
+            arch: x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -95,40 +97,44 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         run: npm run tauri -- build --ci --config src-tauri/bundle.json --bundles nsis
-      - name: Check Windows registration and packaged binaries
+      - name: Verify the Windows installer and installed registration
         if: runner.os == 'Windows'
         working-directory: apps/desktop
         shell: pwsh
-        run: ./scripts/verify-windows.ps1
+        run: |
+          $installer = @(Get-ChildItem -LiteralPath src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if ($installer.Count -ne 1) { throw 'Expected exactly one Windows installer' }
+          ./scripts/verify-windows.ps1
+          ./scripts/verify-windows-install.ps1 -Installer $installer[0].FullName
+          node scripts/stage-installer.mjs "${{ matrix.target }}" $installer[0].FullName "$env:RUNNER_TEMP/virelo-installers"
       - name: Package Linux
         if: runner.os == 'Linux'
         working-directory: apps/desktop
         run: |
           npm run tauri -- build --ci --config src-tauri/bundle.json --bundles deb
-          dpkg-deb -f src-tauri/target/release/bundle/deb/*.deb Depends | grep libmpv2
-          extracted=$(mktemp -d)
-          dpkg-deb -x src-tauri/target/release/bundle/deb/*.deb "$extracted"
-          grep -F 'Exec=virelo-desktop %F' "$extracted"/usr/share/applications/*.desktop
-          grep 'MimeType=.*video/mp4' "$extracted"/usr/share/applications/*.desktop
-      - name: Package macOS
+          set -- src-tauri/target/release/bundle/deb/*.deb
+          test "$#" -eq 1
+          test -f "$1"
+          bash scripts/verify-linux-install.sh "$1"
+          node scripts/stage-installer.mjs "${{ matrix.target }}" "$1" "$RUNNER_TEMP/virelo-installers"
+      - name: Package and verify the macOS disk image
         if: runner.os == 'macOS'
         working-directory: apps/desktop
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
         run: |
-          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles app
-          app=src-tauri/target/release/bundle/macos/Virelo.app
-          test -f "$app/Contents/Resources/runtime/mpv/libmpv.2.dylib"
-          test -x "$app/Contents/Resources/runtime/bin/node"
-          "$app/Contents/Resources/runtime/bin/ffprobe" -version
-          "$app/Contents/Resources/runtime/bin/node" "$app/Contents/Resources/runtime/server/dist/cli.js" --version
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict "$app"
-          ditto -c -k --keepParent "$app" "Virelo-${{ matrix.target }}.zip"
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
+          npm run tauri -- build --ci --config src-tauri/bundle.json --bundles dmg
+          set -- src-tauri/target/release/bundle/dmg/*.dmg
+          test "$#" -eq 1
+          test -f "$1"
+          bash scripts/verify-macos-dmg.sh "$1" "${{ matrix.arch }}"
+          node scripts/stage-installer.mjs "${{ matrix.target }}" "$1" "$RUNNER_TEMP/virelo-installers"
+      - name: Upload the verified preview installer
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v7
         with:
-          name: Virelo-${{ matrix.target }}
+          name: Virelo-preview-${{ matrix.target }}
           if-no-files-found: error
-          path: |
-            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
-            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-            apps/desktop/Virelo-macos-*.zip
+          path: ${{ runner.temp }}/virelo-installers/
+          retention-days: 14
+          compression-level: 0
