@@ -45,7 +45,13 @@ $preferredDir = Join-Path $env:LOCALAPPDATA 'Programs\Virelo'
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\Virelo (2)'
 $legacyMarker = Join-Path $legacyDir 'legacy-data-fixture.txt'
 $preferredMarker = Join-Path $preferredDir 'occupied-folder-fixture.txt'
-$setupLog = Join-Path $env:RUNNER_TEMP ('virelo-setup-' + [guid]::NewGuid().ToString('N') + '.log')
+$startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$settings = 'HKCU:\Software\Virelo\Desktop'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Virelo.lnk'
+$startLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'Virelo.lnk'
+if ((Get-RegistryValue $startup 'Virelo') -or (Test-Path -LiteralPath $desktopLink) -or (Test-Path -LiteralPath $startLink)) {
+  throw 'The installer test requires a fresh Windows account'
+}
 foreach ($fixture in @($legacyMarker, $preferredMarker, $installDir)) {
   if (Test-Path -LiteralPath $fixture) { throw "Unexpected existing installer test fixture at $fixture" }
 }
@@ -60,10 +66,14 @@ New-Item -ItemType Directory -Path $profile -Force | Out-Null
 Set-Content -LiteralPath $sentinel -Value 'Virelo user data'
 
 try {
-  $setup = Start-Process -FilePath (Resolve-Path -LiteralPath $Installer).Path -ArgumentList '--silent' -RedirectStandardError $setupLog -WindowStyle Hidden -Wait -PassThru
-  if ($setup.ExitCode -ne 0 -or !(Test-Path -LiteralPath $executable -PathType Leaf)) {
-    Get-Content -LiteralPath $setupLog
-    throw "Virelo setup did not finish successfully (status $($setup.ExitCode))"
+  & powershell.exe -NoProfile -STA -File (Join-Path $PSScriptRoot 'verify-windows-setup-ui.ps1') -Installer $Installer -InstallTest
+  if ($LASTEXITCODE -or !(Test-Path -LiteralPath $executable -PathType Leaf)) {
+    throw 'Virelo setup did not complete'
+  }
+  if ((Get-RegistryValue $startup 'Virelo') -ne ('"{0}"' -f $executable) -or
+      (Get-RegistryValue $settings 'Language') -ne 'ja' -or
+      (Test-Path -LiteralPath $desktopLink) -or !(Test-Path -LiteralPath $startLink)) {
+    throw 'The setup preferences did not reach the installed application'
   }
   if ((Get-RegistryValue $registeredApps 'Virelo') -ne 'Software\Virelo\Capabilities') {
     throw 'Virelo is missing from the current user application list'
@@ -103,6 +113,8 @@ try {
   }
 }
 if ((Test-Path -LiteralPath $executable) -or (Test-Path -LiteralPath $uninstaller) -or
+    (Test-Path -LiteralPath $startLink) -or (Get-RegistryValue $startup 'Virelo') -or
+    (Get-RegistryValue $settings 'Language') -or
     (Get-RegistryValue $registeredApps 'Virelo') -or
     (Get-Content -LiteralPath $legacyMarker -Raw).Trim() -cne 'Existing Virelo data' -or
     (Get-Content -LiteralPath $preferredMarker -Raw).Trim() -cne 'Existing files' -or

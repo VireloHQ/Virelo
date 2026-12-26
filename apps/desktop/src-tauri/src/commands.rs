@@ -318,10 +318,14 @@ pub fn always_on_top(win: WebviewWindow, active: bool) -> Result<()> {
     win.set_always_on_top(active).map_err(|_| "surface".into())
 }
 #[tauri::command]
-pub fn locale(app: State<'_, App>, code: String) {
-    if let Ok(mut lang) = app.locale.lock() {
-        *lang = code;
+pub fn locale(app: State<'_, App>, code: String) -> Result<()> {
+    if !matches!(code.as_str(), "en" | "ja" | "zh-CN" | "ko" | "ru") {
+        return Err("invalid-action".into());
     }
+    *app.locale.lock().map_err(|_| "busy")? = code.clone();
+    #[cfg(windows)]
+    crate::integration::sync_language(&code)?;
+    Ok(())
 }
 
 #[tauri::command]

@@ -6,6 +6,9 @@ export { useLocale, setLocale, languages, type Locale } from '@edition/i18n';
 // Virelo catalogs for controls and labels shared with the server client.
 const extra: Record<string, string[]> = messages;
 const errors: Record<string, string> = {
+  'startup-unavailable': 'Unable to change the startup setting.',
+  'language-unavailable': 'Unable to save the setup language.',
+  'tray-unavailable': 'The tray icon is unavailable.',
   'playback-error': 'Invalid video or unsupported format.',
   'choose-subfolder': 'Choose a folder inside a drive.',
   overlap: 'This folder overlaps another library.',

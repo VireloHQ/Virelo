@@ -5,14 +5,15 @@ import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/Set
 import {
   LibrarySettingsItem, LibrarySettingsList, LibrarySettingSwitch
 } from '@virelo/web-ui/components/LibrarySettingsItem.tsx';
-import { ArrowCounterClockwise, Keyboard, Check, Play, MonitorPlay, SidebarSimple } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Keyboard, Check, Play, MonitorPlay, Power, SidebarSimple } from '@phosphor-icons/react';
 import { NavigationOrderList } from '@virelo/web-ui/components/NavigationOrderList.tsx';
 import { useLibraryLayout } from '@virelo/web-ui/hooks/useLibraryLayout.ts';
 import { moveHeaderItem } from '@virelo/web-ui/utils/header-navigation.ts';
 import { t } from '@edition/i18n';
 import './preferences.css';
 import { Choice } from './Choice';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { closeToTray, configureTray } from './integration';
 import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
 import { usePreviewEnabled } from '@virelo/web-ui/hooks/usePreviewEnabled.ts';
 import { savePreviewEnabled } from '@virelo/web-ui/utils/preview-preference.ts';
@@ -51,22 +52,68 @@ type Props = {
 function Toggle({
   label,
   value,
+  disabled,
   change
 }: {
   label: string;
   value: boolean;
+  disabled?: boolean;
   change: (value: boolean) => void;
 }) {
   return (
     <div className="pref-line">
       <span>{label}</span>
-      <Switch aria-label={label} isSelected={value} onChange={change}>
+      <Switch aria-label={label} isSelected={value} isDisabled={disabled} onChange={change}>
         <Switch.Content>
           <Switch.Control>
             <Switch.Thumb />
           </Switch.Control>
         </Switch.Content>
       </Switch>
+    </div>
+  );
+}
+function StartupSettings({ error }: Pick<Props, 'error'>) {
+  const [startup, setStartup] = useState<boolean>();
+  const [tray, setTray] = useState(closeToTray);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void invoke<boolean>('login_startup').then(value => {
+        if (active) setStartup(value);
+      }).catch(error);
+    };
+    if (!saving) refresh();
+    if (!saving) window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [error, saving]);
+  return (
+    <div className="form-section">
+      <Toggle
+        label={msg(platform === 'windows' ? 'Start Virelo with Windows' : 'Start Virelo at login')}
+        value={startup === true}
+        disabled={saving || startup === undefined}
+        change={enabled => {
+          setSaving(true);
+          void invoke<boolean>('login_startup', { enabled }).then(setStartup).catch(error)
+            .finally(() => setSaving(false));
+        }}
+      />
+      <Toggle
+        label={msg(platform === 'mac' ? 'Keep Virelo in the menu bar when closed' : 'Close to the system tray')}
+        value={tray}
+        disabled={saving}
+        change={enabled => {
+          setSaving(true);
+          void configureTray(enabled).then(() => setTray(enabled)).catch(error)
+            .finally(() => setSaving(false));
+        }}
+      />
+      <p>{msg('Use the Virelo icon to reopen the window or quit the app.')}</p>
     </div>
   );
 }
@@ -203,6 +250,7 @@ export function Preferences({
     settingsItems.playback,
     settingsItems.shorts,
     { ...settingsItems.libraries, label: msg('Local folders') },
+    { id: 'startup', label: msg('Startup and close'), icon: Power, description: '' },
     { id: 'system', label: msg('Default video player'), icon: MonitorPlay, description: '' },
     { id: 'keys', label: msg('Keyboard shortcuts'), icon: Keyboard, description: '' },
     settingsItems.about
@@ -449,6 +497,7 @@ export function Preferences({
                 </section>
               </>
             )}
+            {section === 'startup' && <StartupSettings error={error} />}
             {section === 'system' && (
               <div className="form-section">
                 <p>

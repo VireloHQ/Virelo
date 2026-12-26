@@ -41,7 +41,8 @@ internal sealed class SetupWizard
                 (args.Length == 3 && args[1] != "--install-dir")) return 2;
             try
             {
-                WindowsInstaller.Install(args.Length == 3 ? args[2] : WindowsInstaller.DefaultDirectory());
+                WindowsInstaller.Install(args.Length == 3 ? args[2] : WindowsInstaller.DefaultDirectory(),
+                    new WindowsInstaller.Preferences(WindowsInstaller.CurrentDirectory()));
                 return 0;
             }
             catch (Exception error)
@@ -68,6 +69,8 @@ internal sealed class SetupWizard
         var culture = CultureInfo.CurrentUICulture;
         locale = culture.TwoLetterISOLanguageName == "zh" ? "zh-CN" : culture.TwoLetterISOLanguageName;
         if (!translations.ContainsKey(locale)) locale = "en";
+        string savedLanguage = WindowsInstaller.SavedLanguage();
+        if (savedLanguage != null && translations.ContainsKey(savedLanguage)) locale = savedLanguage;
 
         using (var image = Resource("Logo"))
         {
@@ -79,8 +82,20 @@ internal sealed class SetupWizard
             Get<Image>("Brand").Source = logo;
             window.Icon = logo;
         }
+        var area = SystemParameters.WorkArea;
+        if (area.Height < window.Height || area.Width < window.Width)
+        {
+            double scale = Math.Min(area.Height / window.Height, area.Width / window.Width);
+            window.Width *= scale;
+            window.Height *= scale;
+            Get<Border>("Frame").LayoutTransform = new ScaleTransform(scale, scale);
+        }
         destination = Get<TextBox>("Destination");
         string currentDirectory = WindowsInstaller.CurrentDirectory();
+        var preferences = new WindowsInstaller.Preferences(currentDirectory);
+        Get<CheckBox>("DesktopShortcut").IsChecked = preferences.Desktop;
+        Get<CheckBox>("StartMenuShortcut").IsChecked = preferences.StartMenu;
+        Get<CheckBox>("StartWithWindows").IsChecked = preferences.Startup;
         destination.Text = currentDirectory ?? WindowsInstaller.DefaultDirectory();
         destination.IsReadOnly = currentDirectory != null;
         destination.TextChanged += delegate { SetError(null); };
@@ -191,6 +206,9 @@ internal sealed class SetupWizard
         Get<TextBlock>("Size").Text = String.Format(Text("size"), installedSize);
         SetText("LocationLabel", "location");
         SetText("LocationHint", destination.IsReadOnly ? "existing" : "scope");
+        Get<CheckBox>("DesktopShortcut").Content = Text("desktop");
+        Get<CheckBox>("StartMenuShortcut").Content = Text("startMenu");
+        Get<CheckBox>("StartWithWindows").Content = Text("startup");
         browse.Content = Text("browse");
         Get<StackPanel>("Location").Visibility = configure ? Visibility.Visible : Visibility.Collapsed;
         var progress = Get<Grid>("Progress");
@@ -340,6 +358,13 @@ internal sealed class SetupWizard
             SetError(error is InstallFolderOccupiedException ? "occupiedFolder" : "badFolder");
             return;
         }
+        var preferences = new WindowsInstaller.Preferences(null)
+        {
+            Language = locale,
+            Desktop = Get<CheckBox>("DesktopShortcut").IsChecked == true,
+            StartMenu = Get<CheckBox>("StartMenuShortcut").IsChecked == true,
+            Startup = Get<CheckBox>("StartWithWindows").IsChecked == true
+        };
         Show(Page.Installing);
         try
         {
@@ -348,7 +373,7 @@ internal sealed class SetupWizard
                 if (page == Page.Installing)
                     SetText("Description", stage == WindowsInstaller.Stage.Installing ? "installingDetails" : "verifying");
             });
-            installedApp = await Task.Run(() => WindowsInstaller.Install(path, progress));
+            installedApp = await Task.Run(() => WindowsInstaller.Install(path, preferences, progress));
             Show(Page.Finished);
         }
         catch (Exception error)

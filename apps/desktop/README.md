@@ -108,6 +108,12 @@ cargo build --locked --features custom-protocol --manifest-path apps/desktop/src
 
 The native smoke tests run the last command's executable. On Windows, set `VIRELO_TEST_FULL=1` and `VIRELO_TEST_FORMATS=1` and run `node apps/desktop/scripts/windows-smoke.mjs` with FFmpeg on PATH. The test uses synthetic clips, a private WebView2 profile and a local ephemeral debugging port. On Linux and macOS use the corresponding smoke commands in the workflow.
 
+## Startup and close
+
+In **Settings → Startup and close**, choose whether Virelo opens when you sign in. The setting applies to your account. Starting the player does not start a media server.
+
+Enable **Close to the system tray** to keep Virelo running when you close its window. Click the Virelo icon or choose **Open Virelo** to return, or choose **Quit Virelo** to exit. On macOS the icon is in the menu bar. Linux needs a desktop that displays application indicators. Launching Virelo again also restores a hidden window. Both preferences default to off.
+
 ## Packaging and verification
 
 Run `npm run package:desktop` on the target OS. Runtime files are staged below `.runtime`. Generated packages stay in the Cargo target tree. The Windows wizard is under `src-tauri/target/release/bundle/setup` in the Desktop workspace. Desktop runs with its packaged server runtime and does not require an npm install on the viewer's computer. On Linux the package manager supplies FFmpeg and libmpv. The desktop client is private in npm workspaces.
@@ -126,7 +132,7 @@ Release assets belong to this GitHub repository. Before public distribution, ver
 
 Tag published Desktop releases as `desktop-v<version>` so the update checker can distinguish them from npm releases in the same repository.
 
-On Windows, Virelo Setup embeds the current-user NSIS package. Its opening screen shows the version, approximate installed size and folder. Choose **Install Virelo** to start, then open the player or close setup when installation finishes. Fresh installations start at `%LOCALAPPDATA%\Programs\Virelo` or the next available sibling folder. Setup offers **Reinstall Virelo** at the registered location for existing installations.
+On Windows, Virelo Setup embeds the current-user NSIS package. Its opening screen shows the version, approximate installed size and folder. Choose the desktop shortcut, Start menu entry and Windows startup options before installing. The setup language carries over to the player. A language change in **Settings → Appearance** also applies the next time you open setup. Fresh installations start at `%LOCALAPPDATA%\Programs\Virelo` or the next available sibling folder. Setup offers **Reinstall Virelo** at the registered location for existing installations.
 
 CI checks the setup screens in all five languages and verifies the default install and uninstall with pre-existing Virelo data and another occupied folder. The NSIS payload also runs through `scripts/verify-windows.ps1`, which checks packaged bytes, native media tools, loopback server control and first-run authentication in a temporary profile.
 

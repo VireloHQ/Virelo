@@ -1,11 +1,13 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$Installer,
-  [string]$PreviewDirectory
+  [string]$PreviewDirectory,
+  [switch]$InstallTest
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $app = [System.Windows.Application]::new()
+$app.ShutdownMode = [System.Windows.ShutdownMode]::OnExplicitShutdown
 $assembly = [Reflection.Assembly]::LoadFile((Resolve-Path -LiteralPath $Installer).Path)
 $type = $assembly.GetType('SetupWizard', $true)
 $wizard = [Activator]::CreateInstance($type, $true)
@@ -29,6 +31,39 @@ $chooseLanguage = $type.GetMethod('ChooseLanguage', $private)
 $null = $chooseLanguage.Invoke($wizard, @($languageMenu.Items[1]))
 if ($window.Language.IetfLanguageTag -ne 'ja' -or $menuPanel.IsHitTestVisible) {
   throw 'Selecting Japanese did not update the screen and dismiss the menu'
+}
+if ($InstallTest) {
+  if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw 'Only the disposable hosted runner may install the test package'
+  }
+  if ($window.FindName('StartWithWindows').IsChecked) { throw 'Startup requires the user to opt in' }
+  $window.FindName('DesktopShortcut').IsChecked = $false
+  $window.FindName('StartMenuShortcut').IsChecked = $true
+  $window.FindName('StartWithWindows').IsChecked = $true
+  $window.ShowInTaskbar = $false
+  $window.ShowActivated = $false
+  $window.Opacity = 0
+  $window.Show()
+  [Threading.SynchronizationContext]::SetSynchronizationContext(
+    [System.Windows.Threading.DispatcherSynchronizationContext]::new($window.Dispatcher))
+  $task = $type.GetMethod('Install', $private).Invoke($wizard, $null)
+  $deadline = [DateTime]::UtcNow.AddMinutes(4)
+  while (!$task.IsCompleted -and [DateTime]::UtcNow -lt $deadline) {
+    $window.Dispatcher.Invoke([Action]{}, [System.Windows.Threading.DispatcherPriority]::Background)
+    Start-Sleep -Milliseconds 50
+  }
+  if (!$task.IsCompleted -or $task.IsFaulted -or !$window.FindName('CompleteMark').IsVisible) {
+    throw "Installation failed: $($window.FindName('Error').Text)"
+  }
+  $window.Close()
+  $nextWizard = [Activator]::CreateInstance($type, $true)
+  $nextWindow = $type.GetField('window', $private).GetValue($nextWizard)
+  if ($nextWindow.Language.IetfLanguageTag -ne 'ja' -or !$nextWindow.FindName('StartWithWindows').IsChecked -or
+      $nextWindow.FindName('DesktopShortcut').IsChecked -or !$nextWindow.FindName('StartMenuShortcut').IsChecked) {
+    throw 'Setup did not restore the selected Windows preferences'
+  }
+  Write-Output 'PASS the setup wizard completed with explicit shortcut, startup and language options'
+  return
 }
 
 function Save-SetupPreview($Name) {
