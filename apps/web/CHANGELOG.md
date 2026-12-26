@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Manage the host's Live TV sources over WebRTC when signed in as the same administrator. Other viewers retain their own local lists.
+
 - Add an HTTPS HLS link directly to Live TV as one channel, without importing a channel list.
 
 - Keep playing videos, Shorts and Live TV in an in-app miniplayer when browsing. Queues keep advancing, and expanding the player restores the same playback.

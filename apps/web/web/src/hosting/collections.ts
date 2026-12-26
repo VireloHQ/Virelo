@@ -8,8 +8,10 @@ import type { MediaItem, Library } from '../types';
 import { mutatePlaylist, playlistSnapshot, type PlaylistScope } from '../local-playlists';
 import type { StoredPlaylist } from '../utils/playlist-values';
 import type { Account } from './accounts';
+import type { TvCommand, TvResult } from './live-tv';
 
 export type CollectionCommand =
+  | {op:'live-tv';command:TvCommand}
   | {op:'like'; id:number; liked:boolean}
   | {op:'progress';id:number;position:number;duration:number}
   | {op:'visibility';libraryId:number;field:VisibilityField;hidden:boolean}
@@ -21,7 +23,7 @@ export type CollectionCommand =
   | {op:'get'; id:number}
   | {op:'write'; id?:number; body:Parameters<typeof mutatePlaylist>[1]; remove:boolean};
 
-export type CollectionResult = {id?:number;appearance?:Appearance;queues?:QueueSession[];rows:(StoredPlaylist & {count:number;hidden:number})[]};
+export type CollectionResult = {id?:number;appearance?:Appearance;queues?:QueueSession[];rows:(StoredPlaylist & {count:number;hidden:number})[];liveTv?:TvResult};
 export type CollectionRequest = (command:CollectionCommand)=>Promise<CollectionResult>;
 export type CollectionChange = {
   owner:string; id?:number; liked?:boolean; progress?:SharedProgress;

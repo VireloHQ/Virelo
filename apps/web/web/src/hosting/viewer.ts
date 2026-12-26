@@ -3,6 +3,7 @@ import { createDeviceKey, deviceLogin, signResume, type DeviceLogin } from './de
 import { derive, proof } from './accounts';
 import type { CollectionChange, CollectionRequest, CollectionResult } from './collections';
 import type { OpenQuality, QualityBlock } from './quality';
+import type { TvRequest } from './live-tv';
 import { splitCollection, blockSize, createPeer, signaling, type SharedVideo } from './peer';
 
 export type ReadBlock = (id:number,offset:number,length:number)=>Promise<ArrayBuffer|null>;
@@ -101,7 +102,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   const pending = new Map<number,(data:ArrayBuffer|null,quality?:QualityBlock,restart?:boolean)=>void>();
   let peer:ReturnType<typeof createPeer>|undefined, dc:RTCDataChannel|undefined;
   let sequence = 0, closed = false, ready = false;
-  let collectionsEnabled=false, lowerQuality=false;
+  let collectionsEnabled=false, lowerQuality=false, liveTvEnabled=false;
   const commands=new Map<number,{data:string;resolve:(result:CollectionResult)=>void;reject:(error:Error)=>void}>();
   const collection:CollectionRequest=command=>new Promise((resolve,reject)=>{
     if (!ready || reconnecting || closed || dc?.readyState!=='open') return reject(new Error('Please sign in again.'));
@@ -126,6 +127,12 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     for (const command of commands.values()) command.reject(new Error('Please sign in again.'));
     commands.clear();
   }
+  const liveTv:TvRequest=async command=>{
+    if(!liveTvEnabled)throw new Error('Please sign in again.');
+    const result=await collection({op:'live-tv',command});
+    if(!result.liveTv||!liveTvEnabled||closed)throw new Error('Please sign in again.');
+    return result.liveTv;
+  };
   // Keep a small window of outstanding covers and prioritize video reads.
   const covers:Array<()=>void> = [];
   let inflight = 0;
@@ -244,6 +251,10 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       return;
     }
     const msg = JSON.parse(data);
+    if(msg.type==='live-tv-change' && ready && liveTvEnabled){
+      if(typeof msg.id==='string')window.dispatchEvent(new CustomEvent('virelo-live-tv-change',{detail:msg.id}));
+      return;
+    }
     if (msg.type==='collection-change' && ready) {
       if (msg.id!==undefined && !videos.has(msg.id)) return;
       if (msg.libraryId!==undefined && (typeof msg.hidden!=='boolean' ||
@@ -314,6 +325,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       // Rebuild the catalog if a network outage hid a stop and restart.
       if (ready && publication!==msg.publication) {close();location.reload();return;}
       collectionsEnabled=msg.collections===true;
+      liveTvEnabled=collectionsEnabled && msg.liveTv===true && msg.name==='admin';
       lowerQuality=msg.lowerQuality===true;
       publication=msg.publication;
       const previous=legacyLogin ? undefined : saved || undefined;
@@ -344,6 +356,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
       incoming=undefined;
       if (ready) {
         update({status:'ready',...identity,policy:msg.policy,videos:[...videos.values()]});
+        if(liveTvEnabled)window.dispatchEvent(new CustomEvent('virelo-live-tv-change',{detail:null}));
         for (const message of reads.values()) dc?.send(message);
         return;
       }
@@ -378,7 +391,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
   function negotiate(ws:WebSocket,name?:string) {
     incoming=new Map();
     const hello=name ? {type:'login',name,remember} : {type:'resume',token:saved};
-    const message=JSON.stringify({...hello,collections:true,deviceKey:device?.publicKey});
+    const message=JSON.stringify({...hello,collections:true,liveTv:true,deviceKey:device?.publicKey});
     if (dc && name) {
       dc.send(message);
       return;
@@ -435,6 +448,7 @@ export function join(room:string, update:(state:ViewerState)=>void, onCollection
     },
     get openQuality() { return lowerQuality ? openQuality : undefined; },
     get collection() { return collectionsEnabled ? collection : undefined; },
+    get liveTv() { return liveTvEnabled ? liveTv : undefined; },
     forget,
     async login(name:string,secret:string,saveLogin:boolean) {
       if (closed || !name) return;

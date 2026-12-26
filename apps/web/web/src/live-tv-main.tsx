@@ -4,8 +4,9 @@ import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
 import { LiveTv } from '@virelo/web-ui/components/LiveTv.tsx';
 import { PlaybackDockContext } from '@virelo/web-ui/components/PlaybackDock.tsx';
 import { LocaleRoot } from '@virelo/web-ui/i18n/LocaleRoot.tsx';
-import { localLiveTv } from './iptv-local';
-import { initializeLocale } from './i18n';
+import { localLiveTv, watchLocalTv } from './iptv-local';
+import { viewerTv, type TvFrame } from './hosting/viewer-tv';
+import { initializeLocale, t, useLocale } from './i18n';
 import { APP_ORIGIN,LEGACY_HOST } from './utils/app-location';
 import { AppearanceProvider } from './components/AppearanceProvider';
 import '@fontsource-variable/inter';
@@ -14,6 +15,8 @@ import './streaming-ui.css';
 import '@virelo/web-ui/ui-motion.css';
 import './live-tv-frame.css';
 
+const remote=(window.frameElement as TvFrame|null)?.hostTv;
+const service=remote ? viewerTv(remote) : {...localLiveTv,subscribe:watchLocalTv};
 const readMinimized=()=>window.frameElement?.hasAttribute('data-minimized')??false;
 function subscribeMinimized(sync:()=>void) {
   const frame=window.frameElement;
@@ -23,6 +26,7 @@ function subscribeMinimized(sync:()=>void) {
 }
 
 function EmbeddedLiveTv() {
+  useLocale();
   const minimized=useSyncExternalStore(subscribeMinimized,readMinimized);
   const send=(action:'playing'|'stopped'|'restore'|'close')=>window.parent.postMessage('virelo:live-tv:'+action,location.origin);
   return <PlaybackDockContext.Provider value={{
@@ -30,7 +34,8 @@ function EmbeddedLiveTv() {
     onPlaying:()=>send('playing'),onStopped:()=>send('stopped'),
     restore:()=>send('restore'),close:()=>send('close')
   }}>
-    <div className="app-shell live-tv-embed"><div className="playback-dock" data-minimized={minimized || undefined}><LiveTv service={localLiveTv}/></div></div>
+    <div className="app-shell live-tv-embed"><div className="playback-dock" data-minimized={minimized || undefined}><LiveTv service={service}
+      settingsLink={remote && t("Changes to Live TV playlists are saved on the host.")}/></div></div>
   </PlaybackDockContext.Provider>;
 }
 
