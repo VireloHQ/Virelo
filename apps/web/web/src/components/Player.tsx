@@ -9,7 +9,7 @@ import { api } from '../api';
 import { prepareBrowserAudio, prepareBrowserQuality, prepareBrowserSubtitle, probeBrowserPlayback } from '../browser-transcode';
 import { useLocalMediaUrl } from '../hooks/useLocalMediaUrl';
 import { playVideo } from '../utils/media-playback';
-import { fragmentStart, mediaSourceType, streamFragments, type BrowserStreamOptions } from '../browser-stream';
+import { mediaSourceType, streamFragments, type BrowserStreamOptions } from '../browser-stream';
 import { canReduce } from '../hosting/quality';
 import { playbackQualities, readPeerQuality, savePeerQuality, preferredPeerHeight, readQualityPreference, resolvePreferredQuality, saveQualityPreference, type QualityPreference } from '../utils/playback-quality';
 import { resolvePlaybackTrackSelection, savePlaybackTrackSelection } from '@virelo/web-ui/utils/playback-tracks.ts';
@@ -293,7 +293,8 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       wantsPlayback.current=false;
       clearLongPress();
       if(video){
-        void api.progress(item.id,video.currentTime,Number.isFinite(video.duration)?video.duration:item.duration||0);
+        if(!source.remote || !sourceTransition.current)
+          void api.progress(item.id,video.currentTime,Number.isFinite(video.duration)?video.duration:item.duration||0);
         video.pause();
       }
       audioRef.current?.pause();
@@ -407,6 +408,11 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
   function seek(value:number){
     const video=videoRef.current;if(!video)return;
     if(!shorts)initialPositionApplied.current=true;
+    if(source.remote && pendingQuality.current){
+      pendingQuality.current.position=value;
+      setCurrent(value);
+      return;
+    }
     if(playbackInfo?.requiresVideoTranscode&&pendingQuality.current&&selectedQuality!==null){
       setCurrent(value);void prepareQuality(selectedQuality,latestAudio.current,mediaFile,playbackInfo,false,value);return;
     }
@@ -415,7 +421,11 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
     if(audio&&externalAudioUrl&&audio.readyState>=HTMLMediaElement.HAVE_METADATA){try{audio.currentTime=value;}catch{/* retry on seeked */}}
     setCurrent(value);
   }
-  function seekBy(seconds:number){const v=videoRef.current;if(!v)return;seek(Math.max(0,Math.min(v.duration || duration,current + seconds)));}
+  function seekBy(seconds:number){
+    const video=videoRef.current;if(!video)return;
+    const position=source.remote ? pendingQuality.current?.position ?? video.currentTime : current;
+    seek(Math.max(0,Math.min(video.duration || duration,position + seconds)));
+  }
   function handlePrevious(){
     const action=previousVideoAction(current,Boolean(onPrev&&canGoPrev));
     if(action==='restart')seek(0);
@@ -533,8 +543,9 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       url:new URL(source.url,location.href).href
     };
     pendingQuality.current=next;
+    setCurrent(position);
     if (lower && source.openQuality && item.duration) {
-      const resume=()=>pendingQuality.current===next ? position : (video?.currentTime??position);
+      const resume=()=>pendingQuality.current===next ? next.position : (video?.currentTime??next.position);
       const restart=(target:number)=>{
         if (token===qualityPreparationToken.current) preparePeerQuality(info,height,preference,target);
       };
@@ -553,8 +564,8 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
           setPlaybackError('The selected quality could not be prepared.');
         }
       };
-      const reader=source.openQuality(item.id,height,fragmentStart(options),()=>restart(resume()));
-      next.url=streamFragments(options,reader);
+      const open=source.openQuality;
+      next.url=streamFragments(options,start=>open(item.id,height,start,()=>restart(resume())));
     }
     setQualityUrl(next.url);
     if (video?.currentSrc===next.url && video.readyState>=HTMLMediaElement.HAVE_METADATA) handleLoadedMetadata(video);
@@ -598,7 +609,7 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       setQualityPreference(preference);
       const height=preferredPeerHeight(item,playbackInfo.qualityOptions.map(option=>option.height),preference);
       if (height!==selectedQuality || playbackError || (preference!==qualityPreference && height!==playbackInfo.qualityOptions[0]?.height)) {
-        preparePeerQuality(playbackInfo,height,preference,videoRef.current?.currentTime??0);
+        preparePeerQuality(playbackInfo,height,preference,pendingQuality.current?.position??videoRef.current?.currentTime??0);
       }
       return;
     }
@@ -724,6 +735,9 @@ function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,
       onLoadedMetadata={(e)=>handleLoadedMetadata(e.currentTarget)}
       onCanPlay={(e)=>{if(wantsPlayback.current&&playbackReady&&e.currentTarget.paused&&!pendingQuality.current&&!pendingAudio.current)requestVideoPlayback();}}
       onTimeUpdate={(e)=>{
+        // Replacing a rendition emits a synthetic timeupdate at zero before
+        // loadedmetadata restores the requested position.
+        if(source.remote && sourceTransition.current)return;
         if(background.audioIsClock()&&externalAudioUrl)return;
         const v=e.currentTarget;setCurrent(v.currentTime);syncExternalAudio(!v.paused);
         if(Math.abs(v.currentTime-lastProgress.current)>5){lastProgress.current=v.currentTime;void api.progress(playbackItemId.current,v.currentTime,v.duration||duration);}

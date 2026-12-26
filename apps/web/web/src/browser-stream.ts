@@ -74,12 +74,13 @@ export function mediaSourceType() {
   return environment.MediaSource ?? environment.ManagedMediaSource;
 }
 
-export function streamFragments(options:BrowserStreamOptions,reader:FragmentReader):string {
+export function streamFragments(options:BrowserStreamOptions,input:FragmentReader | ((start:number)=>FragmentReader)):string {
+  let start=fragmentStart(options);
+  let reader=typeof input==='function' ? input(start) : input;
   if (options.signal.aborted) {
     reader.cancel();
     throw new DOMException('Playback preparation cancelled.', 'AbortError');
   }
-  const start=fragmentStart(options);
   const Source=mediaSourceType();
   if (!Source) {
     reader.cancel();
@@ -93,6 +94,10 @@ export function streamFragments(options:BrowserStreamOptions,reader:FragmentRead
   const url=URL.createObjectURL(source);
   let buffer: SourceBuffer | null = null, element: HTMLMediaElement | null = null;
   let redirected = false, disposed = false;
+  let seekTimer: ReturnType<typeof setTimeout> | undefined;
+  let wake: (()=>void) | undefined;
+  let resetting=false;
+  let pumping=Promise.resolve();
 
   const update = (operation: () => void) => new Promise<void>((resolve, reject) => {
     if (!buffer || options.signal.aborted) { reject(new DOMException('Playback preparation cancelled.', 'AbortError')); return; }
@@ -104,12 +109,40 @@ export function streamFragments(options:BrowserStreamOptions,reader:FragmentRead
     try { operation(); } catch (error) { cleanup(); reject(error); }
   });
   const wait = () => new Promise<void>(resolve => {
-    const done = () => { clearTimeout(timer); options.signal.removeEventListener('abort', done); resolve(); };
-    const timer = setTimeout(done, 150); options.signal.addEventListener('abort', done, { once: true });
+    const done = () => { clearTimeout(timer); wake=undefined; resolve(); };
+    const timer = setTimeout(done, 150);
+    wake=done;
   });
+  function hasPosition(position:number) {
+    if (!buffer || resetting) return false;
+    const ranges=buffer.buffered;
+    for (let i=0;i<ranges.length;i++)
+      if (position>=ranges.start(i) && position<ranges.end(i)) return true;
+    // The first timestamp can be a fraction later than the requested start.
+    return position>=start && position<start+1 && (!ranges.length || ranges.start(0)<=start+.3);
+  }
   const seek = () => {
-    if (disposed || redirected || !element || element.currentSrc !== url || !buffer?.buffered.length) return;
+    if (disposed || redirected || !element || element.currentSrc !== url || !buffer) return;
     const position = element.currentTime;
+    if (typeof input==='function') {
+      clearTimeout(seekTimer);
+      seekTimer=undefined;
+      // A jump within the same rendition only needs a new reader. Keep the
+      // element and its clock attached, even during a burst of skip clicks.
+      if (hasPosition(position)) { wake?.(); return; }
+      seekTimer=setTimeout(()=>{
+        seekTimer=undefined;
+        wake?.();
+        if (disposed || !element || element.currentSrc!==url || hasPosition(element.currentTime)) return;
+        resetting=true;
+        start=fragmentStart({...options,position:element.currentTime});
+        reader.cancel();
+        reader=input(start);
+        startPump(reader);
+      },80);
+      return;
+    }
+    if (!buffer.buffered.length) return;
     for (let i = 0; i < buffer.buffered.length; i++)
       if (position >= buffer.buffered.start(i) - .3 && position <= buffer.buffered.end(i) + .3) return;
     if (Math.abs(position-options.position)<.3 && buffer.buffered.start(0)<=start+.3) return;
@@ -117,6 +150,8 @@ export function streamFragments(options:BrowserStreamOptions,reader:FragmentRead
   };
   const cancel = () => {
     if (disposed) return; disposed = true;
+    clearTimeout(seekTimer);
+    wake?.();
     source.removeEventListener('sourceopen', opened);
     source.removeEventListener('sourceclose', cancel);
     element?.removeEventListener('seeking', seek);
@@ -125,37 +160,65 @@ export function streamFragments(options:BrowserStreamOptions,reader:FragmentRead
     reader.cancel();
     URL.revokeObjectURL(url);
   };
-  const run = async () => {
-    source.duration = options.duration;
-    element = options.getElement(); element?.addEventListener('seeking', seek);
-    while (!disposed && !options.signal.aborted) {
-      if (managed && !managed.streaming) {
+  const run = async (active:FragmentReader) => {
+    const current=()=>!disposed && !options.signal.aborted && active===reader;
+    if (!current()) return;
+    if (!buffer) {
+      source.duration = options.duration;
+      element = options.getElement(); element?.addEventListener('seeking', seek);
+    } else {
+      try {
+        // Serialize with any previous append. Removing the old window also
+        // reopens an ended source, so abort can reset a partial MP4 segment.
+        await update(()=>buffer!.remove(0,Infinity));
+        if (!current()) return;
+        buffer.abort();
+        buffer.timestampOffset=start;
+        resetting=false;
+      } catch {
+        // Some managed sources cannot reset in place. Reattach at the latest
+        // position without changing the viewer's quality selection.
+        if (current() && element) options.onSeek(element.currentTime);
+        return;
+      }
+    }
+    while (current()) {
+      // Don't pull old fragments while the user drags beyond this window.
+      if (seekTimer!==undefined || (managed && !managed.streaming)) {
         await wait();
         continue;
       }
-      const {mime,chunks,through,done}=await reader.read();
-      if (disposed || options.signal.aborted) return;
+      const {mime,chunks,through,done}=await active.read();
+      if (!current()) return;
       if (!buffer) {
         if (!Source.isTypeSupported(mime)) throw new Error('This browser cannot stream the converted format.');
         buffer=source.addSourceBuffer(mime);
         buffer.timestampOffset=start;
       }
-      for (const chunk of chunks) await update(()=>buffer!.appendBuffer(chunk));
+      for (const chunk of chunks) {
+        await update(()=>buffer!.appendBuffer(chunk));
+        if (!current()) return;
+      }
       const position = element?.currentTime ?? start;
-      if (position > start + 14 && buffer.buffered.length && buffer.buffered.start(0) < position - 14)
+      if (seekTimer===undefined && position > start + 14 && buffer.buffered.length && buffer.buffered.start(0) < position - 14)
         await update(() => buffer!.remove(0, position - 12));
+      if (!current()) return;
       if (done) {
         if (source.readyState === 'open' && !buffer.updating) source.endOfStream();
         return;
       }
       // Bound conversion work and decoded buffering while paused or viewing a long file.
-      while (!disposed && !options.signal.aborted && start + through - (element?.currentTime ?? start) > 12) await wait();
+      while (current() && start + through - (element?.currentTime ?? start) > 12) await wait();
     }
   };
-  const opened = () => { void run().catch(reason => {
-    try { if (!disposed && !options.signal.aborted) options.onError(reason instanceof Error ? reason : new Error('Converted playback failed.')); }
-    finally { cancel(); }
-  }); };
+  function startPump(active:FragmentReader) {
+    pumping=pumping.then(()=>run(active)).catch(reason=>{
+      if (disposed || options.signal.aborted || active!==reader) return;
+      try { options.onError(reason instanceof Error ? reason : new Error('Converted playback failed.')); }
+      finally { cancel(); }
+    });
+  }
+  const opened = () => startPump(reader);
   options.signal.addEventListener('abort', cancel, { once: true });
   source.addEventListener('sourceopen', opened, { once: true });
   source.addEventListener('sourceclose', cancel, { once: true });
