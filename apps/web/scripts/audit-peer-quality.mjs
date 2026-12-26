@@ -41,12 +41,14 @@ try {
   if (originalOnly) await guest.addInitScript(()=>localStorage.setItem('virelo.library-layout','explorer'));
   await guest.addInitScript(()=>{
     const create=RTCPeerConnection.prototype.createDataChannel;
-    window.stats={quality:0,original:0,bytes:0};
+    window.stats={quality:0,original:0,bytes:0,starts:[],progress:[]};
     RTCPeerConnection.prototype.createDataChannel=function(...args) {
       const channel=create.apply(this,args);
       const send=channel.send.bind(channel);
       channel.send=message=>{
-        const {type}=JSON.parse(message);
+        const {type,start,part,last}=JSON.parse(message);
+        if (type==='quality' && start!==undefined) window.stats.starts.push(start);
+        if (type==='collection' && last && part?.includes('"op":"progress"')) window.stats.progress.push(JSON.parse(part).position);
         if (type==='quality') window.stats.quality++;
         if (type==='read') window.stats.original++;
         send(message);
@@ -118,6 +120,70 @@ try {
     const stats=await guest.evaluate(()=>window.stats);
     assert.ok(stats.quality>transfer.quality && stats.original===0);
     console.log('Auto 480p and seek passed', {size,stats});
+  }
+  // Pause at a known point so repeated button clicks have an exact target.
+  // The 30 second jump is beyond the normal 12 second conversion window.
+  const settle=position=>guest.waitForFunction(position=>{
+    const v=document.querySelector('.player video');
+    return v.paused && !v.seeking && v.readyState>=2 && Math.abs(v.currentTime-position)<.2
+      && Math.abs(Number(document.querySelector('.player-seek').value)-position)<.2;
+  },position,{timeout:15000});
+  const setPosition=position=>guest.locator('.player-seek').evaluate((slider,position)=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(slider,String(position));
+    slider.dispatchEvent(new Event('input',{bubbles:true}));
+  },position);
+  await video.evaluate(v=>v.pause());
+  await setPosition(2);
+  await settle(2);
+  await video.evaluate(v=>{
+    window.stats.progress=[];
+    window.stats.resets=0;
+    v.addEventListener('emptied',()=>window.stats.resets++);
+    v.addEventListener('timeupdate',()=>{if (v.currentTime===0) window.stats.resets++;});
+  });
+  const skip=label=>button(guest,label).evaluate(b=>b.click());
+  await skip('Fast-forward 30 seconds');
+  await settle(32);
+  await skip('Rewind 10 seconds');
+  await settle(22);
+  await setPosition(2);
+  await settle(2);
+  const beforeBurst=await guest.evaluate(()=>window.stats.starts.length);
+  await guest.evaluate(()=>{
+    document.querySelector('[aria-label="Fast-forward 30 seconds"]').click();
+    document.querySelector('[aria-label="Rewind 10 seconds"]').click();
+    document.querySelector('[aria-label="Rewind 10 seconds"]').click();
+  });
+  await settle(12);
+  const bursts=await guest.evaluate(()=>window.stats);
+  assert.ok(bursts.starts.length-beforeBurst<=1,'rapid skips must not queue stale host conversions');
+  await setPosition(29);
+  if (!originalOnly) await guest.waitForFunction(()=>window.stats.starts.at(-1)===29);
+  await setPosition(7.5);
+  await settle(7.5);
+  // Repeat on a desktop viewport during playback, including a jump to a
+  // region that is not yet available on the guest.
+  await guest.setViewportSize({width:1280,height:800});
+  await setPosition(1);
+  await settle(1);
+  await guest.locator('.player-play-button').evaluate(b=>b.click());
+  const playingAt=target=>guest.waitForFunction(target=>{
+    const v=document.querySelector('.player video');
+    return !v.paused && !v.seeking && v.readyState>=2 && v.currentTime>target && v.currentTime<target+3;
+  },target,{timeout:15000});
+  await playingAt(1.1);
+  await skip('Fast-forward 30 seconds');
+  await playingAt(31.2);
+  await skip('Rewind 10 seconds');
+  await playingAt(21.3);
+  const after=await guest.evaluate(()=>window.stats);
+  assert.equal(after.resets,0,'seeking must not detach the source or reset the media clock');
+  assert.ok(after.progress.some(value=>Math.abs(value-32)<.2) && after.progress.every(value=>value>0),
+    'never publish a transient zero to the host: '+JSON.stringify(after.progress));
+  await playing(originalOnly?1080:480);
+  await guest.setViewportSize({width:390,height:850});
+  console.log('PASS 30s skip, 10s rewind, rapid input, paused and interrupted seeks',after);
+  if (!originalOnly) {
     for (const [label,height] of [[/^360p/,360],[/^Original Quality/,1080],[/^720p/,720]]) {
       await guest.locator('.player').hover();
       await openPlaybackSetting(guest,'Quality');
@@ -125,7 +191,26 @@ try {
       await guest.getByRole('menu',{name:'Quality'}).getByRole('menuitemradio',{name:label}).click();
       await playing(height);
       assert.ok(await video.evaluate((v,time)=>v.currentTime>=time-.5,before));
+      assert.ok(await guest.evaluate(()=>window.stats.progress.every(position=>position>0)),
+        'switching quality must not overwrite the saved position with zero');
     }
+    // Force the reattach fallback and issue another skip while the replacement
+    // is loading. The latest target must win over the original pending seek.
+    await video.evaluate(v=>{
+      v.pause();
+      const abort=SourceBuffer.prototype.abort;
+      SourceBuffer.prototype.abort=function(){
+        SourceBuffer.prototype.abort=abort;
+        throw new DOMException('Cannot reset this buffer','InvalidStateError');
+      };
+      v.addEventListener('emptied',()=>{
+        document.querySelector('[aria-label="Fast-forward 30 seconds"]').click();
+      },{once:true});
+    });
+    await setPosition(1);
+    await settle(31);
+    assert.ok(await guest.evaluate(()=>window.stats.progress.every(position=>position>0)),
+      'reattaching a source never sends artificial zero progress');
   }
   await button(host,'Library settings').click();
   await host.getByRole('switch',{name:'Share Travel'}).press('Space');
