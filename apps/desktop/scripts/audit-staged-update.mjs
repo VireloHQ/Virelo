@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -28,7 +28,8 @@ const manifest = Buffer.from(process.env.UPDATE_MANIFEST ?? '', 'base64');
 const signature = Buffer.from(process.env.UPDATE_SIGNATURE ?? '', 'base64');
 assert.ok(manifest.length > 0 && manifest.length <= 65536 && signature.length > 0 && signature.length <= 65536);
 const candidate = join(assets, name(version));
-const root = await mkdtemp(join(tmpdir(), 'virelo-upgrade-'));
+// LaunchServices reports the resolved path on macOS (/private/var rather than /var).
+const root = await realpath(await mkdtemp(join(tmpdir(), 'virelo-upgrade-')));
 const archive = join(root, name(prior));
 const releasePath = '/download/desktop-v' + version + '/';
 const requests = new Set();
@@ -100,9 +101,12 @@ const server = createServer((req, res) => {
   } else res.writeHead(404).end();
 });
 function processes() {
-  return command('ps', ['-axo', 'pid=,command=']).split('\n').flatMap(line => {
+  return command('ps', ['-axww', '-o', 'pid=,command=']).split('\n').flatMap(line => {
     const match = line.trim().match(/^(\d+)\s+(.+)$/);
-    return match && (match[2] === exe || match[2].startsWith(exe + ' ')) ? [Number(match[1])] : [];
+    const path = match?.[2].split(' ', 1)[0];
+    if (!path) return [];
+    const resolved = path.startsWith('/var/') && !linux ? '/private' + path : path;
+    return resolved === exe ? [Number(match[1])] : [];
   });
 }
 async function prepareBootstrap(origin) {
@@ -219,6 +223,12 @@ try {
   }
   for (let i = 0; i < 25 && processes().length === 0; i++) await wait(1000);
   const [restarted] = processes();
+  if (!restarted && !linux) {
+    try {
+      console.error(command('/usr/bin/log', ['show', '--last', '2m', '--style', 'compact',
+        '--predicate', 'eventMessage CONTAINS "Virelo.app" AND (process == "launchservicesd" OR process == "runningboardd")']))
+    } catch { /* Preserve the original assertion if logs are unavailable. */ }
+  }
   assert.ok(restarted && restarted !== client.pid, 'The app started the installed build');
   await wait(3000);
   assert.ok(processes().includes(restarted), 'The updated process stays running');
