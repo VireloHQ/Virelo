@@ -15,7 +15,7 @@ export interface SharedVideo {
   overview?:string;
   genres?:string;
   id:number; library:string; title:string; duration:number|null; size:number; container:string;
-  liked?:boolean;
+  liked?:boolean; likedAt?:number;
   libraryId:number; width:number|null; height:number|null; kind:string; year:number|null;
   series:string|null; season:number|null; episode:number|null;
 }

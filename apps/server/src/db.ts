@@ -345,7 +345,7 @@ export class VireloDB {
         ${scope?'AND p.user_id=?':''}
         LEFT JOIN ${likes} l ON l.media_id=(
         SELECT history.media_id FROM media alias JOIN ${likes} history ON history.media_id=alias.id ${user}
-        WHERE alias.path=m.path COLLATE NOCASE ORDER BY history.media_id LIMIT 1)
+        WHERE alias.path=m.path COLLATE NOCASE ORDER BY history.created_at DESC,history.media_id DESC LIMIT 1)
         ${scope?'AND l.user_id=?':''}`,params:scope?[scope.userId,scope.userId,scope.userId,scope.userId]:[]};
     }
     return scope ? { sql: 'LEFT JOIN user_progress p ON p.media_id=m.id AND p.user_id=? LEFT JOIN user_likes l ON l.media_id=m.id AND l.user_id=?', params: [scope.userId, scope.userId] }
@@ -359,7 +359,7 @@ export class VireloDB {
       : {sql:'m.id',params:[]};
     return this.db.prepare(`
       SELECT m.*,${canonical.sql} AS canonical_id, p.position AS progress_position, p.duration AS progress_duration, p.completed AS progress_completed,
-        (l.media_id IS NOT NULL) AS liked
+        (l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
       FROM media m
       ${joins.sql}
       WHERE m.id=? AND ${visible.sql}
@@ -373,7 +373,7 @@ export class VireloDB {
       ? { sql: `(SELECT MIN(alias.id) FROM media alias WHERE alias.path=m.path COLLATE NOCASE AND ${visible.sql.replaceAll('m.', 'alias.')})`, params: visible.params }
       : { sql: 'm.id', params: [] };
     const rows = this.db.prepare(`SELECT m.*,${canonical.sql} AS canonical_id,
-      p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,(l.media_id IS NOT NULL) AS liked
+      p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,(l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
       FROM media m ${joins.sql} WHERE m.id IN (SELECT value FROM json_each(?)) AND ${visible.sql}`)
       .all(...canonical.params, ...joins.params, JSON.stringify(ids), ...visible.params) as unknown as MediaRecord[];
     const byId = new Map(rows.map(item => [item.id, item]));
@@ -498,15 +498,15 @@ export class VireloDB {
     for (const row of rows) if (!paths.has(this.pathKey(canonicalMediaPath(row.path)))) del.run(row.id);
   }
 
-  listMedia(options: { search?: string; kind?: MediaKind; seriesTitle?: string; limit?: number; offset?: number; libraryId?: number; folder?: string; recursive?: boolean; sort?: SortKey; seed?:number; liked?: boolean } = {}, scope?: CatalogScope) {
+  listMedia(options: { search?: string; kind?: MediaKind; seriesTitle?: string; limit?: number; offset?: number; libraryId?: number; folder?: string; recursive?: boolean; sort?: SortKey; seed?:number; includeTotal?:boolean; liked?: boolean } = {}, scope?: CatalogScope) {
     const clauses: string[] = [];
     const params: SQLInputValue[] = [];
     const visible = this.catalogClause(scope), joins = this.personalJoins(scope);
     clauses.push(visible.sql);
     params.push(...visible.params);
     if (options.search) {
-      clauses.push('(m.title LIKE ? OR m.filename LIKE ? OR m.series_title LIKE ?)');
-      const q = `%${options.search}%`; params.push(q,q,q);
+      clauses.push(`(m.title LIKE ? ESCAPE '!' OR m.filename LIKE ? ESCAPE '!' OR m.series_title LIKE ? ESCAPE '!' OR m.folder LIKE ? ESCAPE '!')`);
+      const q = `%${options.search.replace(/[!%_]/g,'!$&')}%`; params.push(q,q,q,q);
     }
     if (options.kind) { clauses.push('m.kind=?'); params.push(options.kind); }
     if (options.seriesTitle !== undefined) { clauses.push('series_title_key(m.series_title) = series_title_key(?)'); params.push(options.seriesTitle); }
@@ -524,7 +524,8 @@ export class VireloDB {
     if (options.liked) clauses.push('l.media_id IS NOT NULL');
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const seeded=options.sort==='random'&&options.seed!==undefined;
-    const orderBy = seeded?'shorts_rank(m.id, ?), m.id ASC':SORT_ORDER[options.sort ?? 'title'] ?? SORT_ORDER.title;
+    const favoriteOrder=options.liked && (options.sort==='newest'||options.sort==='oldest');
+    const orderBy = favoriteOrder ? (options.sort==='newest'?'l.created_at DESC, m.id DESC':'l.created_at ASC, m.id ASC') : seeded?'shorts_rank(m.id, ?), m.id ASC':SORT_ORDER[options.sort ?? 'title'] ?? SORT_ORDER.title;
     if(seeded)params.push(Number.isFinite(options.seed)?Number(options.seed)>>>0:0);
     const requestedLimit = Number.isFinite(options.limit) ? Number(options.limit) : 100;
     const requestedOffset = Number.isFinite(options.offset) ? Number(options.offset) : 0;
@@ -532,7 +533,8 @@ export class VireloDB {
     const offset = Math.max(Math.trunc(requestedOffset), 0);
     return this.db.prepare(`
       SELECT m.*,p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,
-        (l.media_id IS NOT NULL) AS liked
+        (l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
+        ${options.includeTotal?', COUNT(*) OVER() AS result_total':''}
       FROM media m
       ${joins.sql} ${where}
       ORDER BY ${orderBy} LIMIT ? OFFSET ?
@@ -568,7 +570,7 @@ export class VireloDB {
     // Curate one visible catalog snapshot; only bounded shelves are sent to clients.
     const items = this.db.prepare(`SELECT m.*,p.position AS progress_position,
       p.duration AS progress_duration,p.completed AS progress_completed,p.updated_at AS progress_updated_at,
-      (l.media_id IS NOT NULL) AS liked
+      (l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
       FROM media m ${joins.sql}
       WHERE ${visible.sql} ORDER BY m.added_at DESC,m.id DESC`).all(...joins.params,...visible.params) as unknown as MediaRecord[];
     return {...buildHome(items),...(hiddenLibraryIds.length?{hiddenLibraryIds}:{})};
@@ -580,7 +582,7 @@ export class VireloDB {
     const visible = this.catalogClause(scope);
     return this.db.prepare(`
       SELECT m.*,p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,
-        (l.media_id IS NOT NULL) AS liked
+        (l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
       FROM media m LEFT JOIN progress p ON p.media_id=m.id LEFT JOIN likes l ON l.media_id=m.id
       WHERE ${visible.sql} AND m.library_id IN (SELECT id FROM libraries WHERE metadata_enabled=1)
         AND m.metadata_blocked=0 AND (m.external_id IS NULL OR (?=1 AND (m.poster_path IS NULL OR m.backdrop_path IS NULL)))
@@ -598,7 +600,7 @@ export class VireloDB {
     const cond = `${dims} AND m.library_id IN (SELECT id FROM libraries WHERE hide_in_shorts=0)${options.includeLandscapes?'':' AND m.height>m.width'}`;
     const visible = this.catalogClause(options.home?this.homeScope(scope,this.hiddenHomeLibraries(scope)):scope), joins = this.personalJoins(scope);
     const items = this.db.prepare(`
-      SELECT m.*,p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,(l.media_id IS NOT NULL) AS liked
+      SELECT m.*,p.position AS progress_position,p.duration AS progress_duration,p.completed AS progress_completed,(l.media_id IS NOT NULL) AS liked,l.created_at AS liked_at
       FROM media m ${joins.sql}
       WHERE ${visible.sql} AND ${cond}
       ORDER BY (m.path=(SELECT path FROM media WHERE id=?) ${process.platform==='win32'?'COLLATE NOCASE':''}) DESC,shorts_rank(m.id,?),m.id LIMIT ? OFFSET ?

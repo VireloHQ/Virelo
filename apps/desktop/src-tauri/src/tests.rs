@@ -305,6 +305,37 @@ fn symlinks_cannot_expand_a_grant() {
 }
 
 #[test]
+fn favorite_order_follows_likes_not_file_dates() {
+    let root = tempdir().unwrap();
+    let db = Library::open(&root.path().join("data")).unwrap();
+    let dir = root.path().join("videos");
+    fs::create_dir(&dir).unwrap();
+    for name in ["first.mp4", "second.mp4"] {
+        fs::write(dir.join(name), []).unwrap();
+    }
+    db.scan(db.grant(&dir).unwrap(), |_| {}).unwrap();
+    let items = db.page(Filter::default()).unwrap().items;
+    let first = items[0].id;
+    let second = items[1].id;
+    let favorite = |sort: &str| {
+        db.page(Filter {
+            kind: Some("favorites".into()),
+            sort: Some(sort.into()),
+            ..Default::default()
+        }).unwrap().items[0].id
+    };
+    db.favorite(first, true).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    db.favorite(second, true).unwrap();
+    assert_eq!(favorite("newest"), second);
+    assert_eq!(favorite("oldest"), first);
+    db.favorite(first, false).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    db.favorite(first, true).unwrap();
+    assert_eq!(favorite("newest"), first);
+}
+
+#[test]
 fn recently_added_uses_first_import_instead_of_file_modification_time() {
     let root = tempdir().unwrap();
     let db = Library::open(&root.path().join("data")).unwrap();

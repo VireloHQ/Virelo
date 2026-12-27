@@ -60,6 +60,8 @@ export interface MediaRecord {
   progress_duration?: number;
   progress_completed?: number;
   liked?: number;
+  liked_at?: number | null;
+  result_total?: number;
 }
 
 export interface FolderEntry {

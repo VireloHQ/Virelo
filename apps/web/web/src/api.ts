@@ -36,10 +36,14 @@ async function hydrated(items: Awaited<ReturnType<typeof listStoredMedia>>) {
   return Promise.all(items.map(item=>hydrateMedia(item,'snapshot')));
 }
 
-function compare(sort: SortKey) {
+function compare(sort: SortKey, favorites=false) {
+  if (favorites && (sort==='newest'||sort==='oldest')) {
+    const direction=sort==='newest'?-1:1;
+    return (a:MediaItem,b:MediaItem)=>direction*((a.liked_at??0)-(b.liked_at??0)||a.added_at-b.added_at||a.id-b.id);
+  }
   if (sort === 'random') return () => Math.random() - 0.5;
-  if (sort === 'newest') return (a: MediaItem, b: MediaItem) => b.mtime - a.mtime;
-  if (sort === 'oldest') return (a: MediaItem, b: MediaItem) => a.mtime - b.mtime;
+  if (sort === 'newest') return (a: MediaItem, b: MediaItem) => viewer ? b.added_at-a.added_at||b.id-a.id : b.mtime-a.mtime;
+  if (sort === 'oldest') return (a: MediaItem, b: MediaItem) => viewer ? a.added_at-b.added_at||a.id-b.id : a.mtime-b.mtime;
   if (sort === 'year') return (a: MediaItem, b: MediaItem) => (b.year ?? -1) - (a.year ?? -1);
   if (sort === 'duration') return (a: MediaItem, b: MediaItem) => (b.duration ?? -1) - (a.duration ?? -1);
   return (a: MediaItem, b: MediaItem) => a.sort_title.localeCompare(b.sort_title);
@@ -76,7 +80,7 @@ export const api = {
     const search = String(params.search ?? '').trim().toLocaleLowerCase();
     const libraryId = params.libraryId === undefined ? null : Number(params.libraryId);
     const folder = params.folder === undefined ? null : String(params.folder);
-    if (search) items = items.filter((item) => `${item.title} ${item.filename} ${item.folder}`.toLocaleLowerCase().includes(search));
+    if (search) items = items.filter((item) => `${item.title} ${item.filename} ${item.folder} ${item.series_title??''}`.toLocaleLowerCase().includes(search));
     if (libraryId !== null) items = items.filter((item) => item.library_id === libraryId);
     const recursive = String(params.recursive ?? (folder === '' ? '0' : '1')) === '1';
     if (folder !== null && (!recursive || folder !== '')) {
@@ -88,10 +92,12 @@ export const api = {
       items = items.filter((item) => item.series_title !== null && seriesTitleKey(item.series_title) === title);
     }
     if (String(params.liked ?? '') === '1') items = items.filter((item) => Boolean(item.liked));
-    items.sort(params.sort==='random'&&params.seed!==undefined?(a,b)=>shortsRank(a.id,Number(params.seed))-shortsRank(b.id,Number(params.seed))||a.id-b.id:compare((params.sort as SortKey | undefined) ?? 'title'));
+    items.sort(params.sort==='random'&&params.seed!==undefined?(a,b)=>shortsRank(a.id,Number(params.seed))-shortsRank(b.id,Number(params.seed))||a.id-b.id:compare((params.sort as SortKey | undefined) ?? 'title',String(params.liked)==='1'));
     const offset = Number(params.offset ?? 0);
     const limit = Number(params.limit ?? items.length);
-    return hydrated(items.slice(offset, offset + limit));
+    const page=await hydrated(items.slice(offset, offset + limit));
+    if(params.includeTotal && page.length)page[0]={...page[0],result_total:items.length};
+    return page;
   },
   clearMetadata: clearLocalMetadata,
   clearAllMetadata: clearAllLocalMetadata,
@@ -109,9 +115,10 @@ export const api = {
     return { items: page.map((item) => ({ ...item, liked: item.liked ? 1 : 0 })), total: all.length };
   },
   setLike: async (id: number, liked: boolean) => {
-    if (viewer?.collection) await viewer.collection({op:'like',id,liked});
-    await updateStoredMedia(id, (item) => { item.liked = liked ? 1 : 0; item.updated_at = Date.now(); });
-    if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,liked}}));
+    const result=await viewer?.collection?.({op:'like',id,liked});
+    const likedAt=liked ? result?.likedAt ?? Date.now() : undefined;
+    await updateStoredMedia(id, (item) => { item.liked_at=likedAt; item.liked = liked ? 1 : 0; item.updated_at = Date.now(); });
+    if (!viewer) window.dispatchEvent(new CustomEvent('virelo-collection',{detail:{owner:'admin',id,liked,likedAt}}));
     return { ok: true, liked };
   },
   folders: async (): Promise<FolderEntry[]> => {

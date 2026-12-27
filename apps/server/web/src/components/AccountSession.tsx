@@ -42,7 +42,12 @@ function PrivateSession({ session, children, queueClientRef }: { session: Sessio
       if (queueClientRef.current === client) queueClientRef.current = null;
     };
   }, [client, queueClientRef]);
-  useEffect(() => () => { void client.cancelQueries(); client.clear(); useUIStore.setState({search:'',mobileSearchOpen:false,homeFilter:'all'}); }, [client]);
+  useEffect(() => () => {
+    void client.cancelQueries();
+    client.clear();
+    useUIStore.setState({search:'',favoriteSearch:'',favoriteSort:'newest',librarySort:'title',
+      mobileSearchOpen:false,favoriteSearchOpen:false,homeFilter:'all'});
+  }, [client]);
   return <Context.Provider value={session}><QueryClientProvider client={client}><AccountLanguage/><ActivityReporter policy={session.monitoring}/>{children}</QueryClientProvider></Context.Provider>;
 }
 

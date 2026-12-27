@@ -16,6 +16,7 @@ export interface WatchRouteSearch {
   exactFolder?: boolean;
   libraryId?: number;
   sort?: SortKey;
+  seed?: number;
   search?: string;
 }
 

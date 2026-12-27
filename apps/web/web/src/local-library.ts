@@ -667,6 +667,7 @@ async function scanLibrary(library: StoredLibrary, allowPermissionRequest: boole
         progress_position: previous?.progress_position ?? 0,
         progress_duration: previous?.progress_duration ?? probe.duration ?? 0,
         progress_completed: previous?.progress_completed ?? 0,
+        liked_at: previous?.liked_at,
         liked: previous?.liked ?? 0
       };
       await writeStore('media', item);

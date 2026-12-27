@@ -1,5 +1,5 @@
 import { t, useLocale } from '../i18n';
-import { useState } from 'react';
+
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Play } from '@phosphor-icons/react';
@@ -21,9 +21,9 @@ const SORT_OPTIONS = [
 export function FavoritesView() {
   useLocale();
   const navigate = useNavigate();
-  const search = useUIStore(s => s.search);
-  const clearSearch = useUIStore(s => s.setSearch);
-  const [sort, setSort] = useState<SortKey>('title');
+  const search = useUIStore(s => s.favoriteSearch);
+  const clearSearch = useUIStore(s => s.setFavoriteSearch);
+  const sort = useUIStore(s=>s.favoriteSort);
   const query = useInfiniteQuery({
     queryKey: ['favorites', search, sort],
     queryFn: ({ pageParam }) => api.media({ liked: 1, search, sort, offset: pageParam, limit: FAVORITES_PAGE_SIZE }),
@@ -38,7 +38,7 @@ export function FavoritesView() {
     <div className="content-heading">
       <div><h1>{t("Favorites")}</h1><p>{t("Your saved videos and Shorts.")}</p></div>
       {items.length > 0 && <div className="heading-controls">
-        <Select label={t("Sort favorites")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={value => setSort(value as SortKey)} />
+        <Select label={t("Sort favorites")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={value => useUIStore.setState({favoriteSort:value as SortKey})} />
         <Button className="play-all-btn" onPress={() => void navigate({
           to:'/watch/$mediaId', params:{mediaId:String(items[0].id)},
           search:{queue:true,favorites:true,sort,search:search||undefined}

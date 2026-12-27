@@ -84,6 +84,7 @@ export async function mountCatalog(session:ReturnType<typeof join>, state:Extrac
             size:video.size,duration:video.duration,container:video.container,video_codec:null,audio_codec:null,
             mtime:video.id,added_at:video.addedAt??old?.added_at??Date.now(),updated_at:video.progress?.updatedAt || old?.updated_at || Date.now(),
             poster_path:null,thumbnail_path:null,backdrop_path:null,overview:typeof video.overview==='string'?video.overview:null,genres:typeof video.genres==='string'?video.genres:null,external_id:null,
+            liked_at:video.liked===undefined ? old?.liked_at : video.liked ? video.likedAt : undefined,
             liked:video.liked===undefined ? old?.liked??0 : Number(video.liked),
             progress_position:video.progress?.position??old?.progress_position??0,
             progress_duration:video.progress?.duration??old?.progress_duration??video.duration??0,

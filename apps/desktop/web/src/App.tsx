@@ -204,7 +204,8 @@ export function App() {
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
   const [list, setList] = useState(() => localStorage.getItem('virelo.desktop.layout') === 'list');
-  const [sort, setSort] = useState('newest'),
+  const [librarySort, setLibrarySort] = useState('newest'),
+    [favoriteSort, setFavoriteSort] = useState('newest'),
     [search, setSearch] = useState(''),
     [query, setQuery] = useState('');
   const [showing, setShowing] = useState<Showing>();
@@ -347,6 +348,7 @@ export function App() {
     setSplash('switch');
     if (page === 'connect' || page === 'server') go('home');
   });
+  const [sort,setSort] = page === 'favorites' ? [favoriteSort,setFavoriteSort] as const : [librarySort,setLibrarySort] as const;
   const kind = page === 'favorites' ? 'favorites' : page === 'history' ? 'history' : undefined;
   const browse = page === 'home' || page === 'library' || !!kind || !!playlist;
   const explorerOverview = page === 'library' && layout === 'explorer' && folder === undefined && !query;
@@ -757,7 +759,7 @@ export function App() {
       }
       if (e.key.toLowerCase() === 'f' && !obscured) {
         e.preventDefault();
-        go('library');
+        if (page !== 'favorites') go('library');
         requestAnimationFrame(() => input.current?.focus());
       }
     };
@@ -1003,7 +1005,7 @@ export function App() {
                 placeholder={msg('Search videos')}
                 value={search}
                 onChange={e => {
-                  if (page !== 'library') go('library');
+                  if (page !== 'library' && page !== 'favorites') go('library');
                   setSearch(e.target.value);
                 }}
               />

@@ -105,7 +105,9 @@ test('queue scroll does not fight CSS snapping; layouts and edits stay client-si
   assert.match(css, /scroll-snap-type:none/); assert.match(css, /touch-action:none/);
   assert.match(css, /min-width:1200px/); assert.match(css, /prefers-reduced-motion/);
   const watch = await readFile(new URL('../web/src/views/WatchView.tsx', import.meta.url), 'utf8');
-  assert.match(watch, /loadMediaQueue/); assert.match(watch, /sort === 'random' \? 'title'/);
+  assert.match(watch, /loadMediaQueue/); assert.match(watch, /sort === 'random' && searchParams\.seed===undefined \? 'title'/);
+  assert.match(watch, /seed:searchParams\.seed/);
+  assert.match(watch, /shuffle=\{searchParams\.sort === 'random' && searchParams\.seed===undefined\}/);
   assert.doesNotMatch(watch, /limit:500|deleteMedia|removeLibrary/);
   const queue = await readFile(new URL('../../../packages/web-ui/src/components/PlaybackQueue.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(queue, /api\.(remove|delete|save|set)/);

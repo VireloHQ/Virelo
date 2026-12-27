@@ -1,5 +1,5 @@
 import { t, useLocale } from '../i18n';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Button, buttonVariants } from '@heroui/react';
@@ -36,8 +36,8 @@ export function LibraryView() {
   const searching = searchQuery.length > 0;
   const layout=useLibraryLayout(state=>state.layout);
   const includeSubfolders=useLibraryLayout(state=>state.includeSubfolders);
-  const [sort, setSort] = useState<SortKey>('title');
-  const [sortSeed]=useState(()=>Math.floor(Math.random()*4294967296));
+  const sort=useUIStore(s=>s.librarySort);
+  const sortSeed=useUIStore(s=>s.sortSeed);
   const navigate = useNavigate();
   const session = useAccount();
   const canRename = Boolean(session?.user.permissions.manageLibraries);
@@ -54,8 +54,11 @@ export function LibraryView() {
   const mediaQ = useInfiniteQuery({
     queryKey:['media',searchQuery,mediaLibraryId,mediaFolder,exactFolder,sort,layout,sort==='random'?sortSeed:0],
     initialPageParam:0,
-    queryFn:({pageParam})=>api.media({search:searchQuery,limit:200,offset:pageParam,libraryId:mediaLibraryId,folder:mediaFolder,recursive:exactFolder?0:1,sort,seed:sort==='random'?sortSeed:undefined}),
-    getNextPageParam:(last,pages)=>last.length===200?pages.length*200:undefined,
+    queryFn:({pageParam})=>api.media({search:searchQuery,limit:200,includeTotal:pageParam===0?1:undefined,offset:pageParam,libraryId:mediaLibraryId,folder:mediaFolder,recursive:exactFolder?0:1,sort,seed:sort==='random'?sortSeed:undefined}),
+    getNextPageParam:(last,pages)=>{
+      const next=pages.length*200;
+      return last.length===200 && next<(pages[0][0]?.result_total??Infinity) ? next : undefined;
+    },
     enabled:searching||!explorer||activeLibraryId!==null
   });
   const media = mediaQ.data?.pages.flat() ?? [];
@@ -78,7 +81,7 @@ export function LibraryView() {
       folder: mediaFolder,
       libraryId: mediaLibraryId,
       exactFolder: exactFolder||undefined,
-      sort,
+      sort,seed:sort==='random'?sortSeed:undefined,
       search: searchQuery || undefined
     }});
   };
@@ -102,10 +105,10 @@ export function LibraryView() {
   </>;
   return <div className="content-view library-view" data-layout={layout}>
     <header className="content-heading">
-      <div><h1>{searching ? t('Search') : title}</h1><p>{mediaQ.isLoading ? t("Loading…") : t('{count} items',{count:media.length+(!searching&&explorer?(activeLibraryId===null?libraries.length:childFolders.length):0)})}</p></div>
+      <div><h1>{searching ? t('Search') : title}</h1><p>{mediaQ.isLoading ? t("Loading…") : t('{count} items',{count:(media[0]?.result_total??media.length)+(!searching&&explorer?(activeLibraryId===null?libraries.length:childFolders.length):0)})}</p></div>
       <div className="heading-controls library-actions">
         <LibraryShortcuts base=""/>
-        {(searching || libraries.length > 0) && <Select label={t("Sort")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={(v)=>setSort(v as SortKey)}/>}
+        {(searching || libraries.length > 0) && <Select label={t("Sort")} value={sort} options={SORT_OPTIONS.map(option=>({...option,label:t(option.label)}))} onChange={(v)=>useUIStore.setState({librarySort:v as SortKey,...(v==='random'?{sortSeed:Math.floor(Math.random()*4294967296)}:{})})}/>}
         {(searching||explorer||folder !== null) && media.length > 0 && <Button className="play-all-btn" onPress={()=>playAll()}><Play weight="fill"/> {t("Play all")}</Button>}
       </div>
     </header>

@@ -54,6 +54,7 @@ function validateWatchSearch(input: Record<string, unknown>): WatchRouteSearch {
     folder: typeof input.folder === 'string' ? input.folder.slice(0, 4096) : undefined,
     exactFolder: input.exactFolder === true || input.exactFolder === '1' || input.exactFolder === 'true' || undefined,
     libraryId: Number.isSafeInteger(Number(input.libraryId)) && Number(input.libraryId)>0 ? Number(input.libraryId) : undefined,
+    seed: typeof input.seed==='number' && Number.isInteger(input.seed) && input.seed>=0 && input.seed<=4294967295 ? input.seed : undefined,
     sort: (['title', 'newest', 'oldest', 'year', 'duration', 'random'] as string[]).includes(String(input.sort ?? '')) ? input.sort as SortKey : undefined,
     search: typeof input.search === 'string' && input.search !== '' ? input.search.slice(0, 200) : undefined
   };

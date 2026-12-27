@@ -34,7 +34,7 @@ const MEDIA_TEXT = ['path', 'source_path', 'filename', 'title', 'sort_title', 'f
 const MEDIA_NULL_TEXT = ['series_title', 'video_codec', 'audio_codec', 'container', 'overview', 'genres', 'external_id'] as const;
 const MEDIA_NULL_NUMBER = ['season', 'episode', 'year', 'duration', 'width', 'height'] as const;
 const MEDIA_NUMBER = ['id', 'library_id', 'size', 'mtime', 'added_at', 'updated_at'] as const;
-const MEDIA_OPTIONAL = ['metadata_blocked', 'metadata_revision', 'progress_position', 'progress_updated_at', 'progress_duration', 'progress_completed', 'liked'] as const;
+const MEDIA_OPTIONAL = ['metadata_blocked', 'metadata_revision', 'progress_position', 'progress_updated_at', 'progress_duration', 'progress_completed', 'liked', 'liked_at'] as const;
 
 function check(value: unknown): asserts value { if (!value) throw new Error(INVALID); }
 function record(value: unknown, allowed?: readonly string[]): Record<string, unknown> {
