@@ -88,6 +88,40 @@ try {
       check(seekCount === seeksBeforeLoop + 1 && !failure, kind + ' can restart from zero after reaching the end');
       controller.abort(); media.removeAttribute('src'); media.load(); media.remove();
     }
+    if (qualityAvailable) {
+      // Exercise the WebRTC reader path in CI without a signaling server.
+      const {streamFragments}=await import('/src/browser-stream.ts');
+      const video=document.createElement('video'), controller=new AbortController(), starts=[];
+      let failure;
+      const url=streamFragments({
+        position:0, duration:60, signal:controller.signal, getElement:()=>video,
+        onSeek:()=>{ failure='unexpected source replacement'; }, onError:error=>{ failure=error.message; }
+      },start=>{
+        starts.push(start);
+        const reader=mod.prepareSharedQuality(file,360,start,false);
+        return {read:async()=>(await reader).read(),cancel:()=>void reader.then(value=>value.cancel(),()=>{})};
+      });
+      video.src=url;
+      const ready=async position=>{
+        await wait(()=>failure || (!video.seeking && video.readyState>=2 && Math.abs(video.currentTime-position)<.1),
+          'peer seek timeout at '+position);
+        if (failure) throw new Error(failure);
+      };
+      await ready(0);
+      let resets=0;
+      video.onemptied=()=>resets++;
+      video.currentTime=30;
+      await ready(30);
+      video.currentTime=20;
+      video.currentTime=10;
+      await ready(10);
+      check(starts.join(',')==='0,30,10' && !resets && video.paused && video.currentSrc===url,
+        'peer seeks keep one timeline and coalesce repeated skips');
+      video.currentTime=0;
+      await ready(0);
+      check(starts.at(-1)===0,'an intentional seek to zero still works');
+      controller.abort();video.removeAttribute('src');video.load();
+    }
     const cancelled = new AbortController(); cancelled.abort();
     let aborted = false;
     try { await mod.prepareBrowserQuality(file, 360, 2, undefined, { position: 0, duration: 60, signal: cancelled.signal, getElement: () => null, onError() {}, onSeek() {} }); }
