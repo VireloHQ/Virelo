@@ -110,6 +110,8 @@ node apps/web/scripts/bench-peer-quality.mjs --compare virelo-bench-results > vi
 
 [`audit-peer-quality.mjs`](../scripts/audit-peer-quality.mjs) はローカルの Wrangler と同じPC上の別ブラウザコンテキストを使う。390 px は画面幅のエミュレーション。1080p の合成素材を原画質の要求なしで480pに変換できること、音声、シーク、画質メニュー、共有解除などを確認する。転送チェックは再生を4×にしてバッファ末尾を待つ。バイト数にはチャンネル上のバイナリが入り、比較対象は元ファイルのサイズ。1×の開始時間、実機のバッファリング、モバイル回線、同時変換時のCPUは実機ベンチマークで測る。
 
+シークの回帰確認では、同じ監査を自動画質と `VIRELO_TEST_ORIGINAL=1` の原画質で実行する。390 px幅で一時停止中の30秒送り、10秒戻し、連打、読み込み途中の再シークを確認し、1280 px幅で再生中の送り・戻しも確認する。位置を移動している間に再生要素がリセットされず、ホストへ意図しない0秒の進捗を送らないことを検査する。画質切替などで再読み込みが必要な場合にも、読み込み中の操作を優先する。
+
 [PR #122](https://github.com/VireloHQ/Virelo/pull/122) の既存結果を使う短文。
 
 > In a local Edge test, Virelo streamed a synthetic 36-second 1080p clip at Auto 480p using 6.6 MB of binary WebRTC payload, about 82% smaller than the 37.1 MB source file. Protocol overhead excluded.

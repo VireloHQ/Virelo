@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the playhead and saved progress in place when seeking over WebRTC. Repeated skips now use the latest requested position without reloading the player for each jump.
+
 - Add an HTTPS HLS link directly to Live TV as one channel, without importing a channel list.
 
 - Keep playing videos, Shorts and Live TV in an in-app miniplayer when browsing. Queues keep advancing, and expanding the player restores the same playback.
