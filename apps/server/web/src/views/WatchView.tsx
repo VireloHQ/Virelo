@@ -43,7 +43,7 @@ export function WatchView() {
         liked: searchParams.favorites ? 1 : undefined, search: searchParams.search, folder: searchParams.folder, recursive: searchParams.exactFolder?0:1,
         libraryId: searchParams.libraryId, kind: seriesQueue ? 'series' : undefined,
         seriesTitle: seriesQueue ? searchParams.seriesTitle : undefined,
-        sort: searchParams.sort === 'random' ? 'title' : searchParams.sort, offset, limit
+        sort: searchParams.sort === 'random' && searchParams.seed===undefined ? 'title' : searchParams.sort, seed:searchParams.seed, offset, limit
       }));
       return seriesQueue ? sortSeriesEpisodes(source, searchParams.seriesTitle!, searchParams.libraryId!) : source;
     },
@@ -56,8 +56,8 @@ export function WatchView() {
     const retry = () => { if (searchParams.resumeSession) void resumeQ.refetch(); if (playlistId) void playlistQ.refetch(); else if (!searchParams.resumeSession) void queueQ.refetch(); };
     if (error && (!source || searchParams.resumeSession)) return <div className="watch-empty" role="alert"><h1>{t("Could not load queue")}</h1><p>{t(error.message)}</p><button onClick={retry}>{t("Try again")}</button></div>;
     if (!source || settingsQ.isPending || searchParams.resumeSession && (!resumeQ.isFetchedAfterMount || playlistId && !playlistQ.isFetchedAfterMount)) return <PageSkeleton kind="watch" queueLayout={queueLayout}/>;
-    return <QueuedWatch key={JSON.stringify([mediaId, searchParams.search, searchParams.folder, searchParams.exactFolder, searchParams.libraryId, searchParams.seriesTitle, searchParams.sort, searchParams.favorites, searchParams.playlistId, searchParams.resumeSession, restartPlaylist])}
-      source={source} initialId={Number(mediaId)} behavior={settingsQ.data?.queueBehavior ?? 'auto'} shuffle={searchParams.sort === 'random'}
+    return <QueuedWatch key={JSON.stringify([mediaId, searchParams.search, searchParams.folder, searchParams.exactFolder, searchParams.libraryId, searchParams.seriesTitle, searchParams.sort, searchParams.seed, searchParams.favorites, searchParams.playlistId, searchParams.resumeSession, restartPlaylist])}
+      source={source} initialId={Number(mediaId)} behavior={settingsQ.data?.queueBehavior ?? 'auto'} shuffle={searchParams.sort === 'random' && searchParams.seed===undefined}
       saved={resumeQ.data?.state} resumeKey={searchParams.resumeSession} queueResumePosition={settingsQ.data?.queueResumePosition ?? false} restartPlaylist={restartPlaylist}
       playlist={playlistId ? playlistQ.data : undefined} refreshError={error?.message} onRetry={retry}/>;
   }

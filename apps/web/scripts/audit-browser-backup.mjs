@@ -43,11 +43,16 @@ try {
     const second=await window.library.addLocalLibrary();
     localStorage.setItem('virelo.language.v1','en');
     localStorage.setItem('virelo.queue-layout','vertical');
+    const legacy=JSON.parse(await (await window.backup.exportBrowserData('library')).text());
+    if ('liked_at' in legacy.media[0]) throw new Error('Unknown favorite dates must be omitted');
+    await window.api.setLike(item.id,false);
+    await window.api.setLike(item.id,true);
     const json = await(await window.backup.exportBrowserData('library')).text();
     return {libraryId:library.id,secondLibraryId:second.id,mediaId:item.id,playlistId:playlist.id,json};
   });
   const parsed = JSON.parse(original.json);
   assert.equal(parsed.media[0].liked,1); assert.equal(parsed.libraries[0].label,'My collection');
+  assert.ok(Number.isSafeInteger(parsed.media[0].liked_at) && parsed.media[0].liked_at>0);
   assert.equal(parsed.libraries.length,2);assert.equal(parsed.libraries[0].path,parsed.libraries[1].path);
   assert.ok(!original.json.includes('blob:') && !original.json.includes('"handle"') && !original.json.includes('"thumbnail_path"'));
   await page.goto('https://virelo.riyo.me/app/watch/'+original.mediaId+'?queue=true');
@@ -69,6 +74,7 @@ try {
   await page.getByRole('heading',{name:'Export / Import',exact:true}).waitFor(); await loadTools(page);
   const restored = await page.evaluate(async()=>({media:await window.library.listStoredMedia(),libraries:await window.library.listLocalLibraries(),playlists:await window.api.playlists(),layout:localStorage.getItem('virelo.queue-layout')}));
   assert.equal(restored.media[0].id,original.mediaId); assert.equal(restored.media[0].liked,1);
+  assert.equal(restored.media[0].liked_at,parsed.media[0].liked_at);
   assert.equal(restored.media[0].progress_position,.2); assert.equal(restored.media[0].title,'Saved title');
   assert.equal(restored.libraries[0].connected,false); assert.equal(restored.libraries[0].label,'My collection');
   assert.equal(restored.playlists[0].id,original.playlistId); assert.equal(restored.layout,'vertical');

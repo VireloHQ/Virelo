@@ -12,7 +12,7 @@ export function patchFavoriteData(data: unknown, id: number, liked: boolean): un
 
 export function updateHomeFavorites(home: HomeData, item: MediaItem, liked: boolean): HomeData {
   const favorites = home.favorites.filter(value => value.id !== item.id);
-  if (liked) favorites.unshift({ ...item, liked: 1 });
+  if (liked && !home.hiddenLibraryIds?.includes(item.library_id)) favorites.unshift({ ...item, liked: 1 });
   return { ...home, favorites: favorites.slice(0, 24) };
 }
 

@@ -2,7 +2,7 @@
 export interface HomeMedia {
   id:number; library_id:number; title:string; kind:string; series_title:string|null;
   season:number|null; episode:number|null; duration:number|null; width:number|null; height:number|null;
-  genres:string|null; added_at:number; updated_at:number; liked?:number;
+  genres:string|null; added_at:number; updated_at:number; liked?:number; liked_at?:number|null;
   progress_position?:number; progress_duration?:number; progress_completed?:number; progress_updated_at?:number;
 }
 export function mediaGenres(value:string|null):string[] {
@@ -81,7 +81,7 @@ export function buildHome<T extends HomeMedia>(items:T[],now=Date.now()) {
     recent,
     continueWatching:uniqueTitles(items.filter(item=>(item.progress_position||0)>10&&!completed(item))
       .sort((a,b)=>(b.progress_updated_at??b.updated_at)-(a.progress_updated_at??a.updated_at)),20),
-    favorites:newest.filter(item=>item.liked).slice(0,24),
+    favorites:newest.filter(item=>item.liked).sort((a,b)=>(b.liked_at??0)-(a.liked_at??0)).slice(0,24),
     movies,
     series:shows.slice(0,24),
     nextEpisodes:nextEpisodes.slice(0,12),

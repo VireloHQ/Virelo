@@ -66,10 +66,10 @@ export function AppNavigation({base,notifications,account}:{base:''|'/app';notif
   const header = useNavigationLayout(s=>s.header);
   const homeFilter = useUIStore(s=>s.homeFilter);
   const setHomeFilter = useUIStore(s=>s.setHomeFilter);
-  const search = useUIStore((s)=>s.search);
-  const setSearch = useUIStore((s)=>s.setSearch);
-  const searchOpen = useUIStore((s)=>s.mobileSearchOpen);
-  const setMobileSearchOpen = useUIStore((s)=>s.setMobileSearchOpen);
+  const search = useUIStore((s)=>isFavorites?s.favoriteSearch:s.search);
+  const setSearch = useUIStore((s)=>isFavorites?s.setFavoriteSearch:s.setSearch);
+  const searchOpen = useUIStore((s)=>isFavorites?s.favoriteSearchOpen:s.mobileSearchOpen);
+  const setMobileSearchOpen = useUIStore((s)=>isFavorites?s.setFavoriteSearchOpen:s.setMobileSearchOpen);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchToggleRef = useRef<HTMLButtonElement>(null);
   const [animateSearch,setAnimateSearch] = useState(false);

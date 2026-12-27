@@ -247,6 +247,12 @@ impl Library {
             WHEN NEW.bytes<>OLD.bytes OR NEW.modified<>OLD.modified BEGIN DELETE FROM covers WHERE id=NEW.id; END;
           CREATE TABLE IF NOT EXISTS playlists(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,revision INTEGER NOT NULL DEFAULT 1);
           CREATE TABLE IF NOT EXISTS members(list_id INTEGER REFERENCES playlists ON DELETE CASCADE,video_id INTEGER REFERENCES videos ON DELETE CASCADE,PRIMARY KEY(list_id,video_id));").map_err(err)?;
+        let has_liked_at: bool = db
+            .query_row("SELECT EXISTS(SELECT 1 FROM pragma_table_info('videos') WHERE name='liked_at')", [], |r| r.get(0))
+            .map_err(err)?;
+        if !has_liked_at {
+            db.execute("ALTER TABLE videos ADD COLUMN liked_at INTEGER", []).map_err(err)?;
+        }
         Ok(Self {
             conn: Mutex::new(db),
             session: Mutex::new(Session {
@@ -662,6 +668,8 @@ impl Library {
             (Some("played"), _) => "v.played DESC".into(),
             // IDs are assigned on the first import and survive rescans.
             (Some("added"), _) => "v.id DESC".into(),
+            (Some("oldest"), _) if filter.kind.as_deref() == Some("favorites") => "v.liked_at, v.modified".into(),
+            (Some("newest"), _) if filter.kind.as_deref() == Some("favorites") => "v.liked_at DESC, v.modified DESC, v.id DESC".into(),
             (Some("oldest"), _) => "v.modified".into(),
             _ => "v.modified DESC".into(),
         };
@@ -809,7 +817,10 @@ impl Library {
     pub fn favorite(&self, id: i64, liked: bool) -> Result<()> {
         if self
             .db()?
-            .execute("UPDATE videos SET liked=? WHERE id=?", params![liked, id])
+            .execute(
+                "UPDATE videos SET liked=?1, liked_at=CASE WHEN NOT ?1 THEN NULL WHEN liked=1 THEN liked_at ELSE ?2 END WHERE id=?3",
+                params![liked, now(), id],
+            )
             .map_err(err)?
             == 0
         {

@@ -34,7 +34,7 @@ const MEDIA_TEXT = ['path', 'source_path', 'filename', 'title', 'sort_title', 'f
 const MEDIA_NULL_TEXT = ['series_title', 'video_codec', 'audio_codec', 'container', 'overview', 'genres', 'external_id'] as const;
 const MEDIA_NULL_NUMBER = ['season', 'episode', 'year', 'duration', 'width', 'height'] as const;
 const MEDIA_NUMBER = ['id', 'library_id', 'size', 'mtime', 'added_at', 'updated_at'] as const;
-const MEDIA_OPTIONAL = ['metadata_blocked', 'metadata_revision', 'progress_position', 'progress_updated_at', 'progress_duration', 'progress_completed', 'liked'] as const;
+const MEDIA_OPTIONAL = ['metadata_blocked', 'metadata_revision', 'progress_position', 'progress_updated_at', 'progress_duration', 'progress_completed', 'liked', 'liked_at'] as const;
 
 function check(value: unknown): asserts value { if (!value) throw new Error(INVALID); }
 function record(value: unknown, allowed?: readonly string[]): Record<string, unknown> {
@@ -219,7 +219,7 @@ export async function exportBrowserData(kind: BackupKind): Promise<Blob> {
           preferences: readPreferences(),
           libraries: libraries.map(row => ({ id: row.id, label: row.label, path: row.path, created_at: row.created_at, persistent: false, folderLabels: row.folderLabels ?? {}, ...(row.hideInShorts===true?{hideInShorts:true}:{}) })),
           media: items.map(row => Object.fromEntries([...MEDIA_TEXT, ...MEDIA_NULL_TEXT, ...MEDIA_NULL_NUMBER, ...MEDIA_NUMBER, ...MEDIA_OPTIONAL, 'kind', 'audio_loudness']
-            .filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]))),
+            .filter(key => Object.hasOwn(row, key) && row[key] !== undefined).map(key => [key, row[key]]))),
           playlists: playlists.map(row => ({ id: row.id, name: row.name, revision: row.revision, mediaIds: row.mediaIds, createdAt: row.createdAt, updatedAt: row.updatedAt })) }));
       } catch (error) { reject(error); }
     };

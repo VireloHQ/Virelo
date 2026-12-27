@@ -93,8 +93,8 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       if (!valid()) return;
       if (change.id!==undefined && !allowed(change.id)) return;
       if (change.libraryId!==undefined && !libraryAllowed(change.libraryId)) return;
-      const {id,liked,progress,libraryId,field,hidden,queue,policy,appearance}=change;
-      send({type:'collection-change',id,liked,progress,libraryId,field,hidden,queue,policy,appearance});
+      const {id,liked,likedAt,progress,libraryId,field,hidden,queue,policy,appearance}=change;
+      send({type:'collection-change',id,liked,likedAt,progress,libraryId,field,hidden,queue,policy,appearance});
     }).catch(close);
   };
   dc.addEventListener('close',()=>window.removeEventListener('virelo-collection',changed));

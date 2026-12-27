@@ -23,10 +23,10 @@ export type CollectionCommand =
   | {op:'get'; id:number}
   | {op:'write'; id?:number; body:Parameters<typeof mutatePlaylist>[1]; remove:boolean};
 
-export type CollectionResult = {id?:number;appearance?:Appearance;queues?:QueueSession[];rows:(StoredPlaylist & {count:number;hidden:number})[];liveTv?:TvResult};
+export type CollectionResult = {id?:number;likedAt?:number;appearance?:Appearance;queues?:QueueSession[];rows:(StoredPlaylist & {count:number;hidden:number})[];liveTv?:TvResult};
 export type CollectionRequest = (command:CollectionCommand)=>Promise<CollectionResult>;
 export type CollectionChange = {
-  owner:string; id?:number; liked?:boolean; progress?:SharedProgress;
+  owner:string; id?:number; liked?:boolean; likedAt?:number; progress?:SharedProgress;
   appearance?:boolean; policy?:PlaybackPolicy; libraryId?:number; field?:VisibilityField; hidden?:boolean; queue?:boolean;
 };
 
@@ -74,6 +74,7 @@ export async function accountSnapshot(account:Account) {
       const item=byId.get(id), library=folders.get(libraryId);
       return {
         // The first guest store format represented a favorite by its key.
+        likedAt:item?.liked_at??undefined,
         liked:Boolean(item?.liked ?? (item && account.name!=='admin')),
         hideOnHome:!!library?.hideOnHome,
         hideInShorts:excluded.has(libraryId),
@@ -210,7 +211,8 @@ export async function handleCollection(account:Account,command:CollectionCommand
     change.progress={position,duration,updatedAt,completed};
   } else if (command.op==='like') {
     if (typeof command.liked!=='boolean' || !allowed(command.id)) throw new Error('Video not found.');
-    await patchRow(scope,'media',command.id,{liked:Number(command.liked),updated_at:Date.now()},()=>allowed(command.id),admin);
+    change.likedAt=command.liked ? Date.now() : undefined;
+    await patchRow(scope,'media',command.id,{liked:Number(command.liked),liked_at:change.likedAt,updated_at:Date.now()},()=>allowed(command.id),admin);
     change.id=command.id;
     change.liked=command.liked;
   } else if (command.op==='write' && typeof command.remove==='boolean' && command.body &&
@@ -219,5 +221,5 @@ export async function handleCollection(account:Account,command:CollectionCommand
   } else throw new Error('Could not save the playlist.');
   window.dispatchEvent(new CustomEvent('virelo-collection',{detail:change}));
   if (admin) window.dispatchEvent(new CustomEvent('virelo-collection-refresh',{detail:change}));
-  return {id,rows:[]};
+  return {id,rows:[],likedAt:change.likedAt};
 }

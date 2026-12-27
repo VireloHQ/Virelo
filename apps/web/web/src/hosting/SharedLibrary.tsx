@@ -70,7 +70,10 @@ export default function SharedLibrary({children}:{children:ReactNode}) {
           if (disposed) return;
           const {id,liked,progress,libraryId,field,hidden}=change;
           if (id!==undefined) await updateStoredMedia(id,item=>{
-            if (typeof liked==='boolean') item.liked=Number(liked);
+            if (typeof liked==='boolean') {
+              item.liked=Number(liked);
+              item.liked_at=liked ? change.likedAt : undefined;
+            }
             if (progress) {
               item.progress_position=progress.position;
               item.progress_duration=progress.duration;
