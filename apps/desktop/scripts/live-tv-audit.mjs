@@ -83,8 +83,9 @@ export async function auditLiveTv(page, root) {
   await waitPlaying();
   assert.equal(await video.evaluate(node => node.volume), 0.01);
   await video.hover();
-  await tv.getByRole('button', { name: 'Volume', exact: true }).click();
-  await tv.getByRole('dialog', { name: 'Volume', exact: true }).getByRole('button', { name: 'Mute', exact: true }).click();
+  await tv.getByRole('button', { name: 'Volume', exact: true }).press('Enter');
+  await tv.getByRole('dialog', { name: 'Volume', exact: true }).getByRole('button', { name: 'Mute', exact: true }).press('Space');
+  await frame.waitForFunction(node => node.muted, original);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('virelo-playback-volume:v1')).muted);
   await page.keyboard.press('Escape');
   console.log('PASS local 1% volume reaches Live TV and mute returns to the local player');
