@@ -41,7 +41,7 @@ jobs:
             target: windows-x64
           - os: ubuntu-24.04
             target: linux-x64
-          - os: macos-26
+          - os: macos-15
             target: macos-arm64
             arch: arm64
           - os: macos-26-intel
