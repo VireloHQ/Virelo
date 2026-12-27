@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CompactPlayer } from './CompactPlayer';
 import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
+import { fileLocationAction } from './file-location';
 import { frameWithAspect, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
 import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
@@ -63,6 +64,7 @@ type Props = {
   shuffleShorts?: boolean;
   onSaveQueue?: (ids: number[]) => void;
   onSaveOrder?: (ids: number[]) => void;
+  onOpenFileLocation?: (id: number) => void;
   playAll?: boolean;
   viewer?: FullPlayback;
   items: Video[];
@@ -124,6 +126,7 @@ export function Player({
   shuffleShorts = false,
   onSaveQueue,
   onSaveOrder,
+  onOpenFileLocation,
   playAll,
   items,
   start,
@@ -1084,6 +1087,7 @@ export function Player({
     />
   );
   const title = msg('Video information');
+  const fileActions = (id: number) => onOpenFileLocation ? [fileLocationAction(id, onOpenFileLocation)] : [];
   return (
     <div
       className={
@@ -1271,11 +1275,13 @@ export function Player({
           onFavorite={onToggleLike}
           onPlay={() => action('pause', false)}
           onDetails={() => setPane('info')}
-          extra={
+          playbackActions={[]}
+          collectionActions={
             addToPlaylist
               ? [{ label: msg('Add to playlist'), icon: <ListPlus />, action: () => addToPlaylist(item) }]
               : []
           }
+          extra={fileActions(item.id)}
         />
       )}
       {actions && (!shorts || item.id <= 0) && (
@@ -1291,6 +1297,8 @@ export function Player({
           repeat={repeat}
           changeRepeat={changeRepeat}
           settings={settings(true)}
+          displayFirst
+          extra={fileActions(item.id)}
           pip={pip}
           togglePip={togglePip}
           fullscreenAction={fullscreenAction}
@@ -1310,6 +1318,7 @@ export function Player({
           onRepeatChange={changeRepeat}
           onSelect={i => choose(queue.ids[i])}
           onEdit={setQueue}
+          itemMenuActions={onOpenFileLocation ? fileActions : undefined}
           menuActions={[
             ...(onSaveQueue
               ? [

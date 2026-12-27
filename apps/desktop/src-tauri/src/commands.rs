@@ -357,9 +357,16 @@ pub fn open_about_link(win: WebviewWindow, app: State<'_, App>, link: String) ->
 #[tauri::command]
 pub fn reveal(win: WebviewWindow, app: State<'_, App>, id: i64) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
-    win.opener()
-        .reveal_item_in_dir(app.library.file(id)?)
-        .map_err(|_| "missing".into())
+    let file = app.library.file(id)?;
+    let opener = win.opener();
+    let result = opener.reveal_item_in_dir(&file);
+    #[cfg(target_os = "linux")]
+    let result = result.or_else(|error| match file.parent() {
+        // Some desktop environments can open folders but don't provide a file-selection service.
+        Some(parent) => opener.open_path(visible(parent), None::<&str>),
+        None => Err(error),
+    });
+    result.map_err(|_| "file-location-unavailable".into())
 }
 #[tauri::command]
 pub async fn open_defaults(win: WebviewWindow, app: State<'_, App>) -> Result<()> {

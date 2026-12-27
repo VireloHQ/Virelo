@@ -37,6 +37,7 @@ interface PlaybackQueueProps {
   headerActions?: ReactNode;
   heading?: ReactNode;
   menuActions?: PlayerAction[];
+  itemMenuActions?: (id: number) => PlayerAction[];
   feedback?: ReactNode;
 }
 const reducedQuery = () => window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -45,7 +46,7 @@ const subscribeMotion = (notify: () => void) => {
   return () => query.removeEventListener('change', notify);
 };
 
-export function PlaybackQueue({ items, activeIndex, repeatMode, onRepeatChange, onSelect, state, onEdit, editing = false, headerActions, heading, menuActions = [], feedback }: PlaybackQueueProps) {
+export function PlaybackQueue({ items, activeIndex, repeatMode, onRepeatChange, onSelect, state, onEdit, editing = false, headerActions, heading, menuActions = [], itemMenuActions, feedback }: PlaybackQueueProps) {
   useLocale();
   const { layout: savedLayout, setLayout } = useQueueLayout();
   const layout = editing ? 'vertical' : savedLayout;
@@ -110,6 +111,7 @@ export function PlaybackQueue({ items, activeIndex, repeatMode, onRepeatChange, 
     ...(!editing ? [{ label: t("Play next"), icon: <SkipForward/>, disabled: menuIndex === activeIndex || menuIndex === activeIndex + 1, action: () => onEdit(queue => playQueueItemNext(queue, menuItem.id)) } satisfies PlayerAction] : []),
     { label: t("Move earlier"), icon: <ArrowUp/>, disabled: menuIndex === 0, action: () => onEdit(queue => moveQueueItem(queue, menuItem.id, menuIndex - 1)) },
     { label: t("Move later"), icon: <ArrowDown/>, disabled: menuIndex === items.length - 1, action: () => onEdit(queue => moveQueueItem(queue, menuItem.id, menuIndex + 1)) },
+    ...(itemMenuActions?.(menuItem.id) ?? []),
     { label: editing ? 'Remove from playlist' : menuIndex === activeIndex ? (menuIndex < items.length - 1 ? 'Remove and play next' : 'Remove and play previous') : 'Remove from queue', icon: <X/>, disabled: !editing && items.length <= 1,
       action: () => { onEdit(queue => removeQueueItem(queue, menuItem.id, editing)); focusList(); } }
   ];

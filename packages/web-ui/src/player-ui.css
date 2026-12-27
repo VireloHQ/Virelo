@@ -40,6 +40,7 @@
 .player-action-menu[data-panel-side="left"] .player-action-menu-caret { rotate:180deg; }
 .player-action-menu[data-panel-side="bottom"] .player-action-menu-caret { rotate:90deg; }
 .player-action-menu-content > button[aria-expanded="true"] { background:var(--control-hover); }
+.player-action-menu-divider { height:1px; margin:4px; background:rgba(255,255,255,.12); }
 .player-action-menu-content>button,.player-action-menu-content>.video-settings>button { width:100%; min-height:44px; display:flex; align-items:center; gap:10px; border:0; border-radius:4px; padding:8px 10px; background:transparent; color:inherit; text-align:left; font-size:13px; cursor:pointer; }
 .player-action-menu-content :is(button:hover,button[aria-checked="true"],button[aria-expanded="true"]) { background:rgba(255,255,255,.08); }
 .player-action-menu-content button:focus-visible { outline:2px solid var(--color-focus); outline-offset:-2px; }

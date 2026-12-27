@@ -29,6 +29,7 @@ import {
 } from '@phosphor-icons/react';
 import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
+import { fileLocationAction } from './file-location';
 import { useDesktopUpdates } from './useDesktopUpdates';
 import { version } from '../../package.json';
 import { closeToTray, configureTray } from './integration';
@@ -307,6 +308,9 @@ export function App() {
     },
     [inform]
   );
+  function openFileLocation(id: number) {
+    void invoke('reveal', { id }).catch(fail);
+  }
   function updateAppearance(value: Appearance) {
     setLook(value);
     localStorage.setItem('virelo.desktop.appearance', JSON.stringify(value));
@@ -1252,6 +1256,7 @@ export function App() {
             shorts={showing.shorts}
             shuffleShorts={showing.shuffleShorts}
             addToPlaylist={!showing.viewer ? video => setDialog({ kind: 'pick', video }) : undefined}
+            onOpenFileLocation={showing.viewer ? undefined : openFileLocation}
             navigationTarget={windowNavigation}
             playlistName={showing.sourcePlaylist === active?.id ? active?.name : undefined}
             onSaveQueue={
@@ -1353,7 +1358,7 @@ export function App() {
               </button>
             </div>
           )}
-          extra={[
+          playbackActions={[
             {
               label: msg('Play from beginning'),
               icon: <PlayCircle />,
@@ -1366,7 +1371,10 @@ export function App() {
                 const queue = context.items.filter(canShowInShorts);
                 playShorts(queue, queue.findIndex(video => video.id === context.video.id));
               }
-            }] : []),
+            }] : [])
+          ]}
+          extra={[
+            fileLocationAction(context.video.id, openFileLocation),
             ...(active
               ? [
                   {
@@ -1375,12 +1383,7 @@ export function App() {
                     action: () => edit('remove', active, undefined, [context.video.id])
                   }
                 ]
-              : []),
-            {
-              label: msg('Show in folder'),
-              icon: <FolderOpen />,
-              action: () => void invoke('reveal', { id: context.video.id }).catch(fail)
-            }
+              : [])
           ]}
         />
       )}
