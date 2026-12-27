@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, writeFile, access } from 'node:fs/promises';
+import { access, copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -15,16 +15,19 @@ const target = { linux: { x64: 'linux-x64' }, darwin: { arm64: 'macos-arm64', x6
 assert.ok(target && target === process.env.UPDATE_TARGET, 'Candidate must match the runner');
 const linux = process.platform === 'linux';
 const ext = linux ? 'deb' : 'dmg';
-const { identifier, version } = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
+const { identifier, version: sourceVersion } = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));
 assert.match(identifier, /^dev\.virelo\.desktop$/);
-assert.match(version, /^\d+\.\d+\.\d+$/);
 const prior = '0.1.1'; // Last public package. Use its installation and add the updater to the test process.
+const assets = resolve(process.env.UPDATE_ASSETS);
+const [candidateName] = (await readdir(assets)).filter(file => file.endsWith('-' + target + '.' + ext));
+const version = candidateName?.match(/^Virelo-(\d+\.\d+\.\d+)-/)?.[1];
+assert.ok(version === sourceVersion || version === prior, 'Use the current candidate or a rehearsal of the published package');
+const bootstrapVersion = version === prior ? '0.1.0' : prior;
 const name = (v) => 'Virelo-' + v + '-' + target + '.' + ext;
-assert.notEqual(version, prior);
 const manifest = Buffer.from(process.env.UPDATE_MANIFEST ?? '', 'base64');
 const signature = Buffer.from(process.env.UPDATE_SIGNATURE ?? '', 'base64');
 assert.ok(manifest.length > 0 && manifest.length <= 65536 && signature.length > 0 && signature.length <= 65536);
-const candidate = join(resolve(process.env.UPDATE_ASSETS), name(version));
+const candidate = join(assets, name(version));
 const root = await mkdtemp(join(tmpdir(), 'virelo-upgrade-'));
 const archive = join(root, name(prior));
 const releasePath = '/download/desktop-v' + version + '/';
@@ -153,9 +156,9 @@ async function prepareBootstrap(origin) {
       'fn main() {'
     ].join('\n'))
     .replace('update::install_desktop_update,', 'update::install_desktop_update,\n            record_audit_approval,'));
-  await patch('package.json', source => source.replace('"version": "' + version + '"', '"version": "' + prior + '"'));
+  await patch('package.json', source => source.replace('"version": "' + sourceVersion + '"', '"version": "' + bootstrapVersion + '"'));
   await run('npm', ['run', 'build'], { env });
-  const config = JSON.stringify({ version: prior });
+  const config = JSON.stringify({ version: bootstrapVersion });
   await run('cargo', ['build', '--locked', '--features', 'custom-protocol', '--manifest-path', 'src-tauri/Cargo.toml'],
     { env: { ...env, TAURI_CONFIG: config } });
   return resolve(process.env.CARGO_TARGET_DIR ?? 'src-tauri/target', 'debug', 'virelo-desktop');
