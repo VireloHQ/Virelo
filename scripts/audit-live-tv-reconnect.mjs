@@ -106,6 +106,9 @@ try {
       return bBlocked&&sessions.get(id)===1?route.fulfill({json:{policyBlock:'dns-blocked'}}):route.continue();
     });
   }
+  await page.addInitScript(() => {
+    if (window === top) localStorage.setItem('virelo-playback-volume:v1', JSON.stringify({ volume: .01, muted: false }));
+  });
   await page.goto(base+(web?'/app':'')+'/live-tv');
   const screen = web ? page.frameLocator('.live-tv-frame') : page;
   await screen.locator('.content-heading').getByRole('button',{name:'Add playlist',exact:true}).click();
@@ -141,6 +144,12 @@ try {
   await a.click();
   await waitForPlayback();
   await screen.getByRole('button',{name:'Check Studio A: Playing',exact:true}).waitFor();
+  assert.equal(await video.evaluate(element => element.volume), .01, 'Live TV starts at the saved 1% volume');
+  await video.hover();
+  await screen.locator('.live-tv-player').getByRole('button', {name:'Volume',exact:true}).click();
+  await screen.getByRole('dialog',{name:'Volume',exact:true}).getByRole('button',{name:'Mute',exact:true}).click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('virelo-playback-volume:v1')).muted);
+  await page.keyboard.press('Escape');
   const originalVideo = await video.elementHandle();
   assert.ok(originalVideo);
   const firstSession = sessions.keys().next().value;
@@ -149,6 +158,7 @@ try {
   aDown = false;
   await retrying.waitFor({state:'hidden'});
   await waitForPlayback();
+  assert.ok(await video.evaluate(element => element.muted && element.volume === .01), 'Live TV keeps volume and mute after reconnect');
   assert.ok(await video.evaluate((element,previous)=>element===previous,originalVideo),'reconnect retains the player');
   if (!web) {
     assert.equal(sessions.size,2,'reconnection acquires a fresh relay session');

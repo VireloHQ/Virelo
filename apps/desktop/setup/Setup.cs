@@ -35,6 +35,42 @@ internal sealed class SetupWizard
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--update")
+        {
+            int parentId;
+            string current = WindowsInstaller.CurrentDirectory();
+            if (current == null || !Int32.TryParse(args[1], out parentId) || parentId <= 0) return 2;
+            try
+            {
+                Process parent = null;
+                try { parent = Process.GetProcessById(parentId); }
+                catch (ArgumentException) { /* The player has already exited. */ }
+                if (parent != null)
+                {
+                    using (parent)
+                    {
+                        try
+                        {
+                            if (!parent.HasExited && !String.Equals(parent.ProcessName, "virelo-desktop",
+                                StringComparison.OrdinalIgnoreCase)) return 2;
+                        }
+                        catch (InvalidOperationException) { /* Exited while checking. */ }
+                        if (!parent.WaitForExit(60000)) return 1;
+                    }
+                }
+                var installed = WindowsInstaller.Install(current, new WindowsInstaller.Preferences(current));
+                Process.Start(new ProcessStartInfo(installed) { UseShellExecute = true });
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine(error.Message);
+                var recovery = new Application();
+                var wizard = new SetupWizard();
+                wizard.SetError("failed");
+                return recovery.Run(wizard.window);
+            }
+        }
         if (args.Length != 0)
         {
             if ((args.Length != 1 && args.Length != 3) || args[0] != "--silent" ||

@@ -24,7 +24,8 @@ import { defaultSidebar, sidebarEntries, type SidebarPreferences } from './sideb
 import { invoke } from './bridge';
 import './servers.css';
 import { CONTROLLER_STYLES, type Appearance } from '../../../server/src/appearance';
-import aboutIcon from '../../../server/web/public/virelo-icon-180.png';
+import aboutIcon from '../../../server/web/public/virelo-icon-512.png';
+import type { useDesktopUpdates } from './useDesktopUpdates';
 import { version } from '../../package.json';
 
 const platform = navigator.userAgent.includes('Windows')
@@ -34,6 +35,7 @@ const platform = navigator.userAgent.includes('Windows')
     : 'linux';
 type Props = {
   initialSection: string;
+  updates: ReturnType<typeof useDesktopUpdates>;
   folders: Folder[];
   add: () => void;
   remove: (folder: Folder) => void;
@@ -53,16 +55,18 @@ function Toggle({
   label,
   value,
   disabled,
-  change
+  change,
+  description
 }: {
   label: string;
   value: boolean;
   disabled?: boolean;
+  description?: string;
   change: (value: boolean) => void;
 }) {
   return (
     <div className="pref-line">
-      <span>{label}</span>
+      <span>{label}{description && <small className="pref-description">{description}</small>}</span>
       <Switch aria-label={label} isSelected={value} isDisabled={disabled} onChange={change}>
         <Switch.Content>
           <Switch.Control>
@@ -181,43 +185,38 @@ function FolderSettings({
   );
 }
 
-function DesktopUpdates() {
-  const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<{tag: string; version: string} | null>();
-  const [failed, setFailed] = useState(false);
-  async function check() {
-    setChecking(true);
-    setFailed(false);
-    try {
-      setResult(await invoke<{tag: string; version: string} | null>('check_desktop_update'));
-    } catch {
-      setFailed(true);
-    } finally {
-      setChecking(false);
-    }
-  }
+function DesktopUpdates({ updates, error }: Pick<Props, 'updates' | 'error'>) {
+  const { automatic, toggle, available, checking, installing, percent, failure } = updates;
+  const busy = checking || installing;
   return (
     <section className="desktop-update-settings" aria-labelledby="desktop-update-heading">
       <h3 id="desktop-update-heading">{msg('Updates')}</h3>
       <p>Virelo Desktop {version}</p>
+      <Toggle label={msg('Automatically check for updates')} value={automatic} change={toggle}
+        description={msg('Virelo checks GitHub daily. Downloads start only with your approval.')} />
       <div className="actions">
-        <Button variant="secondary" isPending={checking} isDisabled={checking} onPress={() => void check()}>
+        {available && <Button isDisabled={busy} isPending={installing} onPress={() => void updates.install()}>
+          {msg('Install and restart')}
+        </Button>}
+        <Button variant="secondary" isPending={checking} isDisabled={busy} onPress={() => void updates.check()}>
           {msg('Check for updates')}
         </Button>
-        {result && !failed && (
-          <Button variant="secondary" onPress={() => {
-            void invoke('open_desktop_release', { tag: result.tag }).catch(() => setFailed(true));
-          }}>{msg('Open release page')}</Button>
-        )}
+        {available && <Button variant="secondary" onPress={() => {
+          void invoke('open_desktop_release', { tag: available.tag }).catch(error);
+        }}>{msg('Open release page')}</Button>}
       </div>
-      {failed ? <p role="alert">{msg('Unable to check for updates.')}</p> :
-        result !== undefined && <p role="status">{result ? msg('Update available') + ' · ' + result.version : msg('No newer release found.')}</p>}
+      {failure ? <p role="alert">{msg(failure)}</p> :
+        <p role="status">{percent === 100 ? msg('Installing update…') :
+          percent !== undefined ? msg('Downloading and verifying…') + ' ' + percent + '%' :
+          available ? msg('Update available') + ' · ' + available.version :
+          available === null ? msg('No newer release found.') : null}</p>}
     </section>
   );
 }
 
 export function Preferences({
   initialSection,
+  updates,
   folders,
   add,
   remove,
@@ -256,6 +255,11 @@ export function Preferences({
     settingsItems.about
   ].map(s => ({ ...s, group: undefined, description: '' }));
   const [section, setSection] = useState(initialSection);
+  useEffect(() => {
+    if (initialSection === 'about') {
+      document.getElementById('desktop-update-heading')?.closest('section')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [initialSection]);
   const customizedSidebar = !sidebar.showFolders ||
     sidebar.items.some((item, index) => !item.visible || item.id !== defaultSidebar.items[index]?.id);
   const [hex, setHex] = useState(appearance.accentColor);
@@ -290,7 +294,7 @@ export function Preferences({
               >
                 Virelo Desktop · AGPL-3.0-only · Tauri · libmpv · FFmpeg
               </AboutSettings>
-              <DesktopUpdates />
+              <DesktopUpdates updates={updates} error={error} />
               </>
             )}
             {section === 'appearance' && (
@@ -433,7 +437,8 @@ export function Preferences({
                   />
                 </div>
                 <Toggle
-                  label={msg('Resume watched positions during autoplay')}
+                  label={msg('Resume videos when switching queue items')}
+                  description={msg("Use the saved position when the queue advances or you switch videos. Turn off to start each video at 0:00.")}
                   value={resume}
                   change={v => {
                     setResume(v);

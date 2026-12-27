@@ -207,8 +207,9 @@ export function streamFragments(options:BrowserStreamOptions,input:FragmentReade
         if (source.readyState === 'open' && !buffer.updating) source.endOfStream();
         return;
       }
-      // Bound conversion work and decoded buffering while paused or viewing a long file.
-      while (current() && start + through - (element?.currentTime ?? start) > 12) await wait();
+      // The media clock stays at zero until the first fragments supply metadata.
+      // Count only the converted time ahead of this window, never the skipped prefix.
+      while (current() && start + through - Math.max(start, element?.currentTime ?? start) > 12) await wait();
     }
   };
   function startPump(active:FragmentReader) {

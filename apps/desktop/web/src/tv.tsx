@@ -1,3 +1,5 @@
+import { readPlaybackVolume, savePlaybackVolume, subscribePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
+import { tvVolume } from './tv-volume';
 import { createRoot } from 'react-dom/client';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -25,12 +27,28 @@ function send(type: string, data = {}) {
 }
 
 function Tv() {
+  const [initialized, setInitialized] = useState(false);
   const [look, setLook] = useState(() => normalizeAppearance({}));
   const [minimized, setMinimized] = useState(false);
 
   useEffect(() => {
+    let applying = false;
+    let connected = false;
+    const unsubscribe = subscribePlaybackVolume(() => {
+      if (connected && !applying) send('volume', { playback: readPlaybackVolume() });
+    });
     function receive(event: MessageEvent) {
       if (event.source !== parent || event.data?.type !== 'virelo:tv-view') return;
+      const preference = tvVolume(event.data.playback);
+      if (!preference) return;
+      applying = true;
+      try {
+        savePlaybackVolume(preference);
+      } finally {
+        applying = false;
+      }
+      connected = true;
+      setInitialized(true);
       const { appearance, minimized, locale } = event.data;
       setMinimized(minimized === true);
       const lang = languages.find(l => l.value === locale);
@@ -46,6 +64,7 @@ function Tv() {
     document.addEventListener('pointerover', enter, true);
     send('ready');
     return () => {
+      unsubscribe();
       window.removeEventListener('message', receive);
       document.removeEventListener('pointerover', enter, true);
     };
@@ -149,7 +168,7 @@ function Tv() {
       >
         <div className="app-shell tv-shell live-tv-embed">
           <div className="playback-dock" data-minimized={minimized || undefined}>
-            <LiveTv service={localLiveTv} />
+            {initialized && <LiveTv service={localLiveTv} />}
           </div>
         </div>
       </PlaybackDockContext.Provider>

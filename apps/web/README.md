@@ -173,14 +173,14 @@ use the arrow, Home and End keys to seek without opening the full player.
 After reaching the end, the preview restarts from the beginning, not a short
 section around a saved watch position.
 
-**Settings → Playback → Resume watched positions during autoplay** controls
-whether automatic queue advancement restores each video's saved position or
-starts from zero. If no preference is saved, it is off, so automatic next starts
-from zero. Existing saved choices are preserved. Manually selecting a video or choosing
-Continue watching still restores the saved position.
+**Settings → Playback → Resume videos when switching queue items** controls playback when switching items in a queue. By default, the next
+video starts at 0:00 whether you use Next, Previous, choose a queue item or
+let playback advance automatically. Turn it on to resume each video's saved
+position. Opening a video directly or using **Continue watching** still
+restores its saved position.
 
 A saved playlist's **Play all** starts a fresh run: every video starts from
-the beginning, even when queue autoplay resume is enabled. You can still
+the beginning, even when queue resume is enabled. You can still
 resume that run later through **Continue watching**.
 
 ## Development

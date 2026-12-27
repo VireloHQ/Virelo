@@ -80,6 +80,10 @@ export function time(seconds: number) {
     String(n % 60).padStart(2, '0')
   );
 }
+export function resumeQueueItem(serverResume?: boolean) {
+  return serverResume ?? localStorage.getItem('virelo.desktop.resume-queue') === 'yes';
+}
+
 export const currentPosition = (item: Video) =>
   item.duration > 0 && item.position >= item.duration * 0.92 ? 0 : item.position;
 export const readableSize = (bytes: number) =>

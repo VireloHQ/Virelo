@@ -15,7 +15,7 @@ import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat'
 import { loadFavoriteQueue, loadMediaQueue } from '../utils/favorites';
 import { toggleQueueShuffle } from '@virelo/core/playback-queue';
 import { sortSeriesEpisodes } from '@virelo/core/series-playback';
-import { usePlaybackQueue } from '@virelo/web-ui/hooks/usePlaybackQueue.ts';
+import { usePlaybackQueue, useQueueResume } from '@virelo/web-ui/hooks/usePlaybackQueue.ts';
 import { useQueueSession } from '@virelo/web-ui/hooks/useQueueSession.ts';
 import { waitForQueueSessionWrites } from '@virelo/web-ui/utils/queue-session-writes.ts';
 import type { SavedQueueState } from '@virelo/core/queue-session';
@@ -73,8 +73,7 @@ function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshEr
   const { queue, items, activeIndex, update, select } = usePlaybackQueue(source, initialId, shuffle, saved);
   const minimized=usePlaybackDock()?.minimized;
   const session = useQueueSession(queue, playlist?.id, resumeKey);
-  const [resumeFromHistory, setResumeFromHistory] = useState(true);
-  const selectManually = (index: number) => { setResumeFromHistory(true); select(index); };
+  const resumeFromHistory = useQueueResume(queue.selectedId, () => queueResumePosition);
   const layout = useQueueLayout(state => state.layout);
   const [repeatOverride, setRepeatOverride] = useState<RepeatMode | null>(null);
   const [saveOpen, setSaveOpen] = useState<PlaylistPickerOpen | null>(null);
@@ -90,7 +89,7 @@ function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshEr
   const wraps = repeat === 'queue';
   const advance = (direction: 1 | -1, ended = false) => {
     const next = queueDestination(activeIndex, items.length, direction, repeat, ended, behavior !== 'manual');
-    if (next !== null) { setResumeFromHistory(ended ? queueResumePosition : true); select(next); }
+    if (next !== null) select(next);
     else if (ended && activeIndex === items.length - 1 && repeat === 'off') session.complete();
   };
   return <div className="watch-view has-queue" data-queue-layout={layout}>
@@ -108,7 +107,7 @@ function QueuedWatch({ source, initialId, behavior, shuffle, playlist, refreshEr
       </WatchInfo>}
     </div>
     {!minimized&&<><PlaybackQueue items={items} activeIndex={activeIndex} repeatMode={repeat} onRepeatChange={setRepeatOverride}
-      onSelect={selectManually} state={queue} onEdit={change=>{setResumeFromHistory(true);update(change);}}
+      onSelect={select} state={queue} onEdit={update}
       heading={playlist && <Link to="/playlists/$playlistId" params={{playlistId:String(playlist.id)}} title={playlist.name}>{playlist.name}</Link>}
       menuActions={[
         ...(playlist ? [{label:t("Save current order"),icon:<FloppyDisk/>,disabled:!dirty || save.isPending,action:()=>save.mutate()}] : []),

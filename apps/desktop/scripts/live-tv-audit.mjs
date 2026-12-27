@@ -43,6 +43,13 @@ export async function auditLiveTv(page, root) {
     });
   });
   const open = name => page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+  // The TV document has a separate origin. Seed a low player volume to
+  // catch a fallback to the frame's own default, including on first play.
+  await page.evaluate(() => {
+    const key = 'virelo-playback-volume:v1';
+    localStorage.setItem(key, JSON.stringify({ volume: 0.01, muted: false }));
+    dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }));
+  });
   await open('Live TV');
   const tv = page.frameLocator('.tv-frame');
   const addPlaylist = tv.getByRole('button', { name: 'Add playlist', exact: true });
@@ -74,6 +81,14 @@ export async function auditLiveTv(page, root) {
       { timeout: 15000 }
     );
   await waitPlaying();
+  assert.equal(await video.evaluate(node => node.volume), 0.01);
+  await video.hover();
+  await tv.getByRole('button', { name: 'Volume', exact: true }).press('Enter');
+  await tv.getByRole('dialog', { name: 'Volume', exact: true }).getByRole('button', { name: 'Mute', exact: true }).press('Space');
+  await frame.waitForFunction(node => node.muted, original);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('virelo-playback-volume:v1')).muted);
+  await page.keyboard.press('Escape');
+  console.log('PASS local 1% volume reaches Live TV and mute returns to the local player');
   const source = await video.evaluate(node => {
     window.mediaResets = 0;
     for (const type of ['loadstart', 'emptied']) node.addEventListener(type, () => window.mediaResets++);
