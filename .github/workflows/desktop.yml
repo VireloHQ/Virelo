@@ -191,7 +191,8 @@ jobs:
           run-id: ${{ inputs.candidate_run }}
           path: ${{ runner.temp }}/virelo-upgrade-candidate
       - run: npm ci
-      - run: npm run setup:engine -w apps/desktop
+      # The macOS native shell also requires mpv headers from the runtime setup.
+      - run: npm run setup:runtime -w apps/desktop
         if: runner.os == 'macOS'
       - name: Install the signed candidate through the app and verify the relaunch
         working-directory: apps/desktop
