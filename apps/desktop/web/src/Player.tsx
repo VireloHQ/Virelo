@@ -1275,12 +1275,13 @@ export function Player({
           onFavorite={onToggleLike}
           onPlay={() => action('pause', false)}
           onDetails={() => setPane('info')}
-          extra={[
-            ...(addToPlaylist
+          playbackActions={[]}
+          collectionActions={
+            addToPlaylist
               ? [{ label: msg('Add to playlist'), icon: <ListPlus />, action: () => addToPlaylist(item) }]
-              : []),
-            ...fileActions(item.id)
-          ]}
+              : []
+          }
+          extra={fileActions(item.id)}
         />
       )}
       {actions && (!shorts || item.id <= 0) && (
@@ -1296,6 +1297,7 @@ export function Player({
           repeat={repeat}
           changeRepeat={changeRepeat}
           settings={settings(true)}
+          displayFirst
           extra={fileActions(item.id)}
           pip={pip}
           togglePip={togglePip}

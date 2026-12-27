@@ -10,9 +10,10 @@ import { contextPlaylistPlacement, type ContextMenuPosition } from '../utils/con
 import type { MediaItem } from '@edition/types';
 
 type MenuPosition = ContextMenuPosition;
+type MediaMenuAction = {label:string;icon:ReactNode;action:()=>void};
 
 export function MediaActionMenu({
-  extra=[],playlist,
+  extra=[],playlist,playbackActions,collectionActions,
   item,
   position,
   favorite,
@@ -24,7 +25,9 @@ export function MediaActionMenu({
 }: {
   item: Pick<MediaItem, 'id'|'title'|'progress_position'|'progress_completed'>;
   playlist?: (id:string,pending:RefObject<boolean>,onSaved:()=>void)=>ReactNode;
-  extra?: {label:string;icon:ReactNode;action:()=>void}[];
+  extra?: MediaMenuAction[];
+  playbackActions?: MediaMenuAction[];
+  collectionActions?: MediaMenuAction[];
   position: MenuPosition;
   favorite: boolean;
   onFavorite: () => void;
@@ -112,6 +115,13 @@ export function MediaActionMenu({
     else setPlaylistVisit(visit => visit + 1);
     setPlaylistOpen(!playlistOpen);
   };
+  const playFirst = playbackActions !== undefined;
+  const playItem = <MenuItem ref={playFirst ? firstItemRef : undefined} icon={<Play weight="fill" />} onClick={() => choose(onPlay)}>
+    {item.progress_position && item.progress_position > 10 && !item.progress_completed ? t("Resume playback") : t("Play now")}
+  </MenuItem>;
+  const detailsItem = <MenuItem icon={<Info />} onClick={() => choose(onDetails)}>{t("Open details")}</MenuItem>;
+  const renderActions = (actions?: MediaMenuAction[]) =>
+    actions?.map(action=><MenuItem key={action.label} icon={action.icon} onClick={()=>choose(action.action)}>{action.label}</MenuItem>);
 
   return createPortal(
     <div
@@ -160,21 +170,21 @@ export function MediaActionMenu({
       </div>
       <div className="media-context-menu-divider" />
       <div role="menu" aria-label={t("{value0} actions", { value0: item.title })}>
+      {playFirst && <>{playItem}{renderActions(playbackActions)}<div className="media-context-menu-divider" role="separator" /></>}
       <MenuItem
-        ref={firstItemRef}
+        ref={playFirst ? undefined : firstItemRef}
         icon={<Heart weight={favorite ? 'fill' : 'regular'} />}
         end={favorite && <Check className="media-context-menu-check" weight="bold" />}
         onClick={() => choose(onFavorite)}
       >
         {favorite ? t("Remove from favorites") : t("Add to favorites")}
       </MenuItem>
-      <MenuItem icon={<Play weight="fill" />} onClick={() => choose(onPlay)}>
-        {item.progress_position && item.progress_position > 10 && !item.progress_completed ? t("Resume playback") : t("Play now")}
-      </MenuItem>
-      <MenuItem icon={<Info />} onClick={() => choose(onDetails)}>{t("Open details")}</MenuItem>
+      {!playFirst && <>{playItem}{detailsItem}</>}
       {playlist&&<MenuItem ref={playlistTrigger} icon={<ListPlus />} end={<CaretRight size={14} aria-hidden="true"/>}
         expanded={playlistOpen} controls={playlistVisit?playlistId:undefined} onClick={event=>togglePlaylist(event.detail > 0)}>{t("Add to playlist")}</MenuItem>}
-      {extra.map(action=><MenuItem key={action.label} icon={action.icon} onClick={()=>choose(action.action)}>{action.label}</MenuItem>)}
+      {renderActions(collectionActions)}
+      {playFirst && <><div className="media-context-menu-divider" role="separator" />{detailsItem}</>}
+      {renderActions(extra)}
       </div>
       </div>
       {playlistVisit > 0 && <div ref={playlistPanel} className="context-playlist-panel" hidden={!playlistOpen} inert={!playlistOpen}

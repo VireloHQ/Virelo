@@ -56,6 +56,9 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
   await local.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open file location', exact: true }).waitFor();
+  const cardMenu = page.locator('.media-context-menu').getByRole('menuitem');
+  assert.match((await cardMenu.first().innerText()).trim(), /^(Play now|Resume playback)$/);
+  assert.equal((await cardMenu.nth(1).innerText()).trim(), 'Play from beginning');
   await page.getByRole('menuitem', { name: 'Add to playlist' }).click();
   await page.locator('.context-playlist-panel').getByRole('button', { name: 'New playlist' }).click();
   await page.locator('dialog input').fill('Saturday');
@@ -82,6 +85,7 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   await page.locator('.playback-queue-item').first().click({ button: 'right' });
   const location = page.getByRole('menuitem', { name: 'Open file location', exact: true });
   await location.waitFor();
+  assert.match(await location.evaluate(item => item.nextElementSibling?.textContent ?? ''), /^Remove/);
   await page.keyboard.press('Escape');
   await location.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Use horizontal queue' }).click();

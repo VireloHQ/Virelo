@@ -1358,7 +1358,7 @@ export function App() {
               </button>
             </div>
           )}
-          extra={[
+          playbackActions={[
             {
               label: msg('Play from beginning'),
               icon: <PlayCircle />,
@@ -1371,7 +1371,10 @@ export function App() {
                 const queue = context.items.filter(canShowInShorts);
                 playShorts(queue, queue.findIndex(video => video.id === context.video.id));
               }
-            }] : []),
+            }] : [])
+          ]}
+          extra={[
+            fileLocationAction(context.video.id, openFileLocation),
             ...(active
               ? [
                   {
@@ -1380,8 +1383,7 @@ export function App() {
                     action: () => edit('remove', active, undefined, [context.video.id])
                   }
                 ]
-              : []),
-            fileLocationAction(context.video.id, openFileLocation)
+              : [])
           ]}
         />
       )}

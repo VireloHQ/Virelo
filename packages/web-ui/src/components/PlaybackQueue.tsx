@@ -108,10 +108,10 @@ export function PlaybackQueue({ items, activeIndex, repeatMode, onRepeatChange, 
     { label: t("Reset queue"), icon: <ArrowCounterClockwise/>, action: () => onEdit(resetQueue) }
   ] : [
     { label: t("Play now"), icon: <Play/>, disabled: menuIndex === activeIndex, action: () => onSelect(menuIndex) },
-    ...(itemMenuActions?.(menuItem.id) ?? []),
     ...(!editing ? [{ label: t("Play next"), icon: <SkipForward/>, disabled: menuIndex === activeIndex || menuIndex === activeIndex + 1, action: () => onEdit(queue => playQueueItemNext(queue, menuItem.id)) } satisfies PlayerAction] : []),
     { label: t("Move earlier"), icon: <ArrowUp/>, disabled: menuIndex === 0, action: () => onEdit(queue => moveQueueItem(queue, menuItem.id, menuIndex - 1)) },
     { label: t("Move later"), icon: <ArrowDown/>, disabled: menuIndex === items.length - 1, action: () => onEdit(queue => moveQueueItem(queue, menuItem.id, menuIndex + 1)) },
+    ...(itemMenuActions?.(menuItem.id) ?? []),
     { label: editing ? 'Remove from playlist' : menuIndex === activeIndex ? (menuIndex < items.length - 1 ? 'Remove and play next' : 'Remove and play previous') : 'Remove from queue', icon: <X/>, disabled: !editing && items.length <= 1,
       action: () => { onEdit(queue => removeQueueItem(queue, menuItem.id, editing)); focusList(); } }
   ];
