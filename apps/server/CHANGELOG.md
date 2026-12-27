@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1
+
+- Videos start at 0:00 when you switch queue items by default. Enable **Resume videos when switching queue items** in Playback settings to use the saved position for Next, Previous, selecting a queue item and automatic progression.
+- About uses the smooth Virelo icon.
+
+Use `virelo update` with a managed server, or start the new version with the same data directory to retain accounts and libraries.
+
 ## 0.13.0
 
 - Favorites sorts by when you saved each video. Removing and saving a video again moves it to the top in Newest. Your sort stays in place when you open a video and go back.

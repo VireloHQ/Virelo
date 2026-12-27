@@ -1,6 +1,16 @@
 name: Desktop
 on:
   workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: 'Desktop CI run ID for an unpublished upgrade test'
+        type: string
+      manifest:
+        description: 'Base64 SHA256SUMS.txt for the staged installers'
+        type: string
+      signature:
+        description: 'Base64 SHA256SUMS.txt.p7s for the staged installers'
+        type: string
   pull_request:
     paths:
       - 'apps/desktop/**'
@@ -22,6 +32,7 @@ permissions:
 
 jobs:
   desktop:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.candidate_run == '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +41,7 @@ jobs:
             target: windows-x64
           - os: ubuntu-24.04
             target: linux-x64
-          - os: macos-26
+          - os: macos-15
             target: macos-arm64
             arch: arm64
           - os: macos-26-intel
@@ -140,3 +151,59 @@ jobs:
           path: ${{ runner.temp }}/virelo-installers/
           retention-days: 14
           compression-level: 0
+
+  staged-update:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_run != '' }}
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: macos-26
+            target: macos-arm64
+          - os: macos-26-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install Ubuntu runtime and update test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libmpv-dev libepoxy-dev librsvg2-dev libxdo-dev ffmpeg xvfb xauth pkexec polkitd
+          sudo systemctl start polkit
+      - name: Download the package from Desktop CI
+        uses: actions/download-artifact@v8
+        with:
+          name: Virelo-preview-${{ matrix.target }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+          path: ${{ runner.temp }}/virelo-upgrade-candidate
+      - run: npm ci
+      # The macOS native shell also requires mpv headers from the runtime setup.
+      - run: npm run setup:runtime -w apps/desktop
+        if: runner.os == 'macOS'
+      - name: Install the signed candidate through the app and verify the relaunch
+        working-directory: apps/desktop
+        env:
+          UPDATE_TARGET: ${{ matrix.target }}
+          UPDATE_ASSETS: ${{ runner.temp }}/virelo-upgrade-candidate
+          UPDATE_MANIFEST: ${{ inputs.manifest }}
+          UPDATE_SIGNATURE: ${{ inputs.signature }}
+        run: |
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            xvfb-run -a -s '-screen 0 1440x900x24' dbus-run-session -- node scripts/audit-staged-update.mjs
+          else
+            node scripts/audit-staged-update.mjs
+          fi
