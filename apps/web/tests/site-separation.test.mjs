@@ -11,6 +11,12 @@ test('the public player builds without private site files or credentials',async(
   assert.equal(await read('dist/index.html'),await read('dist/app.html'));
   const html = await read('dist/app.html');
   assert.match(html,/name="robots" content="noindex, follow"/);
+  // Search engines need access to the shell to see its noindex directive.
+  const robots = await read('dist/robots.txt');
+  const [search, training] = robots.split('User-agent: GPTBot');
+  assert.doesNotMatch(search, /^Disallow:\s*\//m);
+  assert.match(training, /^Disallow: \/$/m);
+  assert.doesNotMatch(robots, /^Sitemap:/mi);
   assert.doesNotMatch(html,/landing-title|application\/ld\+json|site-assets/);
   assert.match(await read('web/src/router.tsx'),/throw redirect\(\{to:'\/app'\}\)/);
   assert.doesNotMatch(await read('vite.config.ts'),/landing|Virelo-Site|process\.env.*TOKEN/);
