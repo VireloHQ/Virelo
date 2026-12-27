@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0
+
+- Favorites sorts by when you saved each video. Removing and saving a video again moves it to the top in Newest. Your sort stays in place when you open a video and go back.
+- In Library folders, show videos in the current folder or include subfolders. Search covers the folder path, shows the total number of matches, and keeps its results in the same order when you use **Play all**.
+- Check for the next npm release with `virelo update --check`. Use `virelo update` to update a running, managed server without changing its data directory.
+- Fix a brief flash of the thumbnail when starting a Short, and update the server and media dependencies.
+
+Stop the previous server and start 0.13.0 with the same data directory to keep your accounts and libraries.
+
 ## 0.12.0
 
 - Use **Play all** to start a playlist from its first video, with each video playing from the beginning. To pick up where you left off, use **Continue watching**.
