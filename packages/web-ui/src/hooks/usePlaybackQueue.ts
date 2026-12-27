@@ -3,6 +3,17 @@ import type { MediaItem } from '@edition/types';
 import { createQueue, reconcileQueue, type QueueState } from '@virelo/core/playback-queue';
 import type { SavedQueueState } from '@virelo/core/queue-session';
 
+// Opening a queue (including Continue watching) uses the initial item's history.
+// Capture the preference only when the active video changes. Reordering the
+// queue or editing settings during playback must not seek the current video.
+export function useQueueResume(id: number, readPreference: () => boolean) {
+  const [selection, setSelection] = useState({ id, resume: true });
+  if (selection.id === id) return selection.resume;
+  const resume = readPreference();
+  setSelection({ id, resume });
+  return resume;
+}
+
 export function usePlaybackQueue(source: MediaItem[], initialId: number, shuffle=false, saved?: SavedQueueState) {
   const sourceIds = source.map(item => item.id);
   const [state, setState] = useState<QueueState>(() => saved ? { ...saved, undo: null, notice: '' } : createQueue(sourceIds, initialId, shuffle));

@@ -235,6 +235,7 @@ fn main() {
             open_defaults,
             open_about_link,
             update::check_desktop_update,
+            update::install_desktop_update,
             update::open_desktop_release,
             reveal,
             full::close_server,

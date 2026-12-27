@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { readPlaybackVolume, savePlaybackVolume, subscribePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
+import { tvVolume } from './tv-volume';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import type { Appearance } from '../../../server/src/appearance';
@@ -34,7 +36,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
     if (!ready.current) return;
     const origin = new URL(src).origin;
     frame.current?.contentWindow?.postMessage(
-      { type: 'virelo:tv-view', ...display.current },
+      { type: 'virelo:tv-view', ...display.current, playback: readPlaybackVolume() },
       origin === 'null' ? '*' : origin
     );
   }
@@ -55,6 +57,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
   useEffect(() => {
     const host = dock.current!;
     const source = new URL(src);
+    let fromTv = false;
     function receive(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       if (event.origin !== source.origin && event.origin !== source.protocol + '//' + source.host) return;
@@ -65,6 +68,14 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
           ready.current = true;
           update();
           break;
+        case 'virelo:tv-volume': {
+          const preference = tvVolume(data.playback);
+          if (preference) {
+            fromTv = true;
+            try { savePlaybackVolume(preference); } finally { fromTv = false; }
+          }
+          break;
+        }
         case 'virelo:tv-playing':
           actions.current.onPlaying();
           break;
@@ -132,7 +143,12 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
       }
     }
     window.addEventListener('message', receive);
-    return () => window.removeEventListener('message', receive);
+    const unsubscribe = subscribePlaybackVolume(() => { if (!fromTv) update(); });
+    return () => {
+      unsubscribe();
+      window.removeEventListener('message', receive);
+      ready.current = false;
+    };
   }, [src]);
 
   return (

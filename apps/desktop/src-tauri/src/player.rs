@@ -79,7 +79,7 @@ impl Command {
                 mpv.command(&["seek", &n.to_string(), "relative+exact"])
             }
             Speed(n) => set("speed", n, 0.1, 8.),
-            Volume(n) => set("volume", n, 0., 100.),
+            Volume(n) => set("volume", crate::mpv::mpv_volume(n), 0., 100.),
             Mute(v) => mpv.set("mute", flag(v)),
             Audio(n) if n > 0 => mpv.set("aid", &n.to_string()),
             Subtitle(0) => mpv.set("sid", "no"),

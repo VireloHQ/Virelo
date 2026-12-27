@@ -112,9 +112,12 @@
 }
 .prefs .library-contents-setting p { color: var(--text-muted); }
 .prefs #settings-panel-about { font-size: 16px; }
+.pref-description { display: block; margin-top: 5px; color: var(--text-muted); line-height: 1.5; }
+.desktop-update-settings .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 10px; }
+.desktop-update-settings .pref-line { margin-top: 8px; }
 .desktop-update-settings { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
 .desktop-update-settings p { color: var(--text-muted); }
-.desktop-update-settings .actions { margin-block: 10px; }
+.desktop-update-settings .button--primary { --button-fg: #140e1d; color: #140e1d; }
 .prefs .pref-line {
   display: flex;
   align-items: center;

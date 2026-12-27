@@ -5,6 +5,7 @@ import { invoke } from './bridge';
 import { msg } from './i18n';
 
 const labels = {
+  update: 'Install and restart',
   stop: 'Stop server',
   restart: 'Restart server',
   share: 'Restart and share',
@@ -57,7 +58,7 @@ export function DesktopConfirmation({ prompt, refresh }: {
       title={label}
       triggerLabel={label}
       confirmLabel={label}
-      confirmVariant={['profile', 'import', 'add'].includes(prompt.action) ? 'primary' : 'danger'}
+      confirmVariant={['profile', 'import', 'add', 'update'].includes(prompt.action) ? 'primary' : 'danger'}
       initialOpen="pointer"
       onConfirm={async () => {
         try {
@@ -74,7 +75,7 @@ export function DesktopConfirmation({ prompt, refresh }: {
         void reply.catch(() => {}).then(refresh).catch(() => {});
       }}
     >
-      <p>{prompt.message}</p>
+      <p>{prompt.action === 'update' ? msg(prompt.message) : prompt.message}</p>
       {prompt.details.map((detail, index) => (
         <p key={index} className="desktop-confirm-detail"><bdi>{detail}</bdi></p>
       ))}

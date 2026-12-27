@@ -101,6 +101,21 @@ try {
       }
     }
   }
+  # Use a process that has already exited to exercise the update handoff on a disposable host.
+  $prior = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile', '-Command', 'exit 0' -PassThru -Wait -WindowStyle Hidden
+  $update = Start-Process -FilePath $Installer -ArgumentList '--update', $prior.Id -PassThru -WindowStyle Hidden
+  if (!$update.WaitForExit(180000) -or $update.ExitCode -ne 0) { throw 'Update handoff failed' }
+  $restarted = Get-Process -Name 'virelo-desktop' -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $executable }
+  if (!$restarted) { throw 'Update did not restart Virelo' }
+  foreach ($player in $restarted) {
+    $player.Kill()
+    if (!$player.WaitForExit(10000)) { throw 'Player did not exit after update verification' }
+  }
+  if ((Get-RegistryValue $startup 'Virelo') -ne ('"{0}"' -f $executable) -or
+      (Get-RegistryValue $settings 'Language') -ne 'ja' -or
+      (Test-Path -LiteralPath $desktopLink) -or !(Test-Path -LiteralPath $startLink) -or
+      !(Test-Path -LiteralPath $sentinel)) { throw 'Update lost user preferences or profile' }
+  Write-Output 'PASS upgrade preserves profile, shortcuts, startup and language and restarts the player'
   Write-Output 'PASS default per-user setup skips occupied folders and preserves Windows defaults and available Explorer handlers'
 } finally {
   if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {

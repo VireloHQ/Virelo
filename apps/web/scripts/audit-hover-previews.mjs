@@ -411,7 +411,7 @@ try {
       await previewToggle().waitFor();
       check(await previewToggle().isChecked() && await page.evaluate(key => localStorage.getItem(key) === null, PREVIEW_ENABLED_KEY),
         'Playback settings default previews on without an existing preference');
-      if (edition === 'server') check(await page.getByRole('switch', { name: 'Resume watched positions during autoplay', exact: true }).count() === 0
+      if (edition === 'server') check(await page.getByRole('switch', { name: 'Resume videos when switching queue items', exact: true }).count() === 0
         && await previewToggle().isEnabled(), 'ordinary npm user can change previews without administrator queue policy access');
       await first().hover(); await waitPlaying(first());
       const disabledVideo = await first().locator('video').elementHandle();

@@ -10,6 +10,24 @@ use std::{
     sync::Arc,
 };
 
+// The WebView applies linear gain. mpv cubes its percentage in player/audio.c.
+pub fn mpv_volume(percent: f64) -> f64 {
+    (percent / 100.).cbrt() * 100.
+}
+
+fn player_volume(mpv_percent: f64) -> f64 {
+    ((mpv_percent / 100.).powi(3) * 100.).clamp(0., 100.)
+}
+
+#[test]
+fn volume_matches_the_live_tv_gain() {
+    for percent in [0., 1., 20., 50., 100.] {
+        let mpv = mpv_volume(percent);
+        assert!((player_volume(mpv) - percent).abs() < 1e-8);
+        assert!(((mpv / 100.).powi(3) - percent / 100.).abs() < 1e-8);
+    }
+}
+
 type Handle = *mut c_void;
 type Str = *const c_char;
 type Open = unsafe extern "C" fn(Handle, Str, *mut stream::Info) -> i32;
@@ -378,7 +396,7 @@ impl Engine {
             subtitle: self.integer("sid"),
             dropped: self.integer("frame-drop-count") + self.integer("decoder-frame-drop-count"),
             speed: self.seconds("speed"),
-            volume: self.seconds("volume"),
+            volume: player_volume(self.seconds("volume")),
             muted: self.get("mute") == "yes",
         }
     }

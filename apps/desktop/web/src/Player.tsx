@@ -35,11 +35,13 @@ import { cover } from './Library';
 import { queueDestination, type RepeatMode } from '@virelo/core/playback-repeat';
 import { previousVideoAction } from '@virelo/core/playback-previous';
 import { PlayerControls } from '@virelo/web-ui/components/PlayerControls.tsx';
+import { useQueueResume } from '@virelo/web-ui/hooks/usePlaybackQueue.ts';
 import { readPlaybackVolume, savePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
 import { resolvePlaybackTrackSelection, savePlaybackTrackSelection } from '@virelo/web-ui/utils/playback-tracks.ts';
 import { PLAYBACK_SPEED_KEY, PLAYBACK_SPEEDS, playbackSpeed } from '@virelo/core/playback-speed';
 import {
   currentPosition,
+  resumeQueueItem,
   readableSize,
   time,
   type Video,
@@ -226,13 +228,12 @@ export function Player({
   const [loadedId, setLoadedId] = useState<number>();
   const ready = loadedId === item.id;
   const [advanceMode] = useState(() => localStorage.getItem('virelo.desktop.advance') ?? 'auto');
-  const [resumeQueue] = useState(() => localStorage.getItem('virelo.desktop.resume-queue') === 'yes');
   const [repeat, setRepeat] = useState<RepeatMode>(
     shorts
       ? 'one'
       : (viewer?.repeat ?? (advanceMode === 'loop' && (playAll || items.length > 1) ? 'queue' : 'off'))
   );
-  const restart = useRef(false);
+  const resumeFromHistory = useQueueResume(item.id, () => !!shorts || resumeQueueItem(viewer?.resumeQueue));
   const [full, setFull] = useState(false),
     [idle, setIdle] = useState(false),
     [pin, setPin] = useState(false);
@@ -464,10 +465,9 @@ export function Player({
       dir,
       repeat,
       ended,
-      viewer?.automatic ?? advanceMode !== 'manual'
+      viewer?.automatic ?? localStorage.getItem('virelo.desktop.advance') !== 'manual'
     );
     if (target !== null) {
-      restart.current = ended && !(viewer?.resumeQueue ?? resumeQueue);
       choose(queue.ids[target]);
     } else if (viewer && ended && repeat === 'off') {
       void invoke('notify_full', { key: viewer.key, event: { type: 'ended', id: item.id } }).catch(() => {});
@@ -685,8 +685,7 @@ export function Player({
     setAspect('-1');
     setLiked(item.liked);
     setStep(0);
-    const start = fromStart || restart.current ? 0 : currentPosition(item);
-    restart.current = false;
+    const start = !fromStart && resumeFromHistory ? currentPosition(item) : 0;
     latest.current = {
       ...blank,
       position: start,

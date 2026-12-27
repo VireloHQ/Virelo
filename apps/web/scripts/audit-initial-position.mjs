@@ -209,11 +209,19 @@ try {
           await page.waitForFunction(() => { const video = document.querySelector('.player video'); return video.videoHeight === 720 && !video.paused && video.readyState >= 2; });
         }
         await page.locator('.player').hover(); await page.getByRole('button', { name: 'Next video', exact: true }).click();
-        await waitPosition(page, 3, 12, path);
-        check(true, `${label}: manual Next restores history regardless of autoplay preference`);
+        await waitPosition(page, 3, resume ? 12 : 0, path);
+        check(true, `${label}: manual Next honors the queue resume preference`);
+        if (path === 'direct') {
+          // Previous restarts the current video when past its opening seconds.
+          await seekPaused(page, .25);
+          await page.locator('.player').hover();
+          await page.getByRole('button', { name: 'Previous video', exact: true }).click();
+          await waitPosition(page, 2, resume ? 10 : 0, path);
+          check(true, `${label}: Previous honors the preference when it changes the active video`);
+        }
         await page.locator('[data-queue-id="1"] .playback-queue-item').click();
-        await waitPosition(page, 1, 6, path);
-        check(true, `${label}: manually selecting a queue item restores history`);
+        await waitPosition(page, 1, resume ? 6 : 0, path);
+        check(true, `${label}: selecting an earlier queue item honors the same preference`);
         if (path === 'direct' && !resume) {
           await page.evaluate(prefix => window.__router.navigate({ to: prefix + '/watch/1', search: {} }), prefix);
           await waitPosition(page, 1, 6);

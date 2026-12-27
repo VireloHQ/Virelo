@@ -10,6 +10,7 @@ import {
   FileVideo,
   FolderOpen,
   FolderPlus,
+  DownloadSimple,
   Gear,
   HardDrives,
   List,
@@ -28,6 +29,8 @@ import {
 } from '@phosphor-icons/react';
 import { sources, catalog, folders, files, invoke, useEvent } from './bridge';
 import { msg, useLocale } from './i18n';
+import { useDesktopUpdates } from './useDesktopUpdates';
+import { version } from '../../package.json';
 import { closeToTray, configureTray } from './integration';
 import {
   type Filter, type Folder, type Video, type Playlist, type VisibilitySurface,
@@ -173,6 +176,8 @@ export function App() {
     [lists, setLists] = useState<Playlist[]>([]);
   const [sidebar, setSidebar] = useState(readSidebar);
   const [foldersOpen, setFoldersOpen] = useState(() => localStorage.getItem('virelo.desktop.folders-open') !== 'no');
+  const updates = useDesktopUpdates(version);
+  const [settingsVisit, setSettingsVisit] = useState(0);
   const [settingsSection, setSettingsSection] = useState('appearance');
   const navigation = useLibraryHistory(sourcesList);
   const folder = page === 'library' ? navigation.location.libraryId ?? undefined : undefined;
@@ -330,6 +335,7 @@ export function App() {
     scroller.current?.scrollTo(0, 0);
   }
   function openSettings(section = 'appearance') {
+    setSettingsVisit(n => n + 1);
     setSettingsSection(section);
     go('settings');
   }
@@ -977,6 +983,13 @@ export function App() {
               <HardDrives />
               {msg('Local server')}
             </button>
+            {updates.available && (
+              <button onClick={() => openSettings('about')} className="update-available">
+                <DownloadSimple />
+                <span>{msg('Updates')}</span>
+                <small>{updates.installing && updates.percent !== undefined ? updates.percent + '%' : 'v' + updates.available.version}</small>
+              </button>
+            )}
             <button aria-current={page === 'settings' ? 'page' : undefined} onClick={() => openSettings()}>
               <Gear />
               {msg('Settings')}
@@ -1089,8 +1102,9 @@ export function App() {
                 <Manage servers={servers} />
               ) : page === 'settings' ? (
                 <Preferences
-                  key={settingsSection}
+                  key={settingsVisit}
                   initialSection={settingsSection}
+                  updates={updates}
                   folders={sourcesList}
                   add={add}
                   remove={folder => setDialog({ kind: 'forget', folder })}
