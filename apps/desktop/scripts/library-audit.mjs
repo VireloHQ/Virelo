@@ -55,6 +55,7 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   await page.locator('.card-tools .heart').click({ force: true });
   await page.waitForFunction(() => document.querySelector('.heart')?.getAttribute('aria-pressed') === 'true');
   await local.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open file location', exact: true }).waitFor();
   await page.getByRole('menuitem', { name: 'Add to playlist' }).click();
   await page.locator('.context-playlist-panel').getByRole('button', { name: 'New playlist' }).click();
   await page.locator('dialog input').fill('Saturday');
@@ -78,6 +79,11 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
     console.log('PASS audio and subtitle choices carry over to a file with the same track layout');
   }
   await page.locator('.playback-queue[data-layout="vertical"] .playback-queue-item').waitFor();
+  await page.locator('.playback-queue-item').first().click({ button: 'right' });
+  const location = page.getByRole('menuitem', { name: 'Open file location', exact: true });
+  await location.waitFor();
+  await page.keyboard.press('Escape');
+  await location.waitFor({ state: 'detached' });
   await page.getByRole('button', { name: 'Use horizontal queue' }).click();
   await page.getByRole('button', { name: 'Use vertical queue' }).click();
   await page.locator('.playback-queue[data-layout="vertical"]').waitFor();
@@ -181,6 +187,11 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   await page.locator('.shell[data-collapsed=false] .sidebar').waitFor();
   await page.waitForFunction(() => Number(document.querySelector('.short-progress')?.value) > 0.5);
   const picture = page.locator('.short-player .video-surface');
+  await picture.click({ button: 'right' });
+  const shortLocation = page.getByRole('menuitem', { name: 'Open file location', exact: true });
+  await shortLocation.waitFor();
+  await page.keyboard.press('Escape');
+  await shortLocation.waitFor({ state: 'detached' });
   await picture.click();
   await page.locator('.short-player[data-paused=true]').waitFor();
   await picture.click();
@@ -815,6 +826,12 @@ export async function auditController(page, root) {
     await full.locator('.detail-actions button').first().click();
     await page.locator('.theater[data-player-ready=true]').waitFor({ timeout: 30000 });
     assert.equal(await full.locator('.player video').count(), 0);
+    await page.locator('.theater .video-surface').click({ button: 'right' });
+    const remoteMenu = page.getByRole('menu', { name: 'Video actions' });
+    await remoteMenu.waitFor();
+    assert.equal(await remoteMenu.getByRole('menuitem', { name: 'Open file location' }).count(), 0);
+    await page.keyboard.press('Escape');
+    await remoteMenu.waitFor({ state: 'detached' });
     await page.keyboard.press('5');
     await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
     await page.keyboard.press('i');

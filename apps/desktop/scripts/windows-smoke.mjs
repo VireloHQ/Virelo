@@ -184,6 +184,7 @@ try {
   await picture.click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Video actions' });
   await menu.waitFor();
+  await menu.getByRole('menuitem', { name: 'Open file location', exact: true }).waitFor();
   const position = await menu.boundingBox();
   const pointer = bounds.x + bounds.width / 2;
   assert.ok(Math.min(Math.abs(position.x - pointer), Math.abs(position.x + position.width - pointer)) < 24);

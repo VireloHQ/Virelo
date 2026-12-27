@@ -8,6 +8,7 @@ const extra: Record<string, string[]> = messages;
 const errors: Record<string, string> = {
   'startup-unavailable': 'Unable to change the startup setting.',
   'language-unavailable': 'Unable to save the setup language.',
+  'file-location-unavailable': 'Could not open the file location.',
   'tray-unavailable': 'The tray icon is unavailable.',
   'playback-error': 'Invalid video or unsupported format.',
   'choose-subfolder': 'Choose a folder inside a drive.',
