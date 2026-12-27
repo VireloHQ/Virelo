@@ -3,7 +3,7 @@
 export const IPTV_MAX_BYTES=8*1024*1024;
 export const IPTV_MAX_SOURCES=12;
 export const IPTV_CHECK_TIMEOUT_MS=4500;
-const maxChannels=20000;
+export const IPTV_MAX_CHANNELS=20000;
 
 export type IptvChannel={name:string;groups:string[];url:string};
 export type IptvChannelInfo=Omit<IptvChannel,'url'>;
@@ -93,7 +93,7 @@ export function parseIptvChannels(content:string, name:string, from?:string):Ipt
     if(line.startsWith('#'))continue;
     const url=iptvUrl(line,from);
     if(url)channels.push({name:label.slice(0,160),groups:tags,url:url.href});
-    if(channels.length>maxChannels)throw new Error('This playlist is too large.');
+    if(channels.length>IPTV_MAX_CHANNELS)throw new Error('This playlist is too large.');
     label='';tags=[];
   }
   if(!channels.length)throw new Error('No HTTPS channels were found.');

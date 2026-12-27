@@ -26,9 +26,17 @@ async function read<T>(store:string,key?:string|IDBKeyRange) {
     request.onerror=()=>reject(new Error('Could not open browser storage.'));
   });}finally{db.close();}
 }
-async function change(source:IptvSourceInfo,channels?:IptvChannel[],edit=false) {
+export function watchLocalTv(notify:(id:string)=>void) {
+  if(typeof BroadcastChannel==='undefined') return ()=>{};
+  const updates=new BroadcastChannel('virelo-live-tv-changes');
+  updates.onmessage=event=>{ if(typeof event.data==='string') notify(event.data); };
+  return ()=>updates.close();
+}
+
+export async function change(source:IptvSourceInfo,channels?:IptvChannel[],edit=false,valid=()=>true) {
   const db=await open();
   try{await new Promise<void>((resolve,reject)=>{
+    if(!valid())return reject(new Error('Please sign in again.'));
     const transaction=db.transaction(['sources','channels','checks'],'readwrite');
     const sources=transaction.objectStore('sources'),entries=transaction.objectStore('channels');
     let error='Could not open browser storage.';
@@ -37,6 +45,7 @@ async function change(source:IptvSourceInfo,channels?:IptvChannel[],edit=false) 
     if(channels&&edit){
       const current=entries.get(source.id);
       current.onsuccess=()=>{
+        if(!valid()){transaction.abort();return;}
         if(current.result?.length!==1){error='Playlist not found.';transaction.abort();return;}
         sources.put(source);
         entries.put([{...channels[0],groups:current.result[0].groups}],source.id);
@@ -45,11 +54,17 @@ async function change(source:IptvSourceInfo,channels?:IptvChannel[],edit=false) 
     }else if(channels){
       const count=sources.count();
       count.onsuccess=()=>{
+        if(!valid()){transaction.abort();return;}
         if(count.result>=IPTV_MAX_SOURCES){error='Remove a playlist before adding another.';transaction.abort();return;}
         sources.add(source);entries.add(channels,source.id);
       };
     }else {sources.delete(source.id);entries.delete(source.id);transaction.objectStore('checks').delete(checkRange(source.id));}
   });}finally{db.close();}
+  if(typeof BroadcastChannel!=='undefined'){
+    const updates=new BroadcastChannel('virelo-live-tv-changes');
+    updates.postMessage(source.id);
+    updates.close();
+  }
 }
 async function saveCheck(sourceId:string,editedUrl:string|undefined,result:IptvCachedCheck) {
   const db=await open();
@@ -69,7 +84,7 @@ async function saveCheck(sourceId:string,editedUrl:string|undefined,result:IptvC
     transaction.onabort=()=>reject(transaction.error);
   });}finally{db.close();}
 }
-async function fetchPlaylist(value:string){
+export async function fetchPlaylist(value:string){
   const url=iptvUrl(value);
   if(!url)throw new Error('Enter an HTTPS playlist link.');
   const error=()=>new Error('Could not load this playlist. Check that the server allows browser access.');
@@ -88,8 +103,8 @@ async function fetchPlaylist(value:string){
     return {text:text+decoder.decode(),url:final.href};
   }finally{await reader.cancel().catch(()=>{});}
 }
-const channels=(id:string)=>read<IptvChannel[]|undefined>('channels',id);
-async function probe(url:URL,signal:AbortSignal):Promise<IptvCheckResult> {
+export const channels=(id:string)=>read<IptvChannel[]|undefined>('channels',id);
+export async function probe(url:URL,signal:AbortSignal):Promise<IptvCheckResult> {
   const started=performance.now();
   try{
     const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',

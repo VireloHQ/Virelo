@@ -3,10 +3,12 @@ import { peerEncoder, supportsSharedQuality, type QualityBlock } from './quality
 import { sharedFolder } from './folders';
 import type { Library } from '../types';
 import { canView, currentAccount, libraryKey, proof, randomSalt, type Account } from './accounts';
-import { accountSnapshot, handleCollection, ownerKey, type CollectionChange } from './collections';
+import { accountSnapshot, handleCollection, ownerKey, type CollectionChange, type CollectionResult } from './collections';
 import { blockSize, splitCollection, type SharedVideo } from './peer';
 import { importDeviceKey, verifyResume } from './device';
 import { lifetime, tokenDigest, type startPublication } from './publication';
+import { hostLiveTv } from './live-tv';
+import { watchLocalTv } from '../iptv-local';
 
 export async function snapshot(selected:Library[]) {
   const libraries = new Map(selected.map(lib=>[lib.id,lib]));
@@ -39,6 +41,9 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
   const valid = () => dc.readyState==='open' && !!current();
   let authenticated=false;
   let collectionsEnabled=false;
+  let liveTvEnabled=false;
+  const canManageTv=()=>authenticated && liveTvEnabled && valid() && current()?.account.name==='admin';
+  const liveTv=hostLiveTv(canManageTv);
   let queue = Promise.resolve(), pending = 0;
   const timer = setTimeout(close,60_000);
   dc.addEventListener('close',()=>clearTimeout(timer));
@@ -119,7 +124,13 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
     const policy=playbackPolicy(await readSettings());
     const login=current();
     if (!login) return close();
-    send({type:'ready',policy,lowerQuality,collections:collectionsEnabled,token,publication,
+    if (canManageTv()) {
+      const unsubscribe=watchLocalTv(id=>{
+        if (canManageTv()) send({type:'live-tv-change',id});
+      });
+      dc.addEventListener('close',unsubscribe,{once:true});
+    }
+    send({type:'ready',policy,lowerQuality,collections:collectionsEnabled,liveTv:canManageTv(),token,publication,
       name:account.name,displayName:account.displayName,avatar:account.avatar,
       expires:login.expires,deviceBound:!!login.deviceKey});
     onReady(account,digest);
@@ -135,6 +146,7 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       if (message.type==='login' || message.type==='resume') {
         if (challenge || resumeNonce) return close();
         collectionsEnabled=message.collections===true;
+        liveTvEnabled=collectionsEnabled && message.liveTv===true;
         if (message.deviceKey!==undefined) {
           if (typeof message.deviceKey!=='string' || message.deviceKey.length!==88) return close();
           await importDeviceKey(message.deviceKey);
@@ -205,10 +217,12 @@ export function serve(dc:RTCDataChannel, room:string, videos:Catalog, allow:()=>
       partialRequest=undefined;
       const account=session.account;
       try {
-        const result=await handleCollection(account,command,allowed,valid,libraryAllowed);
+        const result:CollectionResult=command.op==='live-tv'
+          ? {rows:[],liveTv:await liveTv(command.command)}
+          : await handleCollection(account,command,allowed,valid,libraryAllowed);
         for (const frame of splitCollection(request,result)) {
           await writable();
-          if (!valid()) return;
+          if (!valid() || (command.op==='live-tv' && !canManageTv())) return;
           if (result.rows.some(row=>row.mediaIds.some(id=>!allowed(id))) ||
               result.queues?.some(row=>row.state.sourceIds.some(id=>!allowed(id)))) {
             throw new Error('One or more videos are unavailable.');

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@heroui/react';
 import { usePlaybackDock } from '@virelo/web-ui/components/PlaybackDock.tsx';
 import { t, useLocale } from '../i18n';
+import { viewer } from '../local-library';
+import type { TvFrame } from '../hosting/viewer-tv';
 import '../live-tv-frame.css';
 
 export function LiveTvView() {
@@ -30,7 +32,10 @@ export function LiveTvView() {
     {failed ? <>
       <p role="alert">{t("The page could not be displayed. You can try opening it again.")}</p>
       <Button variant="secondary" onPress={() => setFailed(false)}>{t("Try again")}</Button>
-    </> : <iframe ref={frameRef} className="live-tv-frame" src="/media/iptv/" title={t("Live TV")} allowFullScreen data-minimized={playback?.minimized || undefined}
+    </> : <iframe ref={(frame:TvFrame|null)=>{
+      frameRef.current=frame;
+      if(frame && viewer?.name==='admin')frame.hostTv=viewer.liveTv;
+    }} className="live-tv-frame" src="/media/iptv/" title={t("Live TV")} allowFullScreen data-minimized={playback?.minimized || undefined}
       onLoad={({ currentTarget: frame }) => {
         cleanupFrame.current?.();
         const doc = frame.contentDocument, root = doc?.getElementById('root');
