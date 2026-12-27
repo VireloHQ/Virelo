@@ -278,6 +278,10 @@ npx wrangler dev --config apps/web/wrangler.jsonc
 
 Verify `/`, `/settings`, `/library`, `/playlists`, and a direct `/watch/<id>` URL on `app.virelo.dev`. That hostname exposes the player without an `/app` prefix; local and other deployments keep the existing `/app` routes. Retaining the same HTTPS origin preserves browser library storage and settings; a preview or another hostname has separate browser storage. The official site's root and setup URLs are provided by a separate deployment. This repository keeps `vercel.json` for rollback compatibility; it is not used by Pages.
 
+The browser shell sends a noindex directive. Search crawlers can read it on
+legacy /app/ paths as well. The player publishes no sitemap. Keep training
+crawler exclusions in web/public/robots.txt when updating search rules.
+
 ### Deployment verification
 
 After a Git-triggered build succeeds, run `npm run verify:web` from the repository root (or pass
