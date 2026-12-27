@@ -219,7 +219,7 @@ export async function exportBrowserData(kind: BackupKind): Promise<Blob> {
           preferences: readPreferences(),
           libraries: libraries.map(row => ({ id: row.id, label: row.label, path: row.path, created_at: row.created_at, persistent: false, folderLabels: row.folderLabels ?? {}, ...(row.hideInShorts===true?{hideInShorts:true}:{}) })),
           media: items.map(row => Object.fromEntries([...MEDIA_TEXT, ...MEDIA_NULL_TEXT, ...MEDIA_NULL_NUMBER, ...MEDIA_NUMBER, ...MEDIA_OPTIONAL, 'kind', 'audio_loudness']
-            .filter(key => Object.hasOwn(row, key)).map(key => [key, row[key]]))),
+            .filter(key => Object.hasOwn(row, key) && row[key] !== undefined).map(key => [key, row[key]]))),
           playlists: playlists.map(row => ({ id: row.id, name: row.name, revision: row.revision, mediaIds: row.mediaIds, createdAt: row.createdAt, updatedAt: row.updatedAt })) }));
       } catch (error) { reject(error); }
     };
