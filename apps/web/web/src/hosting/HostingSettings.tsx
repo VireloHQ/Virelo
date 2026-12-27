@@ -326,6 +326,7 @@ export function HostingSettings({libraries,settings,onManage,onActivity,onLibrar
         <div className="setting-row settings-action-row">
           <div className="setting-copy"><strong>{t("Library access")}</strong>
             <p>{t("Manage viewer accounts and library access for WebRTC hosting.")}</p>
+            <p>{t("Only devices signed in as admin can view and change your Live TV links, including any access tokens in the URLs.")}</p>
           </div>
           <Button variant="secondary" onPress={onManage}><UsersThree/>{t("Account Manager")}</Button>
         </div>

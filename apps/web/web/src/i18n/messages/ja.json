@@ -1579,6 +1579,8 @@
   "What is the difference between the web player and the self-hosted server?": "Web版とセルフホスト版は何が違いますか？",
   "The web player opens files on the device you are using and needs no account. The self-hosted npm version runs on your computer and adds accounts, library permissions, automatic movie and series metadata, and network playback.": "Web版は、今使っている端末の動画を開くプレイヤーです。アカウントは不要です。セルフホストのnpm版はPC上で動き、アカウント管理、ライブラリのアクセス制限、映画・ドラマの情報の自動取得、ネットワーク経由の再生ができます。",
   "Live TV": "ライブTV",
+  "Only devices signed in as admin can view and change your Live TV links, including any access tokens in the URLs.": "管理者で接続した端末だけが、認証情報を含むライブTVの配信リンクを表示・変更できます。",
+  "Changes to Live TV playlists are saved on the host.": "プレイリストの変更は接続先のホストに保存されます。",
   "Miniplayer": "ミニプレイヤー",
   "Expand player": "プレイヤーを拡大",
   "Close miniplayer": "ミニプレイヤーを閉じる",

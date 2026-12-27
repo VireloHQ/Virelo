@@ -17,6 +17,7 @@ import type { ContextMenuPosition } from '../utils/context-menu';
 import './LiveTv.css';
 
 export type LiveTvService = {
+  subscribe?: (notify:(id:string|null)=>void)=>()=>void;
   sources: () => Promise<IptvSourceInfo[]>;
   channels: (id:string) => Promise<IptvGuide>;
   add: (input:IptvImport) => Promise<IptvSourceInfo>;
@@ -159,6 +160,14 @@ export function LiveTv({service,settingsLink}:{service:LiveTvService;settingsLin
     setFirstCheck(checkNew?next:null);
     setSelected(next); setTuned(null); setSearch(''); setGroup(''); setStatusFilter('all'); setLimit(pageSize);
   }
+  useEffect(()=>service.subscribe?.(changedId=>{
+    if(changedId===null||changedId===sourceId)choose(sourceId??null);
+    // A new UUID may sort before the implicit first playlist. Keep the
+    // current channel bound to its original source when another device adds one.
+    else if(sourceId)setSelected(current=>current??sourceId);
+    void client.invalidateQueries({queryKey:['iptv-sources']});
+    void client.invalidateQueries({queryKey:changedId===null?['iptv-channels']:['iptv-channels',changedId]});
+  }),[service,client,sourceId]);
   function checkMatches() {
     if(checks.running){checks.cancel();return;}
     void checks.run((unchecked.length?unchecked:visible).map(({index})=>index));

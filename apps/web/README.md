@@ -53,6 +53,12 @@ Existing hosting credentials and the invitation secret are encrypted locally on 
 
 Direct WebRTC requires HTTPS or localhost and compatible networks. Restrictive NATs or firewalls can prevent connections. There is no TURN relay. Each viewer uses the host's upload bandwidth. A room supports up to eight viewer connections including pending sign-ins. Original playback uses a service worker and the viewing browser's native codecs. See [Privacy](PRIVACY.md) before sharing.
 
+#### Live TV on another device
+
+When both browsers support Live TV sync, signing in to an invitation as **admin** opens the hosting browser's Live TV sources. Add a stream, import an M3U playlist, edit a single stream or remove a source from either device. Changes are saved on the host. Only use the administrator login on trusted devices: channel URLs may contain access tokens. Library permissions, even access to all libraries, do not grant other viewers access to these sources.
+
+The viewing device contacts providers directly, so playback and channel checks depend on its network and browser. Existing local playlists are not copied or merged. Open the local app outside the invitation to use them. Older hosts and non-admin sessions keep using device-local Live TV.
+
 #### WebRTC playback quality
 
 Use the player's **Quality** menu to choose **Auto**, 360p, 480p, 720p or **Original Quality**. Available lower resolutions depend on the source and browser support. The viewer saves this choice separately from local playback. Auto targets up to 480p for sources above 4 Mbps and starts at original quality for smaller bitrates. If playback stalls for three seconds, Auto can try a lower resolution.
@@ -204,6 +210,7 @@ For WebRTC, start the built app with Wrangler locally on port 8873 and run
 Chromium (set `VIRELO_TEST_CHROMIUM` to its executable). This checks nested folders,
 transfer size, playback, seeking, quality changes and live unsharing. Repeat with
 `VIRELO_TEST_ORIGINAL=1` for Explorer and a host without video encoding.
+On the same local build, `node apps/web/scripts/audit-peer-live-tv.mjs` checks administrator sync, viewer isolation, HLS playback and multi-part playlist imports using mock providers.
 
 For physical PC and Android playback, see the [WebRTC performance benchmark](docs/webrtc-performance.md) (Japanese instructions). It records transfer size, first-frame latency, stalls and host browser CPU.
 

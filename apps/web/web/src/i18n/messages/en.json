@@ -1633,6 +1633,8 @@
   "What is the difference between the web player and the self-hosted server?": "What is the difference between the web player and the self-hosted server?",
   "The web player opens files on the device you are using and needs no account. The self-hosted npm version runs on your computer and adds accounts, library permissions, automatic movie and series metadata, and network playback.": "The web player opens files on the device you are using and needs no account. The self-hosted npm version runs on your computer and adds accounts, library permissions, automatic movie and series metadata, and network playback.",
   "Live TV": "Live TV",
+  "Only devices signed in as admin can view and change your Live TV links, including any access tokens in the URLs.": "Only devices signed in as admin can view and change your Live TV links, including any access tokens in the URLs.",
+  "Changes to Live TV playlists are saved on the host.": "Changes to Live TV playlists are saved on the host.",
   "Miniplayer": "Miniplayer",
   "Expand player": "Expand player",
   "Close miniplayer": "Close miniplayer",
