@@ -192,8 +192,7 @@ function DesktopUpdates({ updates, error }: Pick<Props, 'updates' | 'error'>) {
     <section className="desktop-update-settings" aria-labelledby="desktop-update-heading">
       <h3 id="desktop-update-heading">{msg('Updates')}</h3>
       <p>Virelo Desktop {version}</p>
-      <Toggle label={msg('Automatically check for updates')} value={automatic} change={toggle}
-        description={msg('Virelo checks GitHub daily. Downloads start only with your approval.')} />
+      <Toggle label={msg('Automatically check for updates')} value={automatic} change={toggle} />
       <div className="actions">
         {available && <Button isDisabled={busy} isPending={installing} onPress={() => void updates.install()}>
           {msg('Install and restart')}
