@@ -13,6 +13,10 @@ $destination = Join-Path $desktop ('.audit/installer-' + [guid]::NewGuid().ToStr
 New-Item -ItemType Directory -Path $destination -Force | Out-Null
 7z x $exe.FullName "-o$destination" -y | Select-Object -Last 5
 if ($LASTEXITCODE -ne 0) { throw 'Installer extraction failed' }
+$setup = Get-ChildItem -LiteralPath (Join-Path $dist 'bundle/setup') -Filter '*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (!$setup) { throw 'Virelo Setup missing' }
+node (Join-Path $PSScriptRoot 'verify-windows-icons.mjs') (Join-Path $dist 'virelo-desktop.exe') (Join-Path $destination 'virelo-desktop.exe') $exe.FullName $setup.FullName
+if ($LASTEXITCODE -ne 0) { throw 'The Windows icon resources differ from the current Virelo icon' }
 foreach ($path in @('virelo-desktop.exe','runtime/bin/ffmpeg.exe','runtime/bin/ffprobe.exe','runtime/bin/node.exe','runtime/mpv/libmpv-2.dll','runtime/desktop/manager.mjs','runtime/server/dist/cli.js','runtime/server/dist/web/index.html','runtime/licenses/THIRD_PARTY.md')) {
   $expected = Get-FileHash -LiteralPath (Join-Path $dist $path)
   $actual = Get-FileHash -LiteralPath (Join-Path $destination $path)

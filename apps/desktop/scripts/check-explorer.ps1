@@ -44,6 +44,12 @@ foreach ($ext in @('mp4','mkv')) {
   $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.$ext\UserChoice"
   $choice = if (Test-Path -LiteralPath $key) { (Get-Item -LiteralPath $key).GetValue('ProgId') }
   if ($ExpectVirelo -and $choice -ne "Virelo.Video.$ext") { throw "Select Virelo for .$ext in the test profile first" }
+  if ($choice -eq "Virelo.Video.$ext" -or $choice -eq 'Applications\virelo-desktop.exe') {
+    $program = Get-Item -LiteralPath "HKCU:\Software\Classes\$choice"
+    if ($program.GetValue('TypeOverlay') -cne '' -or $program.GetValueKind('TypeOverlay') -ne 'String') {
+      throw "Virelo should suppress the .$ext thumbnail badge"
+    }
+  }
   $hr=[VireloShellTest]::Thumbnail((Resolve-Path -LiteralPath $file).Path)
   if ($hr -ne 0) { throw "Explorer thumbnail failed for .$ext (HRESULT $hr)" }
   Write-Output "PASS .$ext returns an Explorer thumbnail without an icon fallback"

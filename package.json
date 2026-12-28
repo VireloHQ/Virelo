@@ -8,6 +8,8 @@
     "node": "^22.23.4 || ^24.22.1 || ^26.12.1"
   },
   "scripts": {
+    "icons": "node scripts/brand-icons.mjs",
+    "icons:check": "node scripts/brand-icons.mjs --check",
     "build": "npm run build -w apps/server && npm run build -w apps/web",
     "check": "npm run check -w apps/server && npm run check -w apps/web",
     "dev:web": "npm run dev -w apps/web",
@@ -24,6 +26,7 @@
     "verify:web": "npm run verify:deployment -w apps/web"
   },
   "devDependencies": {
+    "sharp": "0.35.5",
     "wrangler": "4.176.2"
   },
   "overrides": {
