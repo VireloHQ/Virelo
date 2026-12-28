@@ -88,6 +88,12 @@ Local catalog metadata, thumbnails and history live in `desktop.sqlite` under th
 
 Use the [repository Node version](../../.node-version), a current Rust stable toolchain, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform. Install the relevant native tools before building.
 
+Use `npm run icons` from the repository root to refresh the application,
+installer, tray and Web icons together. Run `npm run icons:check` to verify
+them against the [shared ribbon export](../web/ASSETS.md).
+On Windows the installer registers an empty `TypeOverlay` on Virelo's own
+file types so Explorer can show video thumbnails without a player badge.
+
 - Windows x64 needs MSVC, WebView2 and 7-Zip. The setup script verifies the pinned libmpv and FFmpeg archives and Node executable before staging them.
 - macOS needs Xcode tools. On Intel and Apple silicon, setup verifies pinned media binaries and the mpv header archive.
 - Linux x64 uses system libmpv 2, GTK 3, WebKitGTK 4.1, libepoxy and FFmpeg. [The workflow](../../.github/workflows/desktop.yml) lists the Ubuntu build packages. For a software display, set `VIRELO_VIDEO_OUTPUT=software` before launch. WSL and `LIBGL_ALWAYS_SOFTWARE=1` select this path automatically.

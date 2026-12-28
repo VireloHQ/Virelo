@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=icons");
     let platform = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     if platform == "linux" || platform == "macos" {
         let mut build = cc::Build::new();

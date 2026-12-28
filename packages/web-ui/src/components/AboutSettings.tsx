@@ -5,7 +5,7 @@ import './AboutSettings.css';
 
 type AboutLink = 'source' | 'license' | 'support';
 
-export function AboutSettings({ iconSrc = '/virelo-icon-512.png?v=ribbon-4', onOpenLink, children }: {
+export function AboutSettings({ iconSrc = '/virelo-icon-512.png?v=ribbon-5', onOpenLink, children }: {
   iconSrc?: string;
   onOpenLink?: (link: AboutLink) => void;
   children?: ReactNode;

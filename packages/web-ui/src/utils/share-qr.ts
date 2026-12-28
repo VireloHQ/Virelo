@@ -1,6 +1,6 @@
 export async function shareQr(url:string) {
   if(url.length>2000)throw new Error('The link is too long for a QR code.');
-  const image=new Image();image.src='/virelo-icon-192.png?v=ribbon-3';
+  const image=new Image();image.src='/virelo-icon-192.png?v=ribbon-5';
   const [{default:qrcode},logo]=await Promise.all([import('qrcode-generator'),image.decode().then(()=>image,()=>null)]);
   const code=qrcode(0,'H');code.addData(url);code.make();
   const count=code.getModuleCount(),cell=12,margin=4;
@@ -28,7 +28,7 @@ export async function shareQr(url:string) {
     rounded(x+2*cell,y+2*cell,3*cell,3*cell,.7*cell,ink);
   }
   if(logo){
-    // Center the painted ribbon, accounting for the transparent padding in ribbon-3.
+    // Center the painted ribbon, accounting for the transparent padding in the icon.
     const size=count*.26*cell,mid=canvas.width/2;
     ctx.drawImage(logo,mid-size*.485,mid-size*.51,size,size);
   }

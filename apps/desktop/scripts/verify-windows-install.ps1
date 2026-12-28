@@ -81,9 +81,16 @@ try {
   if ((ConvertTo-Json -InputObject @(Get-VideoDefaults) -Compress) -cne $before) {
     throw 'Installing Virelo changed the existing Windows defaults'
   }
+  if ('' -cne (Get-RegistryValue "$userClasses\Applications\virelo-desktop.exe" 'TypeOverlay')) {
+    throw 'Open With should suppress the application badge on video thumbnails'
+  }
   foreach ($item in $defaults) {
     $extension = $item.Extension
     $id = "Virelo.Video.$extension"
+    if ('' -cne (Get-RegistryValue "$userClasses\$id" 'TypeOverlay') -or
+        (Get-RegistryValue "$userClasses\$id\DefaultIcon" '') -cne ('"{0}",0' -f $executable)) {
+      throw "Unexpected .$extension thumbnail overlay or file icon"
+    }
     $command = Get-RegistryValue "$userClasses\$id\shell\open\command" ''
     if ($command -cne ('"{0}" "%1"' -f $executable) -or
         $null -eq (Get-RegistryValue "$userClasses\.$extension\OpenWithProgids" $id)) {

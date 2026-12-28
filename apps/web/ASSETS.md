@@ -13,13 +13,14 @@ notices and the locally executed FFmpeg
 runtime described in `LICENSES/FFmpeg-NOTICE.txt`. It does not include a film catalogue
 or marketing screenshots and demo recordings.
 
-The `.webp` ribbon variants are lossless encodes of the 512px and 1024px PNGs.
-The splash selects a resolution appropriate to the display and retains PNG
-fallbacks. When regenerating the splash, render the SVG at its intrinsic
-1254 × 1254 size with librsvg first, then downsample the rendered image with
-a linear filter. Rendering directly at the final size can expose the
-horizontal joins in the ribbon's gradient. Update the splash and preload URLs
-in both editions when replacing the raster assets.
+Run `npm run icons` at the repository root to regenerate the Web, npm and
+Desktop icons. The generator rasterizes the SVG at its intrinsic 1254 × 1254
+size before resizing. This keeps the gradient masks aligned to whole rows.
+The splash uses lossless WebP encodes of the 512px and 1024px PNGs with PNG
+fallbacks. Tauri builds the native icon sets from the smooth 1024px export.
+Run `npm run icons:check` to compare the shipped files with a fresh export.
+When the artwork changes, update its version in both manifests, HTML,
+shared components and Web service worker together.
 
 The official website's source, images, product facts, SEO files and capture tools
 are maintained separately. Their last combined public snapshot is commit

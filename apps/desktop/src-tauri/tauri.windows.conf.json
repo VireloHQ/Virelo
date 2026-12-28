@@ -6,6 +6,8 @@
       "webviewInstallMode":{"type":"downloadBootstrapper","silent":true},
       "nsis":{
         "installMode":"currentUser",
+        "installerIcon":"icons/icon.ico",
+        "uninstallerIcon":"icons/icon.ico",
         "installerHooks":"native/associations.nsh",
         "languages":["English","Japanese","SimpChinese","Korean","Russian"]
       }

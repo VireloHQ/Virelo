@@ -23,6 +23,13 @@ test('Windows registers choices and preserves the Explorer thumbnail and preview
   );
   assert.match(hook, /RegisteredApplications/);
   assert.match(hook, /OpenWithProgids/);
+  assert.equal(windows.windows.nsis.installerIcon, 'icons/icon.ico');
+  assert.equal(windows.windows.nsis.uninstallerIcon, 'icons/icon.ico');
+  const overlays = hook.split(/\r?\n/).filter(line => line.includes('"TypeOverlay"')).map(line => line.trim());
+  assert.deepEqual(overlays, [
+    'WriteRegStr HKCU "Software\\Classes\\Virelo.Video.${EXT}" "TypeOverlay" ""',
+    'WriteRegStr HKCU "Software\\Classes\\Applications\\${MAINBINARYNAME}.exe" "TypeOverlay" ""'
+  ]);
   for (const id of ['E357FCCD', 'BB2E617C', '8895B1C6']) assert.ok(hook.includes(id));
   for (const line of hook.split('\n').filter(line => /^\s*(WriteReg|DeleteReg)/i.test(line))) {
     assert.match(line, / HKCU /);

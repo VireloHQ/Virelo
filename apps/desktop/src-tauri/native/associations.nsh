@@ -59,6 +59,8 @@
   WriteRegStr HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".${EXT}" ""
   WriteRegStr HKCU "Software\Classes\Virelo.Video.${EXT}" "" "Virelo Video (.${EXT})"
   WriteRegDWORD HKCU "Software\Classes\Virelo.Video.${EXT}" "Treatment" 3
+  ; An empty TypeOverlay suppresses the app badge on Explorer thumbnails.
+  WriteRegStr HKCU "Software\Classes\Virelo.Video.${EXT}" "TypeOverlay" ""
   WriteRegStr HKCU "Software\Classes\Virelo.Video.${EXT}\DefaultIcon" "" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
   WriteRegStr HKCU "Software\Classes\Virelo.Video.${EXT}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   !insertmacro VireloProvider "${EXT}" "{E357FCCD-A995-4576-B01F-234630154E96}"
@@ -112,6 +114,7 @@
   WriteRegStr HKCU "Software\Virelo\Capabilities" "ApplicationIcon" '"$INSTDIR\${MAINBINARYNAME}.exe",0'
   WriteRegStr HKCU "Software\RegisteredApplications" "Virelo" "Software\Virelo\Capabilities"
   WriteRegStr HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe" "FriendlyAppName" "Virelo"
+  WriteRegStr HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe" "TypeOverlay" ""
   WriteRegStr HKCU "Software\Classes\Applications\${MAINBINARYNAME}.exe\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
   !insertmacro VireloExtensions VireloRegister
   Pop $R2

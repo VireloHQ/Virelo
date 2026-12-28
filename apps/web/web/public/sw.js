@@ -68,7 +68,7 @@ async function writeCached(key, response) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    Promise.all(['/', '/app', '/manifest.webmanifest?v=ribbon-3', '/favicon-32.png?v=ribbon-3', '/virelo-icon-192.png?v=ribbon-3'].map(async (path) => {
+    Promise.all(['/', '/app', '/manifest.webmanifest?v=ribbon-5', '/favicon-32.png?v=ribbon-5', '/virelo-icon-192.png?v=ribbon-5'].map(async (path) => {
       try {
         const response = await fetch(path, { cache: 'no-cache' });
         const kind = path === '/' || path === '/app' ? 'document' : responseKind({}, new URL(path, self.location.origin));
