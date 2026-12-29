@@ -1,5 +1,6 @@
 import { Button, Switch } from '@heroui/react';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
+import { StartupSplashSetting } from '@virelo/web-ui/components/StartupSplashSetting.tsx';
 import { LibraryContentsSetting } from '@virelo/web-ui/components/LibraryContentsSetting.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import {
@@ -307,6 +308,7 @@ export function Preferences({
                     options={languages.map(l => [l.value, l.label])}
                   />
                 </div>
+                <StartupSplashSetting desktop />
                 <div className="pref-line">
                   <span>{msg('Library view')}</span>
                   <Choice

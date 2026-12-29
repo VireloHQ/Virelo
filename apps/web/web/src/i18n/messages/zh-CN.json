@@ -285,6 +285,8 @@
   "Parent folder": "上一级文件夹",
   "Folders": "文件夹",
   "Explorer view": "资源管理器",
+  "Show splash screen on startup": "启动时显示启动画面",
+  "Could not save this setting.": "无法保存此设置。",
   "Library view": "媒体库视图",
   "Grid view": "网格",
   "Could not load videos": "无法加载视频",
