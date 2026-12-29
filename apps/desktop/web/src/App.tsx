@@ -61,6 +61,7 @@ import { WindowBar } from './WindowBar';
 import { LiveTvFrame } from './LiveTvFrame';
 import { DesktopConfirmation, useDesktopConfirmations } from './DesktopConfirmation';
 import { DesktopSplash } from './DesktopSplash';
+import { showStartupSplash } from '@virelo/web-ui/components/StartupSplashSetting.tsx';
 import { readSidebar, sidebarEntries, sidebarStorageKey, type SidebarPreferences } from './sidebar';
 import './shell.css';
 
@@ -169,7 +170,9 @@ export function App() {
   const includeSubfolders = useLibraryLayout(state => state.includeSubfolders);
   const layout = useLibraryLayout(state => state.layout);
   const [look, setLook] = useState(appearance);
-  const [splash, setSplash] = useState<'startup' | 'switch' | undefined>('startup');
+  const [splash, setSplash] = useState<'startup' | 'switch' | undefined>(
+    () => showStartupSplash() ? 'startup' : undefined
+  );
   const finishSplash = useCallback(() => setSplash(undefined), []);
   const [page, setPage] = useState<Route>('home'),
     [playlist, setPlaylist] = useState<number>();

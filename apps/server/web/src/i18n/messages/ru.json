@@ -103,6 +103,8 @@
   "Parent folder": "Родительская папка",
   "Folders": "Папки",
   "Explorer view": "Проводник",
+  "Show splash screen on startup": "Показывать заставку при запуске",
+  "Could not save this setting.": "Не удалось сохранить настройку.",
   "Library view": "Вид библиотеки",
   "Grid view": "Сетка",
   "Could not load videos": "Не удалось загрузить видео",

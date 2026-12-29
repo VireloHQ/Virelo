@@ -4,6 +4,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { SplashScreen } from '@virelo/web-ui/components/SplashScreen.tsx';
+import { showStartupSplash } from '@virelo/web-ui/components/StartupSplashSetting.tsx';
 import { LibraryHistoryProvider } from '@virelo/web-ui/components/LibraryHistory.tsx';
 import { initialLocale, router } from './router';
 import { initializeLocale, setLocale } from './i18n';
@@ -44,7 +45,8 @@ window.addEventListener('virelo-thumbnail-updated',event=>{
 });
 
 function App() {
-  const [showSplash, setShowSplash] = useState(() => window.location.origin === APP_ORIGIN || window.location.pathname === '/app' || window.location.pathname.startsWith('/app/'));
+  const [showSplash, setShowSplash] = useState(() => showStartupSplash() &&
+    (window.location.origin === APP_ORIGIN || window.location.pathname === '/app' || window.location.pathname.startsWith('/app/')));
   const finishSplash = useCallback(() => setShowSplash(false), []);
 
   const application = <LibraryHistoryProvider><RouterProvider router={router} /></LibraryHistoryProvider>;

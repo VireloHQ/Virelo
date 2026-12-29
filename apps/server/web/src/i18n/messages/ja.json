@@ -103,6 +103,8 @@
   "Parent folder": "親フォルダーへ",
   "Folders": "フォルダー",
   "Explorer view": "Explorer",
+  "Show splash screen on startup": "起動時にスプラッシュ画面を表示",
+  "Could not save this setting.": "設定を保存できませんでした。",
   "Library view": "ライブラリの表示",
   "Grid view": "グリッド",
   "Could not load videos": "動画を読み込めませんでした",

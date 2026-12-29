@@ -1,5 +1,6 @@
 import { Button, Switch } from '@heroui/react';
 import { AboutSettings } from '@virelo/web-ui/components/AboutSettings.tsx';
+import { StartupSplashSetting } from '@virelo/web-ui/components/StartupSplashSetting.tsx';
 import { LibraryContentsSetting } from '@virelo/web-ui/components/LibraryContentsSetting.tsx';
 import { SettingsNavigation, settingsItems } from '@virelo/web-ui/components/SettingsNavigation.tsx';
 import {
@@ -335,6 +336,7 @@ export function Preferences({
                     ]}
                   />
                 </div>
+                <StartupSplashSetting desktop />
                 <fieldset className="pref-block">
                   <legend>{msg('Player style')}</legend>
                   <div className="appearance-styles">

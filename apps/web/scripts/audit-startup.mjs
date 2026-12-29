@@ -93,6 +93,20 @@ try {
   await page.locator('.app-shell .topbar').waitFor();
   check(await page.evaluate(() => !window.__fallbackFlash), 'no fallback flash across the full app startup');
   check(await page.evaluate(() => window.__splashSeen), 'the Virelo splash still appears and finishes normally');
+  await page.goto(base + '/app/settings?section=appearance');
+  const splashToggle = page.getByRole('switch', { name: 'Show splash screen on startup' });
+  await splashToggle.waitFor();
+  await page.locator('.splash-screen').waitFor({ state: 'hidden' });
+  check(await splashToggle.isChecked(), 'startup splash defaults to on');
+  await splashToggle.press('Space');
+  await page.reload();
+  await splashToggle.waitFor();
+  check(!await splashToggle.isChecked() && !await page.evaluate(() => window.__splashSeen),
+    'disabled splash stays hidden through reload');
+  await splashToggle.press('Space');
+  await page.reload();
+  await page.waitForFunction(() => window.__splashSeen);
+  check(await splashToggle.isChecked(), 're-enabling restores the startup splash');
   await page.goto(base);
   await page.locator('.app-shell').waitFor();
   check(await page.locator('.page-shell').isVisible(), 'the standalone root opens the player');
