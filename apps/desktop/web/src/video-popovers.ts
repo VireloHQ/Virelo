@@ -50,7 +50,8 @@ export function watchVideoPopovers(onChange: () => void) {
       for (const el of popovers) {
         const style = getComputedStyle(el);
         const bounds = el.getBoundingClientRect();
-        const visible = bounds.width > 0 && bounds.height > 0 && style.visibility === 'visible';
+        const visible = !el.hidden && el.isConnected && bounds.width > 0 && bounds.height > 0 &&
+          style.visibility === 'visible';
         menuOpen ||= visible && el.matches(menuSelector);
         const overlap = visible && bounds.left < video.right && bounds.right > video.left
           && bounds.top < video.bottom && bounds.bottom > video.top;

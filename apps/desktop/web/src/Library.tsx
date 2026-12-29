@@ -19,7 +19,6 @@ import { useRowWheel } from '@virelo/web-ui/hooks/useRowWheel.ts';
 import { currentPosition, time, type Filter, type Video as Item } from './model';
 import { msg } from './i18n';
 import { acquireThumbnail, cachedThumbnail } from './thumbnail-cache';
-import icon from '../../src-tauri/icons/128x128.png';
 import './library.css';
 
 export function cover(item: Item) {
@@ -73,17 +72,9 @@ export function Art({ item, priority = false }: { item: Item; priority?: boolean
 }
 export function Start({ open, add, connect }: { open: () => void; add: () => void; connect: () => void }) {
   return (
-    <section className="start">
-      <div className="film-stack" aria-hidden="true">
-        <div />
-        <div />
-        <div>
-          <img src={icon} alt="" />
-        </div>
-      </div>
-      <h1>{msg('Your video library')}</h1>
+    <MediaEmptyState kind="folder" heading="h1" className="start" title={msg('Your video library')}>
       <p>{msg('Drop videos or folders here to get started.')}</p>
-      <div className="actions">
+      <div className="media-empty__actions">
         <button className="btn primary" onClick={open}>
           <Play weight="fill" />
           {msg('Open file')}
@@ -96,7 +87,7 @@ export function Start({ open, add, connect }: { open: () => void; add: () => voi
       <button className="link" onClick={connect}>
         {msg('Connect to a server')}
       </button>
-    </section>
+    </MediaEmptyState>
   );
 }
 

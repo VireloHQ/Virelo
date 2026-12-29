@@ -7,11 +7,13 @@ import type { Playing, Video } from './model';
 export function CompactFrame({
   item,
   state,
-  session
+  session,
+  onReady
 }: {
   item: Video;
   state: Playing;
   session: RefObject<number>;
+  onReady: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -39,7 +41,10 @@ export function CompactFrame({
           target.height = height;
         }
         ctx.putImageData(new ImageData(new Uint8ClampedArray(data, 4), width, height), 0, 0);
-        target.dataset.ready = 'true';
+        if (!target.dataset.ready) {
+          target.dataset.ready = 'true';
+          onReady();
+        }
       } catch {
         /* The first frame can arrive after the dock mounted. */
       } finally {
@@ -63,12 +68,13 @@ export function CompactFrame({
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', visible);
     };
-  }, [item.id, state.paused, session]);
+  }, [item.id, state.paused, session, onReady]);
   return <canvas ref={canvas} />;
 }
 
 export function CompactPlayer({
   overlay,
+  onFrameReady,
   item,
   state,
   session,
@@ -87,6 +93,7 @@ export function CompactPlayer({
   seek: (value: number) => void;
   surface: RefObject<HTMLDivElement | null>;
   overlay: boolean;
+  onFrameReady: () => void;
 }) {
   return (
     <PlaybackDockContext.Provider
@@ -102,7 +109,7 @@ export function CompactPlayer({
       <div className="player">
         <div className="video-stage">
           <div ref={surface} className="mini-video-surface">
-            {overlay && <CompactFrame item={item} state={state} session={session} />}
+            {overlay && <CompactFrame item={item} state={state} session={session} onReady={onFrameReady} />}
           </div>
         </div>
         <MiniplayerControls

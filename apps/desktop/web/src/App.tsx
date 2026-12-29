@@ -257,6 +257,16 @@ export function App() {
     </button>
   );
   const obscured = !!showing && !mini && (!pip || !!showing.viewer);
+  useLayoutEffect(() => {
+    // Automatic sidebar changes happen behind the player. Settle them before
+    // measuring the destination of a minimize or restore animation.
+    const shell = scroller.current?.closest('.shell');
+    for (const animation of shell?.getAnimations() ?? []) {
+      if (animation instanceof CSSTransition && animation.transitionProperty === 'grid-template-columns') {
+        animation.finish();
+      }
+    }
+  }, [obscured]);
   const [dialog, setDialog] = useState<DialogState>();
   const confirmations = useDesktopConfirmations();
   const [folderContext, setFolderContext] = useState<FolderContext>();
@@ -292,13 +302,6 @@ export function App() {
     const timer = window.setTimeout(warmPlayback, 0);
     return () => clearTimeout(timer);
   }, [hasPlayableItems, warmPlayback]);
-  useLayoutEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const animation = scroller.current?.animate([{ opacity: .94 }, { opacity: 1 }], {
-      duration: 160, easing: 'ease-out'
-    });
-    return () => animation?.cancel();
-  }, [page]);
   const inform = useCallback((text: string) => {
     clearTimeout(timed.current);
     setNotice(text);
@@ -380,6 +383,17 @@ export function App() {
     [kind, folder, playlist, directory, query, page, sort, includeSubfolders]
   );
   const active = lists.find(l => l.id === playlist);
+  const waitingForPage = page === 'home' ? !homeItems : browse && !explorerOverview && loadedFilter !== filter;
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (!node || obscured || waitingForPage || tvPlaying ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = node.animate(
+      [{ opacity: 0.82, translate: '0 5px' }, { opacity: 1, translate: '0 0' }],
+      { duration: 180, easing: 'cubic-bezier(.2,.7,.25,1)' }
+    );
+    return () => animation.cancel();
+  }, [page, folder, directory, playlist, obscured, waitingForPage, tvPlaying]);
   const library = librarySources.find(l => l.id === folder);
   const children = useMemo(
     () => libraryFolderChildren(tree, librarySources, folder ?? null, directory ?? null),
@@ -1285,7 +1299,7 @@ export function App() {
             mini={mini}
             onPipChange={setPip}
             onMini={setMini}
-            covered={!!splash || !!dialog || !!folderName || !!folderContext || !!context || !!confirmations.prompt || drag}
+            covered={!!splash || !!dialog || !!folderName || !!confirmations.prompt || drag}
             onLike={(video, value) => {
               if (showing.viewer) {
                 void invoke('notify_full', {

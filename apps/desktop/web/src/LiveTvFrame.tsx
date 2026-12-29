@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readPlaybackVolume, savePlaybackVolume, subscribePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
 import { tvVolume } from './tv-volume';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
+import { cancelPlaybackModeMotion, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import type { Appearance } from '../../../server/src/appearance';
 import { msg, useLocale } from './i18n';
 import '@virelo/web-ui/components/PlaybackDock.css';
@@ -46,6 +46,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
     if (previous.current !== minimized) {
       previous.current = minimized;
       drag.current = undefined;
+      cancelPlaybackModeMotion(host);
       host.style.removeProperty('transform');
       if (minimized && picture.current) {
         movePlaybackFrame(host, picture.current.bounds, undefined, picture.current.aspect);
