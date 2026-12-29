@@ -554,6 +554,11 @@ export function App() {
     void invoke<Video[]>('incoming').then(localOpen).catch(fail);
   }
   useEvent('open-request', incoming);
+  useEvent<string>('open-error', fail);
+  const playbackActive = !!showing || tvPlaying;
+  useEffect(() => {
+    void invoke('playback_active', { active: playbackActive }).catch(fail);
+  }, [playbackActive, fail]);
   useEvent<FullPlayback & { items: Video[]; start: number; appearance: Appearance; shorts: boolean }>(
     'full-play',
     data => {

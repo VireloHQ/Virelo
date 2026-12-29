@@ -254,6 +254,23 @@ export function Preferences({
     settingsItems.about
   ].map(s => ({ ...s, group: undefined, description: '' }));
   const [section, setSection] = useState(initialSection);
+  const [multipleWindows, setMultipleWindows] = useState<boolean>();
+  const [savingWindows, setSavingWindows] = useState(false);
+  useEffect(() => {
+    if (section !== 'playback' || savingWindows) return;
+    let active = true;
+    const refresh = () => {
+      void invoke<boolean>('multiple_windows').then(value => {
+        if (active) setMultipleWindows(value);
+      }).catch(error);
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [section, error, savingWindows]);
   useEffect(() => {
     if (initialSection === 'about') {
       document.getElementById('desktop-update-heading')?.closest('section')?.scrollIntoView({ block: 'nearest' });
@@ -402,6 +419,16 @@ export function Preferences({
             )}
             {section === 'playback' && (
               <>
+                <Toggle
+                  label={msg('Open files in a new window during playback')}
+                  value={multipleWindows ?? true}
+                  disabled={savingWindows || multipleWindows === undefined}
+                  change={enabled => {
+                    setSavingWindows(true);
+                    void invoke<boolean>('multiple_windows', { enabled }).then(setMultipleWindows).catch(error)
+                      .finally(() => setSavingWindows(false));
+                  }}
+                />
                 <Toggle
                   label={msg('Hide sidebar when playback starts')}
                   value={hideSidebarOnPlayback}

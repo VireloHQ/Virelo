@@ -3,6 +3,18 @@ use std::{collections::BTreeMap, fs, path::Path};
 use tempfile::tempdir;
 
 #[test]
+fn multiple_windows_defaults_on_and_is_shared_across_players() {
+    let root = tempdir().unwrap();
+    let first = Library::open(root.path()).unwrap();
+    assert!(first.multiple_windows(None).unwrap());
+    assert!(!first.multiple_windows(Some(false)).unwrap());
+    let second = Library::open(root.path()).unwrap();
+    assert!(!second.multiple_windows(None).unwrap());
+    assert!(second.multiple_windows(Some(true)).unwrap());
+    assert!(first.multiple_windows(None).unwrap());
+}
+
+#[test]
 fn watched_paths_only_update_changed_entries_and_keep_existing_video_ids() {
     let root = tempdir().unwrap();
     let library = Library::open(&root.path().join("data")).unwrap();

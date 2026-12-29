@@ -75,6 +75,9 @@ pub fn tray_event(app: &AppHandle, event: TrayIconEvent) {
 
 #[tauri::command]
 pub fn configure_tray(app: AppHandle, enabled: bool, open: String, quit: String) -> Result<()> {
+    if app.state::<crate::App>().extra_window {
+        return Ok(());
+    }
     let state = app.state::<Tray>();
     let mut actions = state.actions.lock().map_err(|_| "busy")?;
     if !enabled {
