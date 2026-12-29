@@ -71,7 +71,10 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   transform: none;
-  transition-property: opacity;
+  /* The hole in the native video reveals black until the menu is opaque. */
+  transition: none;
+  opacity: 1;
+  @starting-style { opacity: 1; transform: none; }
 }
 :is(.context-popover,.playback-settings-menu)[data-over-native-video]::after { display: none; }
 .theater.mini .miniplayer-controls {position:relative}

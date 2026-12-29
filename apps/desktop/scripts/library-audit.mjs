@@ -291,6 +291,12 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
         { label, right }
       );
     await row.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
+    // Wait for the Home entrance and shelf layout before the first wheel event.
+    await row.evaluate(async el => {
+      const content = el.closest('.content');
+      await Promise.all(content.getAnimations().map(animation => animation.finished.catch(() => {})));
+    });
+    await page.getByRole('button', { name: 'Scroll ' + name + ' right' }).waitFor();
     await row.hover();
     await page.mouse.wheel(0, 270);
     await waitForScroll(true);

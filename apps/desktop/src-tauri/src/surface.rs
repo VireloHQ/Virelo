@@ -67,7 +67,7 @@ impl Rect {
 #[cfg(windows)]
 pub struct Surface {
     pub id: u32,
-    bounds: std::sync::Mutex<Option<Rect>>,
+    bounds: std::sync::Mutex<Option<(Rect, Vec<Rect>)>>,
 }
 // In embedded mode mpv may return HTTRANSPARENT, leaving the parent
 // surface as the mouse target. Handle only messages delivered to that HWND.
@@ -244,7 +244,12 @@ impl Surface {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         let hwnd = self.id as usize as *mut c_void;
         let previous = self.bounds.lock().map_err(|_| "surface")?.take();
-        let moved = previous != Some(r);
+        let moved = previous.as_ref().map(|(rect, _)| *rect) != Some(r);
+        let holes = previous.as_ref().map(|(_, holes)| holes.as_slice()).unwrap_or_default();
+        if !moved && holes == cutouts {
+            *self.bounds.lock().map_err(|_| "surface")? = previous;
+            return Ok(());
+        }
         unsafe {
             if r.width < 2 || r.height < 2 {
                 if moved {
@@ -266,7 +271,7 @@ impl Surface {
                     std::ptr::null_mut()
                 };
                 if !region.is_null() {
-                    for cutout in cutouts {
+                    for cutout in &cutouts {
                         let diameter = (cutout.radius * 2).min(cutout.width).min(cutout.height);
                         let right = cutout.x + cutout.width;
                         let bottom = cutout.y + cutout.height;
@@ -283,8 +288,24 @@ impl Surface {
                         }
                     }
                 }
-                if SetWindowRgn(hwnd, region, 1) == 0 && !region.is_null() {
-                    DeleteObject(region);
+                if SetWindowRgn(hwnd, region, 1) == 0 {
+                    if !region.is_null() {
+                        DeleteObject(region);
+                    }
+                    return Err("surface".into());
+                }
+                // Removing a hole exposes pixels of mpv's child HWND. Invalidate
+                // the child too, even when playback is paused and no resize follows.
+                if !holes.is_empty() && holes != cutouts {
+                    use windows_sys::Win32::Graphics::Gdi::{
+                        RedrawWindow, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_NOERASE,
+                    };
+                    RedrawWindow(
+                        hwnd,
+                        std::ptr::null(),
+                        std::ptr::null_mut(),
+                        RDW_ALLCHILDREN | RDW_INVALIDATE | RDW_NOERASE,
+                    );
                 }
                 if moved
                     && SetWindowPos(
@@ -301,7 +322,7 @@ impl Surface {
                 }
             }
         }
-        *self.bounds.lock().map_err(|_| "surface")? = Some(r);
+        *self.bounds.lock().map_err(|_| "surface")? = Some((r, cutouts));
         Ok(())
     }
     pub fn attach(&self, _: *mut c_void, _: &libloading::Library) -> Result<()> {

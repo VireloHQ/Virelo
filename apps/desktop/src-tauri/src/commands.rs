@@ -347,7 +347,7 @@ pub async fn place(
     cursor_hidden: Option<bool>,
 ) -> Result<()> {
     // The caller reveals adjacent controls after the native bounds are applied.
-    let (tx, rx) = std::sync::mpsc::channel();
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
     let target = win.clone();
     win.run_on_main_thread(move || {
         let app = target.state::<App>();
@@ -361,12 +361,10 @@ pub async fn place(
                 cursor_hidden.unwrap_or(false),
             )
         };
-        let _ = tx.send(result);
+        let _ = tx.try_send(result);
     })
     .map_err(|_| "surface")?;
-    tauri::async_runtime::spawn_blocking(move || rx.recv().map_err(|_| "surface")?)
-        .await
-        .map_err(|_| "surface")?
+    rx.recv().await.ok_or("surface")?
 }
 #[tauri::command]
 pub fn fullscreen(win: WebviewWindow, active: bool) -> Result<()> {

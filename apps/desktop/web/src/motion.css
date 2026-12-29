@@ -1,5 +1,7 @@
 @media (prefers-reduced-motion:no-preference) {
   .shell { transition:grid-template-columns var(--dur-player-mode) var(--ease-in-out-soft); }
+  .shell .sidebar { transition: opacity 150ms var(--ease-out), visibility 150ms; }
+  .shell[data-collapsed=true] .sidebar { opacity: 0; }
   .theater:not(.mini) { transition:left var(--dur-player-mode) var(--ease-in-out-soft); }
   .shell:has(> .sidebar-divider[data-dragging]),
   .shell:has(> .sidebar-divider[data-dragging]) ~ .theater:not(.mini) { transition: none; }

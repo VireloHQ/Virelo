@@ -198,6 +198,9 @@ try {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
+  // Restore the paused frame without another seek or playback.
+  await page.waitForFunction(probe => probe.applied?.cutouts.length === 0, nativePlacement);
+  assert.ok(Math.abs(Number(await seek.inputValue()) - 15) < 0.25);
   await page.keyboard.press('Shift+F10');
   await menu.getByText('Rewind 10 seconds', { exact: true }).click();
   await page.waitForFunction(() => Math.abs(Number(document.querySelector('.player-seek')?.value) - 5) < 0.5);
@@ -284,6 +287,27 @@ try {
   assert.ok(frames.every(rect => Math.abs(rect.width / rect.height - 16 / 9) < 0.02));
   assert.ok(frames.at(-1).width < frames[0].width * 0.85, 'the native picture shrinks continuously');
   assert.equal(await page.locator('.mini canvas').count(), 0);
+  // Reverse a minimize halfway through. A surviving dock transform would
+  // compound the restore transform and throw the picture outside the window.
+  await page.keyboard.press('d');
+  await picture.waitFor();
+  await picture.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  await theater.evaluate(el => el.style.setProperty('--dur-player-mode', '750ms'));
+  await page.keyboard.press('d');
+  await compact.waitFor();
+  await theater.evaluate(el => {
+    const slide = el.getAnimations().find(a => a.id === 'virelo-playback-mode');
+    slide.pause();
+    slide.currentTime = 375;
+  });
+  await page.keyboard.press('d');
+  await picture.waitFor();
+  assert.equal(await theater.evaluate(el => el.getAnimations().some(a => a.id === 'virelo-playback-mode')), false);
+  await picture.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  await theater.evaluate(el => el.style.removeProperty('--dur-player-mode'));
+  await page.keyboard.press('d');
+  await compact.waitFor();
+  await theater.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
   await compact.hover();
   await page.locator('.mini canvas[data-ready=true]').waitFor();
   await compact.evaluate(node =>

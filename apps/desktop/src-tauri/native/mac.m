@@ -154,6 +154,7 @@ void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, 
     if(!parent.isFlipped) box.origin.y=NSHeight(parent.bounds)-NSMaxY(box);
     BOOL resized = !NSEqualRects(view.frame, box) || view.hidden;
     if (resized) view.frame=box;
+    BOOL hadCutouts = view->inputCutouts.count > 0;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     view.layer.cornerRadius=rect.radius/view.window.backingScaleFactor;
@@ -161,10 +162,8 @@ void surface_place(uintptr_t ptr, SurfaceRect rect, const SurfaceRect *cutouts, 
     apply_cutouts(view, rect, cutouts, count);
     [CATransaction commit];
     view.hidden=NO;
-    if (resized) {
-        [view.openGLContext update];
-        [view setNeedsDisplay:YES];
-    }
+    if (resized) [view.openGLContext update];
+    if (resized || hadCutouts) [view setNeedsDisplay:YES];
 }
 bool surface_attach(uintptr_t ptr,uintptr_t mpv,const uintptr_t *functions) {
     load_renderer(functions);

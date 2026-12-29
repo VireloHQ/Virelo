@@ -1,10 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CompactPlayer } from './CompactPlayer';
 import { watchVideoPopovers } from './video-popovers';
 import { NativeShorts } from './NativeShorts';
 import { fileLocationAction } from './file-location';
-import { frameWithAspect, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
+import { cancelPlaybackModeMotion, frameWithAspect, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import { cssTimeToMilliseconds } from '@virelo/web-ui/utils/motion-time.ts';
 import { useQueueLayout } from '@virelo/web-ui/hooks/useQueueLayout.ts';
 import {
@@ -166,6 +166,12 @@ export function Player({
   const pipPending = useRef(false);
   const shortNavigation = useRef<((i: number) => void) | null>(null);
   const [miniOverlay, setMiniOverlay] = useState(false);
+  const [miniFrame, setMiniFrame] = useState<number>();
+  const onFrameReady = useCallback(() => setMiniFrame(item.id), [item.id]);
+  const useMiniFrame = mini && miniOverlay && miniFrame === item.id;
+  useLayoutEffect(() => {
+    if (!mini || !miniOverlay) setMiniFrame(undefined);
+  }, [mini, miniOverlay]);
   const miniMotion = useRef<Animation | undefined>(undefined);
   useEffect(() => {
     if (!mini) {
@@ -280,20 +286,22 @@ export function Player({
       return;
     }
     panel.inert = !showQueue;
-    // Keep the panel's layout space reserved until its exit completes.
+    // Reverse the current slide in place when the shortcut is pressed again.
     if (queueMotion.current) {
       queueMotion.current.reverse();
       return;
     }
     const vertical = panel.dataset.layout === 'vertical';
     const style = getComputedStyle(panel);
+    // Slide the intact panel out of the flex layout. ResizeObserver then
+    // expands the picture continuously instead of resizing it on unmount.
+    const closed = vertical
+      ? { marginRight: -(panel.offsetWidth + parseFloat(style.marginLeft)) + 'px' }
+      : { marginBottom: -(panel.offsetHeight + parseFloat(style.marginTop)) + 'px' };
     const slide = panel.animate(
       [
-        { clipPath: 'inset(0 0 0 0)', opacity: 1 },
-        {
-          clipPath: vertical ? 'inset(0 0 0 100%)' : 'inset(100% 0 0 0)',
-          opacity: 0
-        }
+        { opacity: 1 },
+        { ...closed, opacity: 0 }
       ],
       {
         duration: cssTimeToMilliseconds(style.getPropertyValue('--dur-long')) || 250,
@@ -303,10 +311,6 @@ export function Player({
       }
     );
     queueMotion.current = slide;
-    if (showQueue && panel.dataset.videoClear !== panel.dataset.layout) {
-      slide.pause();
-      slide.currentTime = 0;
-    }
     slide.onfinish = () => {
       if (queueMotion.current !== slide) return;
       queueMotion.current = null;
@@ -760,6 +764,9 @@ export function Player({
     const dock = el.closest<HTMLElement>('.theater')!;
     const aspectLocked = presentation.fit === 'contain' && !zoom && aspect === '-1';
     if (previous && previous.mini !== mini) {
+      // The dock survives a rapid restore. Its unfinished transform would
+      // otherwise be applied on top of the new video surface animation.
+      cancelPlaybackModeMotion(dock);
       if (mini) movePlaybackFrame(dock, previous.rect, el, pipAspect);
       else movePlaybackFrame(el, previous.rect, undefined, pipAspect);
     }
@@ -771,22 +778,26 @@ export function Player({
     let appliedRevision = -1;
     let disposed = false;
     const panel = dock.querySelector<HTMLElement>(':scope > .playback-queue');
-    function clearOfQueue(rect: VideoRect) {
-      if (!panel || !rect.width || !rect.height) return true;
-      const bounds = panel.getBoundingClientRect();
-      const scale = devicePixelRatio;
-      return rect.x + rect.width <= Math.round(bounds.left * scale) ||
-        rect.y + rect.height <= Math.round(bounds.top * scale) ||
-        rect.x >= Math.round(bounds.right * scale) ||
-        rect.y >= Math.round(bounds.bottom * scale);
-    }
     function updateQueueVisibility() {
       if (!panel) return;
-      if (!clearOfQueue(lastNativeRect.current)) {
-        delete panel.dataset.videoClear;
-      } else if (appliedRevision === placementRevision) {
+      const rect = lastNativeRect.current;
+      const bounds = panel.getBoundingClientRect();
+      const vertical = panel.dataset.layout === 'vertical';
+      const overlap = vertical
+        ? (rect.x + rect.width) / devicePixelRatio - bounds.left
+        : (rect.y + rect.height) / devicePixelRatio - bounds.top;
+      if (overlap > 0.5) {
+        // Clip just the leading edge while the native window catches up.
+        // A delayed placement must never flash the whole queue on and off.
+        if (queueMotion.current && panel.dataset.videoClear === panel.dataset.layout) {
+          panel.style.clipPath = vertical ? `inset(0 0 0 ${overlap}px)` : `inset(${overlap}px 0 0)`;
+        } else {
+          delete panel.dataset.videoClear;
+        }
+      } else {
+        panel.style.clipPath = '';
+        if (appliedRevision !== placementRevision) return;
         panel.dataset.videoClear = panel.dataset.layout;
-        if (queueMotion.current?.playState === 'paused') queueMotion.current.play();
       }
     }
     const size = () => {
@@ -798,13 +809,14 @@ export function Player({
       // surrounding letterbox can extend past the window during a uniform scale.
       const r = (moving || mini) && aspectLocked ? frameWithAspect(bounds, pipAspect) : bounds;
       const scale = devicePixelRatio;
-      lastBounds.current = { mini, rect: bounds };
+      // Read the source before React changes the dock's layout on restore.
+      if (bounds.width && bounds.height) lastBounds.current = { mini, rect: bounds };
       const x = Math.round(r.left * scale);
       const y = Math.round(r.top * scale);
       const viewport = el.closest('.shorts-scroller');
       const inTransit = !moving && viewport && Math.abs(bounds.top - viewport.getBoundingClientRect().top) > 1;
       const rect =
-        error || covered || inTransit || (mini && miniOverlay) || (shorts && !ready)
+        error || covered || inTransit || useMiniFrame || (shorts && !ready)
           ? zero
           : {
               x,
@@ -819,7 +831,7 @@ export function Player({
                     ? Math.round(15 * scale)
                     : 0
             };
-      const { cutouts, menuOpen } = popovers?.measure(r, scale) ?? { cutouts: [], menuOpen: false };
+      const { cutouts, menuOpen } = popovers.measure(r, scale);
       setPopup(menuOpen);
       const placement = { rect, cutouts, cursorHidden: hidden && !shorts && rect.width > 0 && rect.height > 0 };
       const key = JSON.stringify(placement);
@@ -847,7 +859,7 @@ export function Player({
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(size);
     };
-    const popovers = mini ? undefined : watchVideoPopovers(resize);
+    const popovers = watchVideoPopovers(size);
     const observer = new ResizeObserver(size);
     observer.observe(el);
     observer.observe(dock);
@@ -859,19 +871,13 @@ export function Player({
     size();
     return () => {
       disposed = true;
-      popovers?.disconnect();
+      popovers.disconnect();
       observer.disconnect();
       scroller?.removeEventListener('scroll', resize);
-      lastBounds.current = {
-        mini,
-        rect: el.getBoundingClientRect().width
-          ? el.getBoundingClientRect()
-          : (lastBounds.current?.rect ?? new DOMRect())
-      };
       window.removeEventListener('resize', resize);
       cancelAnimationFrame(raf);
     };
-  }, [error, covered, mini, miniOverlay, pip, shorts, shorts ? item.id : 0, shorts && ready, full, hidden, renderQueue, queueLayout, Boolean(actions), presentation.fit, zoom, aspect, pipAspect]);
+  }, [error, covered, mini, useMiniFrame, pip, shorts, shorts ? item.id : 0, shorts && ready, full, hidden, renderQueue, queueLayout, Boolean(actions), presentation.fit, zoom, aspect, pipAspect]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (covered || e.defaultPrevented) return;
@@ -1096,7 +1102,7 @@ export function Player({
         (mini ? ' mini playback-dock' : '')
       }
       data-minimized={mini || undefined}
-      data-native-mini={mini && !miniOverlay}
+      data-native-mini={mini && !useMiniFrame}
       data-pip={pip}
       hidden={pip && !viewer}
       data-shorts={shorts}
@@ -1121,6 +1127,7 @@ export function Player({
       {mini ? (
         <CompactPlayer
           overlay={miniOverlay}
+          onFrameReady={onFrameReady}
           item={item}
           state={state}
           session={session}
