@@ -22,11 +22,16 @@ mod update;
 mod viewer;
 
 use commands::*;
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    path::PathBuf,
+    sync::{atomic::AtomicBool, Mutex},
+};
 use tauri::{DragDropEvent, Emitter, Manager, RunEvent, WebviewEvent};
 
 type Result<T> = std::result::Result<T, String>;
 struct App {
+    playback_active: AtomicBool,
+    extra_window: bool,
     pip: pip::Pip,
     viewer: viewer::Viewer,
     host: Mutex<host::Host>,
@@ -71,8 +76,24 @@ fn main_only(
     }
 }
 
+const EXTRA_WINDOW: &str = "--virelo-player-window";
+
 fn main() {
+    // Each player owns a native surface, mpv instance and PiP window. Only the
+    // original process receives subsequent OS file associations.
+    let extra_window = std::env::args_os().nth(1).as_deref() == Some(EXTRA_WINDOW.as_ref());
     let builder = tauri::Builder::default();
+    let builder = if extra_window {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            if args.len() <= 1 {
+                integration::restore(app);
+            } else {
+                take_paths(app, arguments(args.into_iter().skip(1), cwd.into()));
+            }
+        }))
+    };
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_autostart::Builder::new().app_name("Virelo").build());
     let builder = builder
@@ -80,22 +101,6 @@ fn main() {
         .on_menu_event(integration::menu_event)
         .on_tray_icon_event(integration::tray_event)
         .manage(confirmation::Confirmations::default())
-        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            if args.len() <= 1 {
-                integration::restore(app);
-                return;
-            }
-            integration::forget_hidden(app);
-            if let Some(full) = app.get_webview_window("full") {
-                let _ = full.close();
-            }
-            if let Some(win) = app.get_webview_window("main") {
-                let _ = win.show();
-                let _ = win.unminimize();
-                let _ = win.set_focus();
-            }
-            take_paths(app, arguments(args.into_iter().skip(1), cwd.into()));
-        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(viewer::plugin())
         .plugin(tauri_plugin_opener::init())
@@ -157,7 +162,7 @@ fn main() {
                     .unwrap(),
             );
         })
-        .setup(|app| {
+        .setup(move |app| {
             let win = app
                 .get_webview_window("main")
                 .ok_or("main window missing")?;
@@ -172,6 +177,8 @@ fn main() {
                     .any(|p| library::allowed(p, library::EXTENSIONS)),
             )?;
             app.manage(App {
+                playback_active: AtomicBool::new(false),
+                extra_window,
                 pip: pip::Pip::default(),
                 viewer: viewer::Viewer::default(),
                 host: Mutex::default(),
@@ -183,7 +190,9 @@ fn main() {
             });
             app.manage(artwork::Artwork::new(app.handle().clone()));
             app.manage(library_watch::LibraryWatch::new(win.clone()));
-            library_watch::LibraryWatch::start_existing(win.clone());
+            if !extra_window {
+                library_watch::LibraryWatch::start_existing(win.clone());
+            }
             win.show()?;
             Ok(())
         })
@@ -194,6 +203,8 @@ fn main() {
             viewer::notify_full,
             viewer::return_full,
             incoming,
+            playback_active,
+            multiple_windows,
             confirmation::pending_confirmations,
             confirmation::answer_confirmation,
             pick_files,

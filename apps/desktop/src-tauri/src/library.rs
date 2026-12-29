@@ -230,6 +230,7 @@ impl Library {
         )
         .map_err(err)?;
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+          CREATE TABLE IF NOT EXISTS desktop_preferences(key TEXT PRIMARY KEY, enabled INTEGER NOT NULL);
           CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE NOT NULL, label TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS videos(
             id INTEGER PRIMARY KEY AUTOINCREMENT, owner INTEGER NOT NULL REFERENCES folders ON DELETE CASCADE,
@@ -266,6 +267,23 @@ impl Library {
     fn db(&self) -> Result<std::sync::MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| "library-error".into())
     }
+    pub fn multiple_windows(&self, enabled: Option<bool>) -> Result<bool> {
+        let db = self.db()?;
+        if let Some(value) = enabled {
+            db.execute(
+                "INSERT INTO desktop_preferences VALUES ('multiple_windows', ?)
+                 ON CONFLICT(key) DO UPDATE SET enabled=excluded.enabled",
+                [value],
+            ).map_err(err)?;
+            return Ok(value);
+        }
+        db.query_row(
+            "SELECT enabled FROM desktop_preferences WHERE key='multiple_windows'",
+            [],
+            |row| row.get(0),
+        ).optional().map(|value| value.unwrap_or(true)).map_err(err)
+    }
+
     pub fn temporary(&self, paths: &[PathBuf]) -> Result<Vec<Video>> {
         let mut list = Vec::new();
         let mut session = self.session.lock().map_err(|_| "library-error")?;

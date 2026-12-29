@@ -20,10 +20,69 @@ pub fn folder_dialog(win: &WebviewWindow, title: &str) -> Result<Option<PathBuf>
         .map(|p| p.into_path().map_err(|_| "access-denied".into()))
         .transpose()
 }
-pub fn take_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+#[tauri::command]
+pub fn playback_active(app: State<'_, App>, active: bool) {
+    app.playback_active.store(active, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
+pub async fn multiple_windows(app: State<'_, App>, enabled: Option<bool>) -> Result<bool> {
+    app.library.multiple_windows(enabled)
+}
+
+fn open_separately(app: &App, paths: &[PathBuf]) -> Result<bool> {
+    if !app.playback_active.load(std::sync::atomic::Ordering::Relaxed)
+        || !paths.iter().any(|path| allowed(path, EXTENSIONS))
+        || !app.library.multiple_windows(None)?
+    {
+        return Ok(false);
+    }
+    let videos: Vec<_> = paths
+        .iter()
+        .take(1000)
+        .filter(|path| video_file(path, None).is_ok())
+        .collect();
+    if videos.is_empty() {
+        return Ok(false);
+    }
+    let exe = std::env::current_exe().map_err(|_| "missing")?;
+    let mut child = std::process::Command::new(exe)
+        .arg(crate::EXTRA_WINDOW)
+        .args(videos)
+        .spawn()
+        .map_err(|_| "access-denied")?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(true)
+}
+
+pub fn take_paths(app: &tauri::AppHandle, mut paths: Vec<PathBuf>) {
     let Some(state) = app.try_state::<App>() else {
         return;
     };
+    match open_separately(&state, &paths) {
+        Ok(true) => {
+            paths.retain(|path| path.is_dir());
+            if paths.is_empty() {
+                return;
+            }
+        }
+        Err(error) => {
+            let _ = app.emit_to("main", "open-error", error);
+            return;
+        }
+        Ok(false) => {}
+    }
+    crate::integration::forget_hidden(app);
+    if let Some(full) = app.get_webview_window("full") {
+        let _ = full.close();
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
     if let Ok(mut inbox) = state.inbox.lock() {
         for path in paths.into_iter().take(1000) {
             if inbox.len() < 1000 && path.is_absolute() {
@@ -107,6 +166,9 @@ pub async fn pick_files(win: WebviewWindow, app: State<'_, App>) -> Result<Vec<V
         .into_iter()
         .filter_map(|p| p.into_path().ok())
         .collect();
+    if open_separately(&app, &paths)? {
+        return Ok(vec![]);
+    }
     app.library.temporary(&paths)
 }
 #[tauri::command]

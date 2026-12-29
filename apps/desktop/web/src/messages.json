@@ -1,4 +1,5 @@
 {
+  "Open files in a new window during playback": ["再生中に開いたファイルを新しいウィンドウで再生","播放时在新窗口中打开文件","재생 중에 파일을 새 창에서 열기","Открывать файлы в новом окне во время воспроизведения"],
   "Unable to save the setup language.": ["セットアップの言語を保存できませんでした。","无法保存安装程序语言。","설치 프로그램 언어를 저장할 수 없습니다.","Не удалось сохранить язык установки."],
   "Startup and close": ["起動と終了","启动与关闭","시작 및 종료","Запуск и закрытие"],
   "Start Virelo with Windows": ["Windows の起動時に Virelo を開く","随 Windows 启动 Virelo","Windows 시작 시 Virelo 실행","Запускать Virelo вместе с Windows"],
