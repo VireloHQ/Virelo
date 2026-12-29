@@ -308,7 +308,6 @@ export function Preferences({
                     options={languages.map(l => [l.value, l.label])}
                   />
                 </div>
-                <StartupSplashSetting desktop />
                 <div className="pref-line">
                   <span>{msg('Library view')}</span>
                   <Choice
@@ -320,6 +319,7 @@ export function Preferences({
                     ]}
                   />
                 </div>
+                <StartupSplashSetting desktop />
                 <fieldset className="pref-block">
                   <legend>{msg('Player style')}</legend>
                   <div className="appearance-styles">
