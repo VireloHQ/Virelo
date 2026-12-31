@@ -10,7 +10,7 @@ assert.equal(path, fileURLToPath(new URL('../node_modules/@fastify/static/packag
 const metadata = JSON.parse(await readFile(path, 'utf8'));
 const fromStatic = createRequire(path);
 const glob = fromStatic('glob/package.json');
-assert.equal(Number(glob.version.split('.')[0]), 14, 'bundle the tested glob major');
+assert.equal(glob.version, root.overrides.glob, 'bundle the tested glob version');
 assert.ok(root.bundleDependencies.includes('@fastify/static'));
 const range = root.overrides.glob;
 const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
@@ -19,7 +19,7 @@ assert.ok(['^14.0.0', range].includes(original), 'review changed upstream depend
 assert.ok([original, range].includes(metadata.dependencies.glob));
 const desired = process.argv.includes('--restore') ? original : range;
 // Bundled dependencies do not inherit the publisher's overrides in a consumer project.
-// Keep the shipped manifest consistent with the tested, bundled glob 14 implementation.
+// Keep the shipped manifest consistent with the tested glob implementation.
 if (metadata.dependencies.glob !== desired) {
   metadata.dependencies.glob = desired;
   await writeFile(path, JSON.stringify(metadata, null, 2) + '\n');
