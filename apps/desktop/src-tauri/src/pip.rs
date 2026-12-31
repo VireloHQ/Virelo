@@ -106,7 +106,7 @@ pub fn surface_button(main: &WebviewWindow, pressed: bool, x: f64, y: f64) -> bo
     true
 }
 
-fn video_ratio(aspect: f64) -> f64 {
+pub(crate) fn video_ratio(aspect: f64) -> f64 {
     if aspect.is_finite() && (0.2..=5.).contains(&aspect) {
         aspect
     } else {
@@ -114,7 +114,7 @@ fn video_ratio(aspect: f64) -> f64 {
     }
 }
 
-fn dimensions(win: &WebviewWindow, ratio: f64, requested_width: f64) -> (f64, f64) {
+pub(crate) fn dimensions(win: &WebviewWindow, ratio: f64, requested_width: f64) -> (f64, f64) {
     let max = win
         .current_monitor()
         .ok()
@@ -131,7 +131,7 @@ fn dimensions(win: &WebviewWindow, ratio: f64, requested_width: f64) -> (f64, f6
     (width, (width / ratio).round())
 }
 
-fn size_within_monitor(win: &WebviewWindow, w: f64, h: f64) -> Result<()> {
+pub(crate) fn size_within_monitor(win: &WebviewWindow, w: f64, h: f64) -> Result<()> {
     win.set_size(LogicalSize::new(w, h))
         .map_err(|_| "surface")?;
     if let (Ok(Some(monitor)), Ok(pos), Ok(scale)) = (
@@ -237,15 +237,20 @@ fn attach(handle: &AppHandle, active: bool) -> Result<()> {
         let _ = app.player.send(Action::PipFill(true));
         resize(&pip);
     } else {
-        app.player.surface.reparent(&main)?;
+        let target = if app.viewer.inline_key().is_some() {
+            handle.get_webview_window("full").ok_or("surface")?
+        } else {
+            main.clone()
+        };
+        app.player.surface.reparent(&target)?;
         app.pip.active.store(false, Ordering::Release);
         let _ = app.player.send(Action::PipFill(false));
         let _ = app.player.send(Action::PipOverlay(0, 0, None));
         let _ = pip.hide();
         let _ = pip.eval("window.pipReset?.()");
-        if !app.viewer.playing() || main.is_visible().unwrap_or(false) {
-            let _ = main.unminimize();
-            let _ = main.set_focus();
+        if target.is_visible().unwrap_or(false) {
+            let _ = target.unminimize();
+            let _ = target.set_focus();
         }
         let _ = main.emit_to("main", "pip-restored", ());
     }
@@ -262,7 +267,11 @@ pub async fn picture_in_picture(
     active: bool,
     aspect: Option<f64>,
 ) -> Result<()> {
-    if win.label() != "main" {
+    open(win, active, aspect, None).await
+}
+
+pub async fn open(win: WebviewWindow, active: bool, aspect: Option<f64>, viewer: Option<u32>) -> Result<()> {
+    if win.label() != "main" || win.state::<App>().viewer.inline_key() != viewer {
         return Err("access-denied".into());
     }
     let app = win.app_handle().clone();
@@ -296,6 +305,10 @@ pub async fn picture_in_picture(
     }
     let (tx, rx) = std::sync::mpsc::channel();
     win.run_on_main_thread(move || {
+        if app.state::<App>().viewer.inline_key() != viewer {
+            let _ = tx.send(Err("signed-out".into()));
+            return;
+        }
         if active {
             if let Some(pip) = app.get_webview_window("pip") {
                 let _ = set_aspect(&pip, aspect);

@@ -1,0 +1,27 @@
+.player.native-playback .video-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* The web layer has no video pixels to blur through a native cutout. */
+.player.native-playback:not(.short-player) > .player-controls,
+body:has(.native-playback) :is(.player-volume-popover, .playback-settings-menu, .context-popover, .context-playlist-panel, .player-action-menu-panel):not([hidden]) {
+  background: #18181c;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+  transition: none;
+  @starting-style { opacity: 1; transform: none; }
+}
+
+body:has(.native-playback) :is(.context-popover, .playback-settings-menu)::after { display: none; }
+body:has(.native-playback) .player-volume-popover[data-entering] { opacity: 1; }
+body:has(.native-playback) .player-volume-popover[data-exiting][data-animate] { animation: none !important; }
+.player.native-playback.controls-visible .miniplayer-controls:not([data-dragging]) :is(button, .player-time) {
+  opacity: 1;
+  pointer-events: auto;
+}
+.player.native-playback:fullscreen:not(.controls-visible) { cursor: none; }
+.player.native-playback .player-status.error button { pointer-events: auto; }

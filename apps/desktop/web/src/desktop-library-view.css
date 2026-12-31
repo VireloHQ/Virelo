@@ -4,26 +4,6 @@
   min-width: 0;
 }
 .app-shell .desktop-library-view[data-layout='explorer'] { padding-top: 0; }
-.desktop-library-view .content-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 9px 16px;
-  margin-bottom: 14px;
-}
-.desktop-library-view .content-heading h1 {
-  margin: 0 0 3px;
-  font-size: clamp(26px, 2.9vw, 36px);
-  line-height: 1.15;
-  letter-spacing: -.035em;
-  font-weight: 600;
-}
-.desktop-library-view .content-heading p { margin: 0; color: var(--text-muted); font-size: 14px; }
-.desktop-library-view .heading-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.desktop-library-view .heading-controls .btn { min-height: 36px; border-radius: 8px; }
-.desktop-library-view .heading-controls .btn.primary { background: var(--text); color: #141418; }
-.desktop-library-view .content-heading .toolbar { margin: 0; }
 .desktop-library-view .folder-nav { display: flex; flex-direction: column; gap: 5px; margin: 0 0 6px; }
 .desktop-library-view .folder-nav:last-of-type { margin-bottom: 18px; }
 .desktop-library-view .folder-row {

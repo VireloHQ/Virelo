@@ -8,9 +8,16 @@ body, .app-shell.tv-shell {
   --mobile-nav: 0px;
 }
 .app-shell.tv-shell .live-tv {
-  padding: 8px 4px 32px;
+  padding: 0 0 32px;
   width: 100%;
   max-width: none;
+}
+.tv-shell .live-tv .content-heading h1 {
+  margin: 0 0 3px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -.025em;
 }
 .tv-shell .live-tv :is(.button, .picker-trigger),
 .live-tv-import .virelo-confirm-footer .button { border-radius: 10px; }

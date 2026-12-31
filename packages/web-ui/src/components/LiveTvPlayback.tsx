@@ -6,6 +6,7 @@ import { t, useLocale } from '@edition/i18n';
 import { LoadingSpinner } from './LoadingSpinner';
 import { PlayerActionMenu } from './PlayerActionMenu';
 import { PlayerControls } from './PlayerControls';
+import { LiveTvPipControls, useLiveTvPip } from './LiveTvPip';
 import { MiniplayerControls } from './MiniplayerControls';
 import { usePlaybackDock } from './PlaybackDock';
 import { usePlaybackVolume } from '../hooks/usePlaybackVolume';
@@ -33,7 +34,7 @@ function streamTimeline(video:HTMLVideoElement,hls:import('hls.js').default|null
   return {start,duration,current:Math.max(0,Math.min(duration,video.currentTime-start)),rolling,atLiveEdge};
 }
 
-export function LiveTvPlayback({title, service, source, channel, onPlaybackChange}: {title:string; service:LiveTvService; source:string; channel:number; onPlaybackChange:(playing:boolean)=>void}) {
+export function LiveTvPlayback({title, service, source, channel, onPlaybackChange, onClose}: {title:string; service:LiveTvService; source:string; channel:number; onPlaybackChange:(playing:boolean)=>void; onClose:()=>void}) {
   useLocale();
   const dock=usePlaybackDock(), minimized=dock?.minimized;
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -49,7 +50,8 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
   const [pip,setPip] = useState(false);
   const [timeline,setTimeline] = useState(emptyTimeline);
   const [menu,setMenu] = useState<{x:number;y:number;keyboard?:boolean}|null>(null);
-  const pipSupported = Boolean(document.pictureInPictureEnabled && HTMLVideoElement.prototype.requestPictureInPicture);
+  const desktopPip = useLiveTvPip(containerRef, videoRef, !!minimized);
+  const pipSupported = Boolean(desktopPip.host || (document.pictureInPictureEnabled && HTMLVideoElement.prototype.requestPictureInPicture));
   useLayoutEffect(() => {
     const video = videoRef.current;
     if (video) { video.volume = volume; video.muted = muted; }
@@ -188,24 +190,31 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
   const mute = () => setMuted(value => !value);
   const togglePip = () => {
     if (!pipSupported) return;
+    if (desktopPip.host) {
+      setMenu(null);
+      void desktopPip.change(!desktopPip.active);
+      return;
+    }
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
     else void videoRef.current?.requestPictureInPicture().catch(() => {});
   };
   return <div className={`player live-tv-player${controlsVisible?' controls-visible':''}`} ref={containerRef} tabIndex={0} aria-label={t("{value0} player",{value0:title})}
+    data-tv-pip={desktopPip.active || undefined}
     onPointerMove={event => { if (event.pointerType === 'mouse') { revealControls(); scheduleControlsHide(); } }}
     onPointerLeave={() => scheduleControlsHide(300)} onFocusCapture={revealControls} onBlurCapture={() => scheduleControlsHide(300)}
     onDoubleClick={minimized ? dock.restore : fullscreenAction.action}
-    onContextMenu={event => { event.preventDefault(); if (!minimized && !opening && !failure) { revealControls(); setMenu({x:event.clientX,y:event.clientY}); } }}
+    onContextMenu={event => { event.preventDefault(); if (!desktopPip.active && !minimized && !opening && !failure) { revealControls(); setMenu({x:event.clientX,y:event.clientY}); } }}
     onKeyDown={event => {
+      if (desktopPip.active && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); togglePip(); return; }
       if (event.target !== event.currentTarget) return;
       if (event.key === ' ' || event.key === 'k') { event.preventDefault(); toggle(); }
-      if (!minimized && !opening && !failure && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+      if (!desktopPip.active && !minimized && !opening && !failure && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
         event.preventDefault();
         const bounds = event.currentTarget.getBoundingClientRect();
         setMenu({x:bounds.left+24,y:bounds.top+24,keyboard:true});
       }
     }}>
-    <video className="video-presentation" ref={videoRef} aria-label={title} playsInline crossOrigin="anonymous"
+    <video className="video-presentation" ref={videoRef} aria-label={title} playsInline crossOrigin="anonymous" disablePictureInPicture={!!desktopPip.host}
       onClick={minimized ? undefined : () => { if (controlsVisible) toggle(); else { revealControls(); scheduleControlsHide(); } }}
       onPlay={() => { setPaused(false); revealControls(); scheduleControlsHide(); }}
       onPlaying={dock?.onPlaying}
@@ -213,8 +222,11 @@ export function LiveTvPlayback({title, service, source, channel, onPlaybackChang
     {opening && <div className="player-status" role="status"><LoadingSpinner/><strong>{reconnecting?t("Reconnecting to the stream…"):t("Opening video…")}</strong></div>}
     {failure ? <div className="player-status error" role="alert"><strong>{t("Playback unavailable")}</strong><span>{t(failure)}</span>
       <Button variant="secondary" onPress={() => { containerRef.current?.focus(); retries.current = 0; wantsPlayback.current = true; setFailure(''); setPaused(true); setOpening(true); setTimeline(emptyTimeline); setAttempt(value => value+1); }}>{t("Try again")}</Button>
-    </div> : !opening && !minimized && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} visible={controlsVisible} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
+    </div> : !opening && !minimized && !desktopPip.active && <PlayerControls live timeline={{...timeline,onSeek:seek}} paused={paused} busy={false} visible={controlsVisible} volume={volume} muted={muted} pip={pip} pipSupported={pipSupported}
       onToggle={toggle} onVolume={value => { setMuted(false); setVolume(value); }} onMute={mute} fullscreenAction={fullscreenAction} onPip={togglePip}/>}
+    {desktopPip.unavailable && <div className="player-status" role="alert">{t('Unavailable')}</div>}
+    {desktopPip.active && desktopPip.host && <LiveTvPipControls host={desktopPip.host} paused={paused}
+      toggle={toggle} restore={togglePip} close={()=>void desktopPip.change(false).then(exited=>{if(exited)onClose();})}/>}
     {minimized && <MiniplayerControls title={title} paused={paused} onToggle={toggle} timeline={{...timeline,onSeek:seek}}/>}
     {!minimized && menu && <PlayerActionMenu label={t("Video actions")} position={menu} returnFocus={containerRef.current} onClose={() => setMenu(null)}
       actions={[

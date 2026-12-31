@@ -26,6 +26,20 @@ function send(type: string, data = {}) {
   window.parent.postMessage({ type: 'virelo:tv-' + type, ...data }, '*');
 }
 
+// The isolated TV document can ask the shell to enter or leave compact
+// mode. No stream addresses, cookies or media handles cross the boundary.
+window.__vireloTvPip = action => new Promise<void>((resolve, reject) => {
+  const { port1, port2 } = new MessageChannel();
+  const timeout = window.setTimeout(() => { port1.close(); reject(); }, 5000);
+  port1.onmessage = event => {
+    clearTimeout(timeout);
+    port1.close();
+    if (event.data === true) resolve();
+    else reject();
+  };
+  window.parent.postMessage({ type: 'virelo:tv-pip', action }, '*', [port2]);
+});
+
 function Tv() {
   const [initialized, setInitialized] = useState(false);
   const [look, setLook] = useState(() => normalizeAppearance({}));
@@ -38,7 +52,12 @@ function Tv() {
       if (connected && !applying) send('volume', { playback: readPlaybackVolume() });
     });
     function receive(event: MessageEvent) {
-      if (event.source !== parent || event.data?.type !== 'virelo:tv-view') return;
+      if (event.source !== parent) return;
+      if (event.data === 'virelo:tv-pip-restore') {
+        window.dispatchEvent(new Event('virelo:tv-pip-restore'));
+        return;
+      }
+      if (event.data?.type !== 'virelo:tv-view') return;
       const preference = tvVolume(event.data.playback);
       if (!preference) return;
       applying = true;

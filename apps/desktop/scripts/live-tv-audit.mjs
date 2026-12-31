@@ -4,6 +4,13 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 export async function auditLiveTv(page, root) {
+  // The library audit uses Playwright viewport emulation. This check
+  // observes the actual native window changing size instead.
+  if (page.viewportSize()) {
+    const cdp = await page.context().newCDPSession(page);
+    try { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
+    finally { await cdp.detach(); }
+  }
   const stream = join(root, 'channel');
   await mkdir(stream);
   execFileSync(
@@ -94,6 +101,32 @@ export async function auditLiveTv(page, root) {
     for (const type of ['loadstart', 'emptied']) node.addEventListener(type, () => window.mediaResets++);
     return node.currentSrc;
   });
+  const originalSize = await page.evaluate(() => [innerWidth, innerHeight]);
+  const pip = tv.getByRole('group', { name: 'Picture in Picture', exact: true });
+  const enterPip = tv.getByRole('button', { name: 'Picture in Picture', exact: true });
+  await video.hover();
+  await enterPip.click();
+  await pip.waitFor();
+  await page.waitForFunction(() => innerWidth < 760 && Math.abs(innerWidth / innerHeight - 16 / 9) < 0.04);
+  const pipBounds = await video.boundingBox();
+  const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
+  assert.ok(pipBounds && Math.abs(pipBounds.x) < 2 && Math.abs(pipBounds.y) < 2 &&
+    Math.abs(pipBounds.width - width) < 2 && Math.abs(pipBounds.height - height) < 2);
+  assert.equal(await frame.evaluate(() => !!document.pictureInPictureElement), false);
+  assert.equal(await tv.locator('.player-timeline').isVisible(), false);
+  assert.equal(await video.evaluate(node => node.muted), true);
+  await pip.hover();
+  await pip.getByRole('button', { name: 'Pause', exact: true }).click();
+  await frame.waitForFunction(node => node.paused, original);
+  await pip.getByRole('button', { name: 'Play', exact: true }).click();
+  await waitPlaying(await video.evaluate(node => node.currentTime));
+  await pip.getByRole('button', { name: 'Exit Picture in Picture', exact: true }).click();
+  await channel.waitFor();
+  await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, originalSize);
+  assert.equal(await video.evaluate((current, before) => current === before, original), true);
+  assert.equal(await video.evaluate(node => node.currentSrc), source);
+  assert.equal(await frame.evaluate(() => window.mediaResets), 0);
+  console.log('PASS Live TV PiP retains the stream, audio and player while resizing and restoring');
   const position = await video.evaluate(node => node.currentTime);
   await open('Library');
   const mini = tv.getByRole('group', { name: 'Miniplayer', exact: true });

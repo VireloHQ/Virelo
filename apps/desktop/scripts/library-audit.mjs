@@ -293,8 +293,8 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
     await row.getByRole('button', { name: 'Portrait 6', exact: true }).waitFor();
     // Wait for the Home entrance and shelf layout before the first wheel event.
     await row.evaluate(async el => {
-      const content = el.closest('.content');
-      await Promise.all(content.getAnimations().map(animation => animation.finished.catch(() => {})));
+      const grid = el.querySelector('.movie-grid');
+      await Promise.all(grid.getAnimations().map(animation => animation.finished.catch(() => {})));
     });
     await page.getByRole('button', { name: 'Scroll ' + name + ' right' }).waitFor();
     await row.hover();
@@ -453,7 +453,18 @@ async function auditFolderNavigation(page) {
     .getByRole('button', { name: 'Test clips', exact: true });
   const folders = page.getByRole('navigation', { name: 'Folder navigation', exact: true });
   const sample = page.getByRole('button', { name: 'Local sample', exact: true });
+  const headingStyle = name => page.getByRole('heading', { name, level: 1, exact: true }).evaluate(heading => {
+    const style = getComputedStyle(heading);
+    const moving = document.getAnimations().some(animation =>
+      animation.effect?.target?.contains(heading) && animation.effect.getKeyframes().some(frame =>
+        'translate' in frame || 'transform' in frame || 'opacity' in frame));
+    return { size: style.fontSize, lineHeight: style.lineHeight, moving };
+  });
+  await sidebar.getByRole('button', { name: 'Favorites', exact: true }).click();
+  const favorites = await headingStyle('Favorites');
+  assert.equal(favorites.moving, false);
   await library();
+  assert.deepEqual(await headingStyle('Library'), favorites);
   await folder.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Open folder', exact: true }).click();
   const season = folders.getByRole('button', { name: /^Season 1/ });
@@ -517,6 +528,38 @@ async function auditFolderNavigation(page) {
   await sidebar.getByRole('button', { name: 'Home', exact: true }).click();
   await page.locator('.continue-shelf').waitFor();
   console.log('PASS shared Grid navigation, Explorer address/history, folder context actions, and descendant filter');
+}
+
+async function auditInlinePlayer(page, full) {
+  const player = full.locator('.player.native-playback');
+  await full.locator('.player.native-playback[data-player-ready="true"]').waitFor({ timeout: 30000 });
+  assert.equal(await page.locator('.theater').count(), 0);
+  assert.equal(await player.locator('video').count(), 0);
+  const stage = player.locator('.video-stage');
+  await stage.waitFor();
+  await player.focus();
+  const controls = player.locator('.player-controls .player-transport');
+  await controls.getByRole('button', { name: 'Pause', exact: true }).waitFor();
+  await full.keyboard.press('Space');
+  await controls.getByRole('button', { name: 'Play', exact: true }).waitFor();
+  // Exercise the web handler directly, independently of OS mouse routing to libmpv.
+  const box = await stage.boundingBox();
+  await stage.dispatchEvent('contextmenu', {
+    button: 2, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2
+  });
+  const menu = full.getByRole('menu', { name: 'Video actions' });
+  await menu.getByRole('menuitem', { name: 'Rewind 10 seconds' }).waitFor();
+  assert.equal(await menu.getByRole('menuitem', { name: 'Open file location' }).count(), 0);
+  await full.keyboard.press('Escape');
+  await menu.waitFor({ state: 'detached' });
+  const seek = player.locator('.player-seek');
+  const before = Number(await seek.inputValue());
+  await full.keyboard.press('ArrowRight');
+  await full.waitForFunction(position =>
+    Number(document.querySelector('.native-playback .player-seek')?.value) > position + 4, before);
+  await full.keyboard.press('5');
+  await full.waitForFunction(() => Number(document.querySelector('.native-playback .player-seek')?.value) > 14);
+  return player;
 }
 
 export async function auditServer(page, root, media) {
@@ -719,18 +762,13 @@ export async function auditServer(page, root, media) {
     assert.equal(await full.evaluate(() => window.sameDocument), true);
     await full.goto(origin + '/title/' + available[0].id);
     await full.locator('.detail-actions button').first().click();
-    await page.locator('[data-player-ready=true]').waitFor();
-    const picture = page.locator('.screen .video-surface');
-    await picture.click({ button: 'right' });
-    await page.getByRole('menu', { name: 'Video actions' }).waitFor();
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('5');
-    await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
+    const player = await auditInlinePlayer(page, full);
     assert.equal(
       (await send('PATCH', '/api/accounts/' + account.json().id, { enabled: false }, cookie)).statusCode,
       200
     );
-    await page.locator('.theater').waitFor({ state: 'detached' });
+    await player.waitFor({ state: 'detached' });
+    await full.waitForURL(url => !url.pathname.startsWith('/watch/'));
     await full.goto(origin);
     await full.locator('.account-entry-form').waitFor();
     const denied = await send(
@@ -743,6 +781,7 @@ export async function auditServer(page, root, media) {
     await signIn('browse');
     await full.goto(origin + '/watch/' + available[0].id);
     await full.getByRole('heading', { name: 'Playback is disabled' }).waitFor();
+    assert.equal(await player.count(), 0);
     assert.equal(await page.locator('.theater').count(), 0);
     await local.click();
     await page.locator('.continue-shelf').waitFor();
@@ -834,50 +873,49 @@ export async function auditController(page, root) {
     );
     await full.goto(state.current.url + '/title/' + video);
     await full.locator('.detail-actions button').first().click();
-    await page.locator('.theater[data-player-ready=true]').waitFor({ timeout: 30000 });
-    assert.equal(await full.locator('.player video').count(), 0);
-    await page.locator('.theater .video-surface').click({ button: 'right' });
-    const remoteMenu = page.getByRole('menu', { name: 'Video actions' });
-    await remoteMenu.waitFor();
-    assert.equal(await remoteMenu.getByRole('menuitem', { name: 'Open file location' }).count(), 0);
-    await page.keyboard.press('Escape');
-    await remoteMenu.waitFor({ state: 'detached' });
-    await page.keyboard.press('5');
-    await page.waitForFunction(() => Number(document.querySelector('.player-seek')?.value) > 14);
-    await page.keyboard.press('i');
-    await page.locator('.player-panel').getByText('1280 × 720', { exact: true }).waitFor();
-    await page.locator('.player-panel').getByRole('button', { name: 'Close', exact: true }).click();
-    await page.locator('.desktop-window-bar').getByRole('button', { name: 'Back', exact: true }).click();
-    await page.locator('.theater').waitFor({ state: 'detached' });
-    await full.locator('.detail-actions button').first().waitFor();
+    const player = await auditInlinePlayer(page, full);
+    // The timeline moves optimistically. Wait for libmpv to report the seek.
     await full.waitForFunction(async id => {
       const response = await fetch('/api/media/' + id);
       return (await response.json()).progress_position > 14;
     }, video);
-    console.log('PASS native libmpv from the full library, seek, progress and back');
-    await full.goto(state.current.url + '/shorts?startId=' + video);
-    await page.locator('.theater[data-shorts=true][data-player-ready=true]').waitFor({ timeout: 30000 });
-    const shuffle = page.getByRole('button', { name: 'Shuffle', exact: true });
-    await shuffle.click();
-    assert.equal(await shuffle.getAttribute('aria-pressed'), 'true');
-    await shuffle.click();
-    assert.equal(await shuffle.getAttribute('aria-pressed'), 'false');
-    await page.keyboard.press('Escape');
-    await page.locator('.theater').waitFor({ state: 'detached' });
+    await full.keyboard.press('Escape');
+    await player.waitFor({ state: 'detached' });
     await full.waitForURL(url => url.pathname === '/title/' + video);
     await full.locator('.detail-actions button').first().waitFor();
-    console.log('PASS native Shorts shuffle from the server UI');
+    console.log('PASS native libmpv from the full library, seek, progress and back');
+    await full.goto(state.current.url + '/shorts?startId=' + video);
+    await full.locator('.short-stage .player.native-playback[data-player-ready="true"]').waitFor({ timeout: 30000 });
+    await player.locator('.short-player-controls').getByRole('button', { name: 'Next short' }).waitFor();
+    assert.equal(await player.locator('video').count(), 0);
+    assert.equal(await page.locator('.theater').count(), 0);
+    await full.keyboard.press('Escape');
+    await player.waitFor({ state: 'detached' });
+    await full.waitForURL(url => url.pathname === '/title/' + video);
+    await full.locator('.detail-actions button').first().waitFor();
+    console.log('PASS native playback with server Shorts controls');
     await full.goto(state.current.url + '/settings#appearance');
     const layout = full.getByRole('button', { name: 'Navigation layout' });
     for (const name of ['Sidebar', 'Header']) {
       await layout.click();
       await full.getByRole('option', { name, exact: true }).click();
+      if (name === 'Sidebar' && await full.evaluate(() => innerWidth >= 901)) {
+        const rail = full.locator('.app-shell[data-navigation="sidebar"] .topbar-actions');
+        const settings = await rail.locator('.settings-button').boundingBox();
+        const search = await rail.locator('.header-search-shell').boundingBox();
+        const buttons = await rail.locator('[data-local-player],.communication-trigger,.profile-trigger')
+          .evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+        assert.ok(settings.width === search.width && settings.y >= search.y + search.height);
+        assert.equal(buttons.length, 3);
+        assert.ok(buttons.every(top => top === buttons[0] && top >= settings.y + settings.height));
+      }
     }
     await full.getByText('Header items', { exact: true }).waitFor();
     await full.getByText('Metadata', { exact: true }).first().click();
     await full.getByText('Fetch online metadata across libraries').waitFor();
     assert.equal(await full.getByText('← Back to player').count(), 0);
-    await full.locator('[data-switch-mode]').click();
+    assert.equal(await full.locator('.settings-sidebar [data-switch-mode]').count(), 0);
+    await full.locator('[data-local-player]').click();
     await page.locator('.continue-shelf').waitFor();
     await button('Connect to server').click();
     const destination = page.locator('.destination').filter({ hasText: new URL(state.current.url).host });

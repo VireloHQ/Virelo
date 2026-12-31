@@ -5,6 +5,7 @@ import { t, useLocale } from '../i18n';
 import { viewer } from '../local-library';
 import type { TvFrame } from '../hosting/viewer-tv';
 import '../live-tv-frame.css';
+import '@virelo/web-ui/components/LiveTvPip.css';
 
 export function LiveTvView() {
   useLocale();
@@ -56,6 +57,8 @@ export function LiveTvView() {
         };
         // Keep scrolling in the app; only the frame's document can connect to stream providers.
         const resize = () => {
+          // Size the heading against the same viewport as Library and Favorites.
+          doc.documentElement.style.setProperty('--app-viewport-width', window.innerWidth + 'px');
           const empty = Boolean(root.querySelector('.media-empty[data-fill]'));
           frame.toggleAttribute('data-empty',empty);
           if (empty) {

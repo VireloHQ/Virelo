@@ -1,4 +1,4 @@
-import { t } from '@edition/i18n';
+import { CollectionHeader } from './Library';
 import type { ReactNode } from 'react';
 import { LibraryExplorer } from '@virelo/web-ui/components/LibraryExplorer.tsx';
 import type { LibraryFolderButtonProps } from '@virelo/web-ui/components/LibraryFolderButton.tsx';
@@ -14,7 +14,7 @@ export function DesktopLibraryView({
   canBack, canForward, onBack, onForward, onNavigate, renderFolder
 }: {
   title: string;
-  count: number;
+  count: number | null;
   libraries: Library[];
   entries: FolderEntry[];
   location: LibraryLocation;
@@ -41,10 +41,7 @@ export function DesktopLibraryView({
     : 0;
   return (
     <section className="library-view desktop-library-view" data-layout={layout}>
-      <header className="content-heading">
-        <div><h1>{title}</h1><p>{t('{count} items', { count: count + folderCount })}</p></div>
-        {toolbar}
-      </header>
+      <CollectionHeader title={title} count={count === null ? null : count + folderCount}>{toolbar}</CollectionHeader>
       {tree && libraries.length ? (
         <LibraryExplorer roots={tree.roots} nodes={tree.nodes} location={location} canRename={false}
           canBack={canBack} canForward={canForward} onBack={onBack} onForward={onForward}

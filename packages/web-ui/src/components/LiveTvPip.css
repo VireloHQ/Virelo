@@ -1,0 +1,75 @@
+/* Keep the video element mounted, including inside the WebRTC Live TV frame. */
+body:has(.live-tv-player[data-tv-pip],.live-tv-frame[data-tv-pip]) {
+  overflow: hidden;
+  min-width: 0;
+}
+body:has(.live-tv-player[data-tv-pip],.live-tv-frame[data-tv-pip]) > #root {
+  visibility: hidden;
+}
+.live-tv:has(.live-tv-player[data-tv-pip]) { container-type: normal; }
+.app-shell .live-tv-screen .live-tv-player[data-tv-pip],
+.app-shell iframe.live-tv-frame[data-tv-pip] {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh !important;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  visibility: visible;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+  z-index: 1000;
+}
+.app-shell .live-tv-player[data-tv-pip] > video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tv-pip-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  cursor: move;
+  user-select: none;
+  color: white;
+}
+.tv-pip-controls > button {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  color: white;
+  cursor: pointer;
+}
+.tv-pip-controls > button svg {
+  width: 18px;
+  height: 18px;
+  filter: drop-shadow(0 1px 2px #000e);
+}
+.tv-pip-restore { top: 8px; left: 8px; }
+.tv-pip-close { top: 8px; right: 8px; }
+.tv-pip-toggle { bottom: 8px; left: calc(50% - 16px); }
+.tv-pip-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  touch-action: none;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg,transparent 58%,#fffd 59% 66%,transparent 67%);
+}
+.tv-pip-controls:not(:hover,:has(:focus-visible)) > * {
+  opacity: 0;
+  pointer-events: none;
+}
+.tv-pip-controls > button:focus-visible { outline: 2px solid var(--color-focus); }
+@media (prefers-reduced-motion: no-preference) {
+  .tv-pip-controls > * { transition: opacity 120ms ease-out; }
+}

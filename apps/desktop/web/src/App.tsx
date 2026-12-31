@@ -388,11 +388,15 @@ export function App() {
     const node = scroller.current;
     if (!node || obscured || waitingForPage || tvPlaying ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const animation = node.animate(
+    // Animate the page body only. The title, count and controls stay at their final positions.
+    const surfaces = node.querySelectorAll<HTMLElement>(
+      '.movie-grid, .movie-list, .playlists, .media-empty:not(:has(h1)), .prefs-grid, .server-state, .connect-view > .form-section'
+    );
+    const animations = Array.from(surfaces, surface => surface.animate(
       [{ opacity: 0.82, translate: '0 5px' }, { opacity: 1, translate: '0 0' }],
       { duration: 180, easing: 'cubic-bezier(.2,.7,.25,1)' }
-    );
-    return () => animation.cancel();
+    ));
+    return () => animations.forEach(animation => animation.cancel());
   }, [page, folder, directory, playlist, obscured, waitingForPage, tvPlaying]);
   const library = librarySources.find(l => l.id === folder);
   const children = useMemo(
@@ -856,7 +860,7 @@ export function App() {
           {msg('Rename')}
         </button>
       )}
-      {items.length > 0 && (
+      {!waitingForPage && items.length > 0 && (
         <button className="btn" disabled={busy} onClick={() => void playEntireCatalog(true)}>
           <FilmStrip />
           {msg('Play as Shorts')}
@@ -1159,15 +1163,14 @@ export function App() {
                     {msg('Try again')}
                   </button>
                 </div>
-              ) : (page === 'home' && !homeItems) ||
-                (page !== 'library' && page !== 'home' && loading && items.length === 0 && lists.length === 0) ? (
+              ) : page === 'home' && !homeItems ? (
                 waiting
               ) : noLibrary ? (
                 <Start open={open} add={add} connect={() => go('connect')} />
               ) : page === 'playlists' && !playlist ? (
                 <>
                   <CollectionHeader title={title} onCreate={() => setDialog({ kind: 'new' })} />
-                  {lists.length ? (
+                  {loading && !lists.length ? waiting : lists.length ? (
                     <div className="playlists">
                       {lists.map(l => (
                         <button key={l.id} onClick={() => go('playlists', l.id)}>
@@ -1232,20 +1235,20 @@ export function App() {
               ) : page === 'library' ? (
                 <DesktopLibraryView
                   title={title}
-                  count={explorerOverview ? 0 : total}
+                  count={explorerOverview ? 0 : waitingForPage ? null : total}
                   libraries={librarySources}
                   entries={tree}
                   location={navigation.location}
                   searching={!!filter.search}
                   toolbar={
-                    <div className="heading-controls">
-                      {items.length > 0 && (
+                    <>
+                      {!waitingForPage && items.length > 0 && (
                         <button className="btn primary" disabled={busy} onClick={() => void playEntireCatalog()}>
                           <Play weight="fill" />{msg('Play all')}
                         </button>
                       )}
                       {toolbar}
-                    </div>
+                    </>
                   }
                   canBack={navigation.canBack}
                   canForward={navigation.canForward}
@@ -1258,11 +1261,10 @@ export function App() {
                 <>
                   <CollectionHeader
                     title={title}
-                    count={total}
+                    count={waitingForPage ? null : total}
                     onDelete={active ? () => setDialog({ kind: 'delete' }) : undefined}
-                    play={items.length && !busy ? () => void playEntireCatalog() : undefined}
-                  />
-                  {toolbar}
+                    play={!waitingForPage && items.length && !busy ? () => void playEntireCatalog() : undefined}
+                  >{toolbar}</CollectionHeader>
                   {videos}
                 </>
               )}

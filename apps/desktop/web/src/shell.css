@@ -35,6 +35,18 @@
 .desktop-tv-dock[data-minimized=true] .tv-frame {
   height: calc(56.25cqw + 36px);
 }
+#root:has(.desktop-tv-dock[data-tv-pip]) {
+  visibility: hidden;
+}
+.desktop-tv-dock[data-tv-pip] .tv-frame {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 1000;
+  visibility: visible;
+  background: #000;
+}
 .shell:not([hidden]) {
   position: relative;
   width: 100vw;
@@ -241,6 +253,12 @@ kbd {
   overscroll-behavior: contain;
   padding: 15px var(--gutter) 48px;
 }
+.content :is(.collection-title, .settings-view) h1 {
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
 .content::-webkit-scrollbar,
 .panel-body::-webkit-scrollbar,
 .dialog::-webkit-scrollbar {
@@ -258,6 +276,7 @@ kbd {
   margin-bottom: 20px;
 }
 .toolbar .icon,
+.collection-title .icon,
 .heading .icon {
   font-size: 19px;
 }

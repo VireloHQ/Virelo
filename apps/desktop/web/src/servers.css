@@ -39,11 +39,6 @@
   width: min(100%, 790px);
   margin: 0 auto;
 }
-.settings-view h1 {
-  font-size: 25px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-}
 .settings-view h2 {
   font-size: 17px;
   font-weight: 600;

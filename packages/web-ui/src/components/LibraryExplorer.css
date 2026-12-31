@@ -1,6 +1,5 @@
 .app-shell .library-view[data-layout="explorer"] { padding-top:28px; }
 .library-view[data-layout="explorer"] .content-heading { margin-bottom:20px; gap:16px; }
-.app-shell .library-view[data-layout="explorer"] .content-heading h1 { font-size:clamp(24px,2.5vw,34px); }
 .library-view .content-heading>div:first-child { min-width:0; }
 .library-view .content-heading h1 { overflow-wrap:anywhere; }
 .library-view .heading-controls { flex-shrink:1; max-width:100%; }
