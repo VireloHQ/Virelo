@@ -277,7 +277,10 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
   }
   await page.locator('.sidebar nav').getByRole('button', { name: 'Home', exact: true }).click();
   const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  await page.setViewportSize({ ...size, width: 900 });
+  const metrics = await page.context().newCDPSession(page);
+  await metrics.send('Emulation.setDeviceMetricsOverride', {
+    width: 900, height: size.height, mobile: false, deviceScaleFactor: 0
+  });
   for (const name of ['Continue watching', 'Shorts']) {
     const label = name + ' titles';
     const row = page.getByRole('region', { name: label });
@@ -306,7 +309,9 @@ export async function auditLibrary(page, root, media, checkTrackPreferences = fa
     await waitForScroll(true);
   }
   await page.screenshot({ path: join(root, 'home-shelves.png'), animations: 'disabled' });
-  await page.setViewportSize(size);
+  await metrics.send('Emulation.clearDeviceMetricsOverride');
+  await metrics.detach();
+  await page.waitForFunction(({ width, height }) => innerWidth === width && innerHeight === height, size);
   assert.equal(
     await page
       .locator('.shelf')

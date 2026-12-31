@@ -90,12 +90,16 @@ export async function auditHeaderNavigation(page) {
   await inMenu('Favorites').press('Space');
 
   const grip=items.getByRole('button',{name:'Reorder Favorites',exact:true});
-  await row('playlists').scrollIntoViewIfNeeded();await grip.scrollIntoViewIfNeeded();
+  // A visible last row can still be in the drag sensor's auto-scroll zone.
+  // Center it before measuring so scrolling cannot move the list out from under the pointer.
+  await row('playlists').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   const start=await grip.boundingBox(),end=await row('playlists').boundingBox();
   assert.ok(start&&end);
   const x=start.x+start.width/2;
   await page.mouse.move(x,start.y+start.height/2);await page.mouse.down();
-  await page.mouse.move(x,end.y+end.height/2,{steps:10});await page.mouse.up();
+  await page.mouse.move(x,end.y+end.height/2,{steps:10});
+  await page.getByText('Position 7 of 7.',{exact:true}).waitFor({state:'attached'});
+  await page.mouse.up();
   await items.locator('li:last-child[data-header-item="favorites"]').waitFor();
 
   const move=items.getByRole('button',{name:'Reorder Series',exact:true});

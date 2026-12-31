@@ -4,13 +4,6 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 
 export async function auditLiveTv(page, root) {
-  // The library audit uses Playwright viewport emulation. This check
-  // observes the actual native window changing size instead.
-  if (page.viewportSize()) {
-    const cdp = await page.context().newCDPSession(page);
-    try { await cdp.send('Emulation.clearDeviceMetricsOverride'); }
-    finally { await cdp.detach(); }
-  }
   const stream = join(root, 'channel');
   await mkdir(stream);
   execFileSync(
@@ -107,6 +100,7 @@ export async function auditLiveTv(page, root) {
   await video.hover();
   await enterPip.click();
   await pip.waitFor();
+  console.log('Live TV PiP size', await page.evaluate(() => ({ innerWidth, innerHeight, outerWidth, outerHeight })));
   await page.waitForFunction(() => innerWidth < 760 && Math.abs(innerWidth / innerHeight - 16 / 9) < 0.04);
   const pipBounds = await video.boundingBox();
   const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
