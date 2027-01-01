@@ -1,4 +1,4 @@
-.profile-popover,.playlist-video-popover { --anchored-menu-border:#404046; }
+.playlist-video-popover { --anchored-menu-border:#404046; }
 .anchored-menu-pointer {
   pointer-events:none;
   /* The position is measured from the panel's outer edge, inside a 1px border. */

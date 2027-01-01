@@ -92,6 +92,12 @@ try {
       assert.equal(await trigger.locator('.profile-avatar').evaluate(el=>el.style.backgroundColor),'rgb(19, 163, 136)');
       await trigger.click();
       await page.locator('.profile-menu').waitFor();
+      const surface=await page.locator('.profile-popover').evaluate(panel=>{
+        const style=getComputedStyle(panel), tip=getComputedStyle(panel.querySelector('.anchored-menu-pointer path'));
+        return [style.backgroundColor,style.backdropFilter,style.borderTopWidth,tip.fill,tip.stroke];
+      });
+      const glass='rgba(24, 24, 28, 0.94)';
+      assert.deepEqual(surface,[glass,'blur(18px)','0px',glass,'rgba(0, 0, 0, 0)'],edition+' profile bubble');
       assert.ok(await page.locator('.profile-menu .button').evaluateAll(buttons=>buttons.every(button=>{
         const icon=button.querySelector(':scope > svg[aria-hidden="true"]');
         return icon && icon.getBoundingClientRect().width===20;

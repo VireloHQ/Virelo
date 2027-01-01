@@ -62,6 +62,10 @@ textarea {
   overflow-wrap: anywhere;
   user-select: text;
 }
+:is(.desktop-update-settings, .virelo-confirm-footer) .button--primary {
+  --button-fg: #140e1d;
+  color: var(--button-fg);
+}
 :is(.virelo-confirm-footer, .sidebar-setup, .desktop-update-settings) .button--secondary {
   --button-bg: rgba(255, 255, 255, .12);
   --button-bg-hover: rgba(255, 255, 255, .19);
