@@ -8,7 +8,7 @@ const readme = await readFile(new URL('README.md', root), 'utf8');
 test('README bundles artwork, allows only declared live badges and uses GitHub-compatible markup', async () => {
   assert.doesNotMatch(readme, /<style\b|\sstyle\s*=|virelo\.riyo\.me/);
   const images = [...readme.matchAll(/<img\b[^>]*>/g)].map(match => match[0]);
-  assert.equal(images.length, 9);
+  assert.equal(images.length, 10);
   const badges = new Set(['/npm/v/virelo', '/npm/dm/virelo', '/npm/l/virelo', '/github/actions/workflow/status/VireloHQ/Virelo/ci.yml']);
   for (const image of images) {
     const path = image.match(/\bsrc="([^"]+)"/)?.[1];
@@ -45,7 +45,7 @@ test('README screenshots carry transparency and stay within their size budget', 
 });
 
 test('README action images have rounded backgrounds and no active or remote content', async () => {
-  for (const name of ['open-browser.svg', 'self-host.svg']) {
+  for (const name of ['open-browser.svg', 'download-desktop.svg', 'self-host.svg']) {
     const svg = await readFile(new URL('docs/images/readme/' + name, root), 'utf8');
     assert.match(svg, /<rect[^>]+rx="1[12](?:\.5)?"/);
     assert.doesNotMatch(svg, /<script|foreignObject|<image|\bon\w+=|\bhref=/i);
@@ -72,7 +72,15 @@ test('README translations link to every language and retain the shared assets an
         .some(([,link,text]) => text === label && new URL(link, url).href === new URL(target, root).href), path + ': link to ' + label);
     }
     const site = 'https://virelo.dev/' + (locale === 'en' ? '' : locale + '/');
-    for (const target of ['https://app.virelo.dev/', site + 'setup', site + 'blog']) assert.ok(links.includes(target), target);
+    for (const target of ['https://app.virelo.dev/', site + 'desktop#downloads', site + 'setup', site + 'blog']) {
+      assert.ok(header.includes(`href="${target}"`), path + ': ' + target);
+    }
+    for (const app of ['web', 'desktop', 'server']) {
+      const guide = new URL(`apps/${app}/README.md`, root);
+      assert.ok(links.some(link => new URL(link, url).href === guide.href), path + ': ' + app);
+    }
+    assert.match(markdown, /\blibmpv\b/);
+    assert.match(markdown, /apps\/web\/README\.md#webrtc-hosting/);
     const downloads = [...header.matchAll(/<a href="([^"]+)"><img src="(https:\/\/img\.shields\.io\/npm\/dm\/virelo\?[^"]+)"[^>]*alt="[^"]+"[^>]*height="20"/g)];
     assert.equal(downloads.length, 1, path + ': one accessible, live monthly download badge');
     assert.equal(downloads[0][1], 'https://www.npmjs.com/package/virelo');

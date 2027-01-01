@@ -2,7 +2,7 @@
   <img src="apps/web/web/public/virelo-icon-512.png" alt="" width="64" height="64" />
   <h1>Virelo</h1>
   <p><strong>Your folders. A streaming library.</strong></p>
-  <p>Browse the videos you already have, in your browser or on your own server.<br />Free and open source. No uploads to Virelo.</p>
+  <p>Watch your own videos in a browser, in the Desktop app or from a server you run.<br />Free and open source. No video uploads to Virelo.</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="npm version" height="20" /></a>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="Monthly npm downloads" height="20" /></a>
@@ -13,48 +13,58 @@
   <p>
     <a href="https://app.virelo.dev/"><img src="docs/images/readme/open-browser.svg" alt="Try Virelo in your browser" width="194" height="46" /></a>
     &nbsp;
+    <a href="https://virelo.dev/desktop#downloads"><img src="docs/images/readme/download-desktop.svg" alt="Download Virelo Desktop" width="208" height="46" /></a>
+    &nbsp;
     <a href="https://virelo.dev/setup"><img src="docs/images/readme/self-host.svg" alt="Set up your own Virelo server" width="158" height="46" /></a>
   </p>
   <p><a href="https://virelo.dev/">Website</a> &nbsp;·&nbsp; <a href="https://virelo.dev/blog">What's new</a> &nbsp;·&nbsp; <a href="https://github.com/VireloHQ/Virelo/issues">Feedback</a></p>
   <p><strong>English</strong> · <a href="docs/readme/ja.md">日本語</a> · <a href="docs/readme/zh-CN.md">简体中文</a> · <a href="docs/readme/ko.md">한국어</a> · <a href="docs/readme/ru.md">Русский</a></p>
 </div>
 
-<a href="https://app.virelo.dev/"><img src="docs/images/readme/library.webp" alt="Virelo self-hosted library with movie artwork and a Continue Watching row" width="1440" /></a>
+<a href="https://virelo.dev/setup"><img src="docs/images/readme/library.webp" alt="Virelo self-hosted library with movie artwork and a Continue Watching row" width="1440" /></a>
 
 <p align="center">Self-hosted demo library. Videos are not included. <a href="docs/images/readme/README.md">Media credits</a></p>
 
-## Two ways to start
+## Choose how to watch
 
-| | Browser app | Self-hosted server |
+| Edition | Best for | Account and server requirements |
 | --- | --- | --- |
-| Video files | Folders on this device | Folders on your server |
-| Where you watch | This device, or invited viewers over WebRTC | Devices on your trusted network |
-| Accounts | Optional for hosting, unnecessary for local viewing | Administrator and user accounts |
-| Movie / TV artwork | Locally generated thumbnails | Optional online title and artwork matching |
+| **Web** | Play a folder right away without installing anything | Neither for local playback. Hosting requires accounts and an open tab. |
+| **Desktop** | Open files like MKV in a native player and keep a private library on your computer | Neither for local playback. Sign in to access a shared library. |
+| **npm** | Keep a shared library available to several devices after you close the browser | Run your own server and create an administrator account. Give each viewer a login and folder permissions. |
 
-### In your browser
+### Web · Try a folder
 
-No installation or account required.
+Open [Virelo Web](https://app.virelo.dev/), choose a folder and allow read access. The library and its thumbnails stay in this browser profile. Folder access and supported video formats depend on the browser. The public Web app uses local thumbnails and does not look up posters online.
 
-1. Open **[app.virelo.dev](https://app.virelo.dev/)**.
-2. Choose your video folder and grant read access.
-3. Browse, play, and build your first playlist.
+To watch on another device, [set up WebRTC hosting](apps/web/README.md#webrtc-hosting). Choose the folders to share and grant access to a viewer account. Start hosting and keep the tab open. The viewer opens the invitation and signs in.
 
-Your folders are private by default. For temporary read-only access from another device, see [WebRTC hosting](apps/web/README.md#webrtc-hosting). Folder access and supported formats depend on your browser. The public browser app uses local thumbnails. Online title and artwork matching requires a configured Web deployment.
+### Desktop · Play local files with libmpv
 
-### On your own server
+[Download Desktop](https://virelo.dev/desktop#downloads) for Windows x64, macOS (Apple Silicon or Intel) or Ubuntu 24.04 x64. Install the app, then drop in a file to play it or choose **Add folder** to build a library. No Node.js setup is needed.
 
-You'll need Node.js 22.23.4+, 24.22.1+, or 26.12.1+ within one of those release lines. Open a terminal in your video folder and run:
+Your Desktop library is separate from your browser and server libraries. Adding a folder locally does not share it.
+
+- **Connect to server** accepts a server address or WebRTC invitation.
+- **Local server → Start and connect** runs the bundled server on this computer. Set up the administrator and add folders to the server separately. Network sharing is off by default.
+
+### npm · Run a shared library
+
+You'll need Node.js 22.23.4+, 24.22.1+, or 26.12.1+ within one of those release lines. Run the following command in your video folder.
 
 ```sh
 npx virelo --here
 ```
 
-Create the first administrator account from localhost on the server device. The server adds user accounts, shared libraries, access permissions and optional movie/TV metadata and artwork. Use it on your trusted network, not directly on the public internet.
+`--here` adds the current folder for this session. Use `npx virelo` to start with saved libraries only.
 
-Already have saved libraries? Run `npx virelo` without `--here`.
+Open the localhost address printed in the terminal on the server computer and create the first administrator. Add libraries and set access for each user. The server listens locally by default. Follow the [setup guide](https://virelo.dev/setup) to allow access on a trusted network. Keep the server running and avoid exposing it directly to the internet.
 
-[Self-hosting guide](https://virelo.dev/setup) · [Server and CLI reference](apps/server/README.md) · [Browser player docs](apps/web/README.md)
+### Privacy
+
+Videos stay on your device or server. Sharing sends video to authorized viewers. If you enable online metadata on the server, it sends title queries to external providers for details and artwork. [Server privacy details](apps/server/PRIVACY.md)
+
+**Edition guides** · [Web](apps/web/README.md) · [Desktop](apps/desktop/README.md) · [npm](apps/server/README.md)
 
 ## What you can do
 
@@ -86,7 +96,9 @@ npm ci
 npm run check
 ```
 
-Build either edition with `npm run build -w apps/web` or `npm run build -w apps/server`.
+- Web — `npm run build -w apps/web`
+- Desktop — [`npm run build:desktop`](apps/desktop/README.md#development)
+- npm — `npm run build -w apps/server`
 
 [Workspace structure](docs/workspace.md) · [Contributing](CONTRIBUTING.md) · [Release documentation](docs/releasing.md)
 
@@ -94,4 +106,4 @@ Build either edition with `npm run build -w apps/web` or `npm run build -w apps/
 
 ---
 
-Virelo's player and server are [AGPL-3.0-only](LICENSE). Third-party code and artwork retain their own licenses; see the [screenshot credits](docs/images/readme/README.md). The [official website](https://virelo.dev/) is maintained separately. Browser and self-hosted editions have independent storage, permissions and release schedules.
+Virelo's player and server are [AGPL-3.0-only](LICENSE). Third-party code and artwork retain their own licenses; see the [screenshot credits](docs/images/readme/README.md). The [official website](https://virelo.dev/) is maintained separately. Each edition has its own storage, permissions and release schedule.

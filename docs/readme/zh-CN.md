@@ -2,7 +2,7 @@
   <img src="../../apps/web/web/public/virelo-icon-512.png" alt="" width="64" height="64" />
   <h1>Virelo</h1>
   <p><strong>把手头的视频整理成自己的媒体库。</strong></p>
-  <p>在浏览器或自己的服务器上整理和观看已有的视频。<br />免费开源，无需向 Virelo 上传文件。</p>
+  <p>在浏览器、桌面应用或自己的服务器上观看本地视频。<br />免费开源，无需向 Virelo 上传视频。</p>
   <p>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/v/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837" alt="npm 版本" height="20" /></a>
     <a href="https://www.npmjs.com/package/virelo"><img src="https://img.shields.io/npm/dm/virelo?style=flat&amp;logo=npm&amp;logoColor=white&amp;color=cb3837&amp;label=npm%20downloads" alt="npm 每月下载量" height="20" /></a>
@@ -10,47 +10,55 @@
     <a href="https://github.com/VireloHQ/Virelo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/VireloHQ/Virelo/ci.yml?branch=main&amp;event=push&amp;style=flat&amp;logo=githubactions&amp;logoColor=white&amp;label=CI" alt="main 分支的 CI 状态" height="20" /></a>
   </p>
   <p><a href="https://www.producthunt.com/products/virelo/launches/virelo-3">Product Hunt 发布获 64 分</a> · 2026 年 11 月</p>
-  <p><strong><a href="https://app.virelo.dev/">打开网页版</a> · <a href="https://virelo.dev/zh-CN/setup">自托管指南</a></strong></p>
+  <p><strong><a href="https://app.virelo.dev/">打开网页版</a> · <a href="https://virelo.dev/zh-CN/desktop#downloads">下载桌面版</a> · <a href="https://virelo.dev/zh-CN/setup">npm · 自托管指南</a></strong></p>
   <p><a href="https://virelo.dev/zh-CN">官网</a> · <a href="https://virelo.dev/zh-CN/blog">更新动态</a> · <a href="https://github.com/VireloHQ/Virelo/issues">反馈</a></p>
   <p><a href="../../README.md">English</a> · <a href="ja.md">日本語</a> · <strong>简体中文</strong> · <a href="ko.md">한국어</a> · <a href="ru.md">Русский</a></p>
 </div>
 
-<a href="https://app.virelo.dev/"><img src="../images/readme/library.webp" alt="自托管版的媒体库，显示电影海报和继续观看列表" width="1440" /></a>
+<a href="https://virelo.dev/zh-CN/setup"><img src="../images/readme/library.webp" alt="自托管版的媒体库，显示电影海报和继续观看列表" width="1440" /></a>
 
 <p align="center">自托管版的媒体库示例。软件不附带视频。<a href="../images/readme/README.md">素材来源</a></p>
 
-## 两种使用方式
+## 选择适合你的版本
 
-| | 网页版 | 自托管版 |
+| 版本 | 适用场景 | 账号和服务器要求 |
 | --- | --- | --- |
-| 视频存放位置 | 当前设备的文件夹 | 服务器上的文件夹 |
-| 在哪儿观看 | 当前设备 | 受信任网络中的设备 |
-| 账号 | 不需要 | 管理员和普通用户账号 |
-| 影视图片 | 在本机生成缩略图 | 可选：在线匹配片名和海报 |
+| **Web** | 无需安装，直接观看文件夹中的视频 | 本地播放两者都不需要。共享时需设置账号并保持标签页打开。 |
+| **Desktop** | 在电脑上原生播放 MKV 等文件，建立私人媒体库 | 本地播放两者都不需要。访问共享媒体库时需要登录。 |
+| **npm** | 关闭浏览器后，其他设备仍能访问同一媒体库 | 自行运行服务器并创建管理员账号。为每位观众设置账号和文件夹权限。 |
 
-### 在浏览器里看
+### Web 版：打开文件夹
 
-不用安装，也不用注册。
+打开 [Virelo Web](https://app.virelo.dev/)，选择视频文件夹并允许读取。媒体库和缩略图保存在当前浏览器配置文件中。文件夹访问方式和可播放的格式取决于浏览器。公开网页版在本地生成缩略图，不在线搜索海报。
 
-1. 打开 **[app.virelo.dev](https://app.virelo.dev/)**。
-2. 点击「选择文件夹」，找到存放视频的文件夹并允许读取。
-3. 在媒体库中浏览、播放视频，或创建自己的播放列表。
+要在另一台设备上观看，请[设置 WebRTC 共享](../../apps/web/README.md#webrtc-hosting)，选择共享文件夹并向观众账号授予权限。开始共享后保持标签页打开。观众打开邀请链接并登录即可观看。
 
-视频文件保留在本机。文件夹的访问方式以及支持的格式取决于浏览器。网页版不会把文件夹共享给其他设备。公开网页版使用本机生成的缩略图；在线匹配片名和海报需要经过配置的 Web 部署。
+### Desktop 版：用 libmpv 原生播放
 
-### 在自己的服务器上看
+[下载并安装桌面版](https://virelo.dev/zh-CN/desktop#downloads)，支持 Windows x64、macOS（Apple Silicon 或 Intel）和 Ubuntu 24.04 x64。拖入文件即可播放，或点击**添加文件夹**建立媒体库。无需安装 Node.js。
 
-需要 Node.js 22.x（22.23.4 及以上）、24.x（24.22.1 及以上）或 26.x（26.12.1 及以上）。在视频文件夹中打开终端，运行：
+桌面版的本地媒体库独立于浏览器和服务器。添加本地文件夹不会自动共享。
+
+- 在**连接服务器**中输入已有服务器的地址或 WebRTC 邀请链接。
+- 选择**本地服务器 → 启动并连接**即可运行内置服务器。请设置管理员并在服务器中单独添加要共享的文件夹。默认仅允许本机连接。
+
+### npm 版：运行共享媒体库
+
+需要 Node.js 22.x（22.23.4 及以上）、24.x（24.22.1 及以上）或 26.x（26.12.1 及以上）。在视频文件夹中打开终端并运行以下命令。
 
 ```sh
 npx virelo --here
 ```
 
-在运行服务器的设备上通过 `localhost` 打开 Virelo，创建第一个管理员账号。自托管版支持共享媒体库、管理用户和访问权限，还可以按需获取电影和剧集的资料与海报。请在受信任的网络内使用，不要直接暴露在公网。
+`--here` 仅在本次运行期间添加当前文件夹。只需加载已保存的媒体库时，运行 `npx virelo`。
 
-已经添加过媒体库？运行 `npx virelo` 即可，无需加 `--here`。
+在服务器所在的电脑上打开终端显示的 localhost 地址，创建首个管理员账号。添加媒体库并设置每位用户的权限。默认仅允许本机访问。如需其他设备连接，请按[设置指南](https://virelo.dev/zh-CN/setup)在可信网络中开放访问并保持服务器运行。请勿直接暴露在公网。
 
-[自托管指南](https://virelo.dev/zh-CN/setup) · [服务器与命令行参考（英文）](../../apps/server/README.md) · [网页版文档（英文）](../../apps/web/README.md)
+### 隐私
+
+视频原件保留在设备或服务器上。共享时，视频会传输给获准观看的用户。启用在线元数据后，服务器会将片名发送给外部服务以查询作品信息和海报。 [服务器隐私说明（英文）](../../apps/server/PRIVACY.md)
+
+**各版本文档（英文）** · [Web](../../apps/web/README.md) · [Desktop](../../apps/desktop/README.md) · [npm](../../apps/server/README.md)
 
 ## 主要功能
 
@@ -80,7 +88,9 @@ npm ci
 npm run check
 ```
 
-单独构建网页版用 `npm run build -w apps/web`，构建自托管版用 `npm run build -w apps/server`。
+- Web — `npm run build -w apps/web`
+- Desktop — [`npm run build:desktop`](../../apps/desktop/README.md#development)
+- npm — `npm run build -w apps/server`
 
 [仓库结构](../workspace.md) · [贡献指南](../../CONTRIBUTING.md) · [发布文档](../releasing.md)（均为英文）
 
@@ -88,4 +98,4 @@ npm run check
 
 ---
 
-Virelo 播放器和服务器采用 [AGPL-3.0-only](../../LICENSE) 许可证。第三方代码和素材仍适用各自的许可证，见[截图素材来源](../images/readme/README.md)。[官网](https://virelo.dev/zh-CN)单独维护。网页版和自托管版各有独立的存储、权限和发布周期。
+Virelo 播放器和服务器采用 [AGPL-3.0-only](../../LICENSE) 许可证。第三方代码和素材仍适用各自的许可证，见[截图素材来源](../images/readme/README.md)。[官网](https://virelo.dev/zh-CN)单独维护。三个版本各自管理数据存储、访问权限和发布周期。

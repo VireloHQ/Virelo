@@ -22,8 +22,8 @@ License: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The original frame is from the public Virelo player preview; only the outer
 image corners and encoding have changed.
 
-The two SVG links are self-contained vector artwork with rounded backgrounds;
-they contain no scripts, external fonts or embedded remote images.
+The three SVG links are self-contained vector artwork with rounded backgrounds.
+They contain no scripts, external fonts or embedded remote images.
 
 Regenerate from the monorepo root after installing workspace dependencies:
 
