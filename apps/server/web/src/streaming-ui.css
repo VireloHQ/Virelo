@@ -50,7 +50,7 @@
   .app-shell .header-search-shell { --search-expanded-width:min(300px,calc(100vw - 175px)); }
 }
 .app-shell .content-view { max-width:1680px; padding-inline:var(--app-gutter); }
-.app-shell .content-heading h1 { font-size:clamp(30px,3vw,44px); line-height:1.15; letter-spacing:-.035em; font-weight:600; }
+.app-shell .content-heading h1 { font-size:var(--page-title-size); line-height:1.15; letter-spacing:-.035em; font-weight:600; }
 .app-shell .content-heading p { font-size:14px; }
 .library-actions { flex-wrap:wrap; }
 .library-playlists-link { min-height:44px; padding:10px 12px; gap:8px; border:1px solid var(--line-strong); border-radius:6px; white-space:nowrap; font-size:14px; }

@@ -18,6 +18,7 @@ mod surface;
 #[cfg(test)]
 mod tests;
 mod tv;
+mod tv_pip;
 mod update;
 mod viewer;
 
@@ -98,6 +99,15 @@ fn main() {
     let builder = builder.plugin(tauri_plugin_autostart::Builder::new().app_name("Virelo").build());
     let builder = builder
         .manage(integration::Tray::default())
+        .manage(tv_pip::TvPip::default())
+        .on_page_load(|view, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                tv_pip::restore_if_active(view.app_handle(), view.label());
+                if view.label() == "full" {
+                    viewer::before_close(view.app_handle());
+                }
+            }
+        })
         .on_menu_event(integration::menu_event)
         .on_tray_icon_event(integration::tray_event)
         .manage(confirmation::Confirmations::default())
@@ -189,6 +199,7 @@ fn main() {
                 locale: Mutex::new("en".into()),
             });
             app.manage(artwork::Artwork::new(app.handle().clone()));
+            viewer::listen(app.handle());
             app.manage(library_watch::LibraryWatch::new(win.clone()));
             if !extra_window {
                 library_watch::LibraryWatch::start_existing(win.clone());
@@ -236,6 +247,7 @@ fn main() {
             pip::pip_controls,
             pip::pip_resize,
             pip::pip_pointer_inside,
+            tv_pip::tv_pip,
             fullscreen,
             always_on_top,
             locale,
@@ -300,9 +312,21 @@ fn main() {
                 label,
                 event: tauri::WindowEvent::CloseRequested { api, .. },
                 ..
+            } if tv_pip::restore_if_active(app, &label) => {
+                api.prevent_close();
+            }
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
             } if (label == "main" || label == "full") && integration::hide_on_close(app, &label) => {
                 api.prevent_close();
             }
+            RunEvent::WindowEvent {
+                label,
+                event: tauri::WindowEvent::CloseRequested { .. },
+                ..
+            } if label == "full" => viewer::before_close(app),
             RunEvent::WindowEvent {
                 label,
                 event: tauri::WindowEvent::Destroyed,
@@ -329,6 +353,7 @@ fn main() {
                 event: tauri::WindowEvent::Destroyed,
                 ..
             } if label == "full" => {
+                tv_pip::forget(app, &label);
                 app.state::<App>().viewer.destroy(app);
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.emit_to("main", "server-closed", ());

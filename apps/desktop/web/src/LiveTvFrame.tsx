@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { readPlaybackVolume, savePlaybackVolume, subscribePlaybackVolume } from '@virelo/web-ui/utils/playback-volume.ts';
 import { tvVolume } from './tv-volume';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { invoke } from './bridge';
 import { cancelPlaybackModeMotion, movePlaybackFrame } from '@virelo/web-ui/utils/playback-mode-motion.ts';
 import type { Appearance } from '../../../server/src/appearance';
 import { msg, useLocale } from './i18n';
@@ -59,13 +60,46 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
     const host = dock.current!;
     const source = new URL(src);
     let fromTv = false;
+    let floating = false;
+    function restore() {
+      if (!floating) return;
+      floating = false;
+      host.removeAttribute('data-tv-pip');
+      frame.current?.contentWindow?.postMessage('virelo:tv-pip-restore', source.origin === 'null' ? '*' : source.origin);
+    }
+    function closePip() {
+      if (floating) void invoke('tv_pip', { action: { type: 'restore' } }).then(restore).catch(() => {});
+    }
     function receive(event: MessageEvent) {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       if (event.origin !== source.origin && event.origin !== source.protocol + '//' + source.host) return;
       const data = event.data;
       if (!data || typeof data !== 'object') return;
       switch (data.type) {
+        case 'virelo:tv-pip': {
+          const reply = event.ports[0];
+          if (!reply) break;
+          const action = data.action;
+          if (!action || !['enter', 'restore', 'drag', 'resize'].includes(action.type) ||
+              (action.type === 'enter' && display.current.minimized)) {
+            reply.postMessage(false);
+            break;
+          }
+          void invoke('tv_pip', { action }).then(() => {
+            if (action.type === 'enter') {
+              floating = true;
+              host.setAttribute('data-tv-pip', '');
+              if (!host.isConnected) closePip();
+            } else if (action.type === 'restore') {
+              floating = false;
+              host.removeAttribute('data-tv-pip');
+            }
+            reply.postMessage(true);
+          }).catch(() => reply.postMessage(false));
+          break;
+        }
         case 'virelo:tv-ready':
+          closePip();
           ready.current = true;
           update();
           break;
@@ -82,6 +116,7 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
           break;
         case 'virelo:tv-stopped':
         case 'virelo:tv-close':
+          closePip();
           actions.current.onStopped();
           break;
         case 'virelo:tv-restore':
@@ -144,8 +179,11 @@ export function LiveTvFrame({ minimized, appearance, onPlaying, onStopped, onRes
       }
     }
     window.addEventListener('message', receive);
+    window.addEventListener('virelo:tv-pip-restore', restore);
     const unsubscribe = subscribePlaybackVolume(() => { if (!fromTv) update(); });
     return () => {
+      closePip();
+      window.removeEventListener('virelo:tv-pip-restore', restore);
       unsubscribe();
       window.removeEventListener('message', receive);
       ready.current = false;

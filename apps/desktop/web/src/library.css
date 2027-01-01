@@ -44,23 +44,22 @@
   font-weight: 620;
   letter-spacing: -0.018em;
 }
-.heading h1 {
-  font-size: 24px;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-}
-.heading h1 small {
-  display: inline-block;
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 450;
-  margin-left: 11px;
-  vertical-align: middle;
-}
 .collection-title {
-  margin-bottom: 22px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 16px;
+  margin-bottom: 18px;
   min-height: 40px;
 }
+.collection-title > div { min-width: 0; }
+.collection-title h1 { margin: 0 0 3px; overflow-wrap: anywhere; }
+.collection-title p { margin: 0; color: var(--text-muted); font-size: 14px; }
+.collection-title .heading-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.collection-title .btn { min-height: 36px; border-radius: 8px; }
+.collection-title .btn.primary { background: var(--text); color: #141418; }
+.collection-title .toolbar { margin: 0; }
 .shelf + .shelf {
   margin-top: 32px;
 }

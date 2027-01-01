@@ -72,6 +72,48 @@ async function watch(url) {
   await guest.locator('.detail-actions button').first().tap();
   await guest.waitForFunction(()=>document.querySelector('.player video')?.currentTime>0.2);
 }
+async function watchDesktop(url) {
+  const page=await browser.newPage({locale:'en-US',reducedMotion:'reduce'});
+  page.setDefaultTimeout(18000);
+  page.on('pageerror',error=>errors.push(error.message));
+  // Only the native decoder is simulated. Read the WebM header from the real
+  // signed-in WebRTC viewer over its data channel.
+  await page.addInitScript(()=>{
+    window.__vireloDesktop=()=>{throw new Error('Unexpected detached player');};
+    window.__vireloDesktop.inline=(options,update,read)=>{
+      window.commands=[];
+      let closed=false;
+      read(options.selected,0,4).then(bytes=>{
+        if (closed) return;
+        window.header=Array.from(new Uint8Array(bytes));
+        update({type:'player-ready',value:100});
+        update({type:'player-time',value:{position:1,duration:24,paused:false,buffering:false,
+          audio:0,subtitle:0,dropped:0,speed:1,volume:80,muted:false}});
+      });
+      return {async send(request){window.commands.push(request);},close(){closed=true;}};
+    };
+  });
+  await page.goto(url);
+  await page.locator('[name=username]').fill('admin');
+  await page.locator('[name=password]').fill(password);
+  await button(page,'Sign in').click();
+  await page.getByRole('link',{name:'Library',exact:true}).last().click();
+  await page.locator('.media-card-link').first().click();
+  await page.locator('.detail-actions button').first().click();
+  const player=page.locator('.player.native-playback[data-player-ready="true"]');
+  await player.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.header),[0x1a,0x45,0xdf,0xa3]);
+  assert.equal(await player.locator('video').count(),0);
+  await player.hover();
+  await button(player,'Pause').click();
+  await page.waitForFunction(()=>window.commands.some(({type,action})=>
+    type==='control' && action.type==='pause' && action.value===true));
+  await button(player,'Playback settings').click();
+  await page.getByRole('menuitem',{name:'Picture',exact:true}).click();
+  await button(page,'Fit').waitFor();
+  await page.close();
+  console.log('PASS: WebRTC file blocks, Web controls and native pause on Desktop.');
+}
 const unavailable='WebRTC hosting is unavailable. You can still watch local files.';
 let endpoint;
 const headers={authorization:'Bearer '+token};
@@ -97,6 +139,7 @@ try {
   assert.equal(share.y,connect.y);
   assert.ok(share.x+share.width<=connect.x);
   assert.notEqual(url,otherUrl);
+  await watchDesktop(otherUrl);
   await watch(url);
   const room=new URL(url).hash.slice('#share='.length);
   endpoint=base+'/api/rtc/moderation/'+room;

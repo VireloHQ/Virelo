@@ -1,7 +1,7 @@
 /* Settings layout, navigation and controls for both editions. */
 .app-shell .settings-view { width:100%; max-width:1680px; margin-inline:0; padding-top:48px; }
 .app-shell .settings-heading { align-items:center; gap:16px; margin-bottom:48px; }
-.app-shell .settings-heading h1 { margin:0; font-size:36px; line-height:1.2; letter-spacing:-.035em; font-weight:600; }
+.app-shell .settings-heading h1 { margin:0; font-size:var(--page-title-size); line-height:1.2; letter-spacing:-.035em; font-weight:600; }
 .app-shell .settings-sidebar {
   position:sticky; top:calc(var(--topbar) + 32px); display:grid; gap:4px;
   padding:0; margin:0; border:0; border-radius:0; background:none; box-shadow:none; backdrop-filter:none; overflow:visible;
@@ -20,7 +20,7 @@
 @media (min-width:901px) {
   .app-shell .settings-view {
     --settings-heading-gap:clamp(16px,calc(10dvh - 32px),48px);
-    --settings-title-height:44px;
+    --settings-title-height:calc(var(--page-title-size) * 1.2);
     padding-block:var(--settings-heading-gap) 24px;
   }
   .app-shell .settings-heading { margin-bottom:var(--settings-heading-gap); }
@@ -64,7 +64,6 @@
 @media (max-width:900px) {
   .app-shell .settings-view { padding-top:28px; padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
   .app-shell .settings-heading { flex-direction:row; align-items:center; margin-bottom:28px; }
-  .app-shell .settings-heading h1 { font-size:30px; }
   .app-shell .settings-saved { display:none; }
   .app-shell .settings-sidebar { position:static; display:grid; gap:0; }
   .app-shell .settings-nav-item {

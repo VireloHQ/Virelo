@@ -471,8 +471,11 @@ try {
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use horizontal queue' }).click(), 'horizontal');
   await checkQueuePlacement(() => queue.getByRole('button', { name: 'Use vertical queue' }).click(), 'vertical');
   console.log('PASS native video stays clear of both queue layouts even when placement is delayed');
+  // Only the CDP session that sets the emulated size can clear it.
+  // Later PiP checks need WebView2 to track the real window again.
+  const metrics = await page.context().newCDPSession(page);
   async function checkQueueAtViewport(width, height) {
-    await page.setViewportSize({ width, height });
+    await metrics.send('Emulation.setDeviceMetricsOverride', { width, height, mobile: false, deviceScaleFactor: 0 });
     await page.waitForFunction(() => {
       const queue = document.querySelector('.theater > .playback-queue');
       const picture = document.querySelector('.screen .video-surface');
@@ -528,6 +531,8 @@ try {
   await menu.waitFor({ state: 'detached' });
   console.log('PASS the shared Picture settings fit at the window edge and keep native adjustments available');
   await checkQueueAtViewport(original.width, original.height);
+  await metrics.send('Emulation.clearDeviceMetricsOverride');
+  await metrics.detach();
   console.log('PASS the open queue and playback controls fit when the window narrows and expands');
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await page.locator('.shell[data-collapsed=true]').waitFor();

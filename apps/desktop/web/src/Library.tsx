@@ -354,44 +354,49 @@ export function Empty({ filter, retry }: { filter: Filter; retry: () => void }) 
 export function CollectionHeader({
   title,
   count,
+  children,
   onCreate,
   onDelete,
   play
 }: {
   title: string;
-  count?: number;
+  count?: number | null;
+  children?: ReactNode;
   onCreate?: () => void;
   onDelete?: () => void;
   play?: () => void;
 }) {
   return (
-    <div className="heading collection-title">
-      <h1>
-        {title}
-        {count !== undefined && <small>{count}</small>}
-      </h1>
-      {play && (
-        <button className="btn primary" onClick={play}>
-          <Play weight="fill" />
-          {msg('Play all')}
-        </button>
-      )}
-      {onCreate && (
-        <button className="btn" onClick={onCreate}>
-          <Plus />
-          {msg('New playlist')}
-        </button>
-      )}
-      {onDelete && (
-        <button
-          className="icon"
-          onClick={onDelete}
-          data-tip={msg('Delete playlist')}
-          aria-label={msg('Delete playlist')}
-        >
-          <Trash />
-        </button>
-      )}
-    </div>
+    <header className="content-heading collection-title">
+      <div>
+        <h1>{title}</h1>
+        {count !== undefined && <p>{count === null ? msg('Loading…') : t('{count} items', { count })}</p>}
+      </div>
+      <div className="heading-controls">
+        {play && (
+          <button className="btn primary" onClick={play}>
+            <Play weight="fill" />
+            {msg('Play all')}
+          </button>
+        )}
+        {onCreate && (
+          <button className="btn" onClick={onCreate}>
+            <Plus />
+            {msg('New playlist')}
+          </button>
+        )}
+        {onDelete && (
+          <button
+            className="icon"
+            onClick={onDelete}
+            data-tip={msg('Delete playlist')}
+            aria-label={msg('Delete playlist')}
+          >
+            <Trash />
+          </button>
+        )}
+        {children}
+      </div>
+    </header>
   );
 }

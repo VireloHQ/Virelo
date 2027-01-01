@@ -31,7 +31,7 @@ pub async fn multiple_windows(app: State<'_, App>, enabled: Option<bool>) -> Res
 }
 
 fn open_separately(app: &App, paths: &[PathBuf]) -> Result<bool> {
-    if !app.playback_active.load(std::sync::atomic::Ordering::Relaxed)
+    if !(app.playback_active.load(std::sync::atomic::Ordering::Relaxed) || app.viewer.playing())
         || !paths.iter().any(|path| allowed(path, EXTENSIONS))
         || !app.library.multiple_windows(None)?
     {
@@ -75,6 +75,8 @@ pub fn take_paths(app: &tauri::AppHandle, mut paths: Vec<PathBuf>) {
         Ok(false) => {}
     }
     crate::integration::forget_hidden(app);
+    crate::tv_pip::restore_for_navigation(app);
+    crate::viewer::before_close(app);
     if let Some(full) = app.get_webview_window("full") {
         let _ = full.close();
     }

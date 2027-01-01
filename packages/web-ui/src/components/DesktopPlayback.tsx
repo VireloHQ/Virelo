@@ -5,6 +5,10 @@ import { useMediaServices } from '../media-services';
 import { useAppearance } from '@edition/components/AppearanceProvider';
 import type { MediaItem } from '@virelo/core/media';
 import type { RepeatMode } from '@virelo/core/playback-repeat';
+import type { ShortsPlaybackOptions } from './ShortsPlayerControls';
+import type { PlayerAction } from './PlayerActionMenu';
+import type { InlineOpen } from '../utils/native-playback';
+import { NativePlayback } from './NativePlayback';
 
 type Feedback =
   | { type: 'selected'; id: number }
@@ -13,7 +17,10 @@ type Feedback =
   | { type: 'ended'; id: number }
   | { type: 'back' | 'error' };
 type ReadBlock = (id: number, offset: number, length: number) => Promise<ArrayBuffer | null>;
-type Open = (request: object, update: (event: Feedback) => void, read?: ReadBlock) => () => void;
+type Open = {
+  (request: object, update: (event: Feedback) => void, read?: ReadBlock): () => void;
+  inline?: InlineOpen;
+};
 
 export function desktopPlayback() {
   return (window as Window & { __vireloDesktop?: Open }).__vireloDesktop;
@@ -26,8 +33,18 @@ export interface DesktopOptions {
   onDesktopSelect?: (id: number) => void;
 }
 
-interface Props extends DesktopOptions {
-  shorts?: {feed?:MediaItem[]};
+export interface DesktopPlaybackProps extends DesktopOptions {
+  shorts?: ShortsPlaybackOptions;
+  queueIndex?: number;
+  shuffled?: boolean;
+  onShuffle?: () => void;
+  onEnded?: () => void;
+  onNext?: () => void;
+  onPrev?: () => void;
+  canGoNext?: boolean;
+  canGoPrev?: boolean;
+  onRepeatChange?: (mode: RepeatMode) => void;
+  extra?: PlayerAction[];
   open: Open;
   item: MediaItem;
   queue?: MediaItem[];
@@ -39,7 +56,14 @@ interface Props extends DesktopOptions {
 
 // No HTML media element is mounted in desktop mode. The host keeps the
 // decoder and transport, the web session retains its own catalog and identity.
-export function DesktopPlayback(props: Props) {
+export function DesktopPlayback(props: DesktopPlaybackProps) {
+  return props.open.inline
+    ? <NativePlayback key={props.item.id} {...props} connect={props.open.inline}/>
+    : <LegacyDesktopPlayback {...props}/>;
+}
+
+// Hosts through 0.1.5 own both the transport and the queue.
+function LegacyDesktopPlayback(props: DesktopPlaybackProps) {
   const client = useQueryClient();
   const { api } = useMediaServices();
   const { value } = useAppearance();

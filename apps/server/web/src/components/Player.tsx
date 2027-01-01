@@ -62,7 +62,9 @@ type HlsInstance=InstanceType<(typeof import('hls.js/light'))['default']>;
 const native = typeof window !== 'undefined' && desktopPlayback();
 export const Player = native ? function NativePlayer(props: PlayerProps) {
   const onActivity=useDesktopActivity();
-  return <DesktopPlayback {...props} open={native} onActivity={onActivity}/>;
+  const account=useAccount()?.user;
+  return <DesktopPlayback {...props} open={native} onActivity={onActivity}
+    extra={canDownloadOriginal(account)?[{label:t("Download original"),icon:<DownloadSimple/>,action:()=>startOriginalDownload(props.item.id)}]:[]}/>;
 } : BrowserPlayer;
 
 function BrowserPlayer({item,queue,queueIndex,shuffled,onShuffle,onEnded,onNext,onPrev,canGoNext=true,canGoPrev=true,autoPlay,resumeFromHistory=true,shorts,repeatMode,onRepeatChange}:PlayerProps) {

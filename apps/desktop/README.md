@@ -9,10 +9,10 @@ The desktop player opens with your private local library. **Local server → Sta
 The shared Virelo splash appears at app startup and briefly when switching the active view. Returning to an open server restores its existing page after the transition.
 
 - **Settings → Appearance** includes header and sidebar navigation, header customization, player styles and colors. Administrators can enable **Settings → Metadata** and control matching per folder under **Libraries**. Online matching sends title information to metadata providers.
-- Use **On this device** in the server navigation or Settings to return to local files. The server window stays open in the background. Select its name in the desktop toolbar or in **Connect to server** to resume the same page. A valid login continues to work.
+- Use **On this device** in the server header or sidebar to return to local files. The server window stays open in the background. Select its name in the desktop toolbar or in **Connect to server** to resume the same page. A valid login continues to work.
 - Desktop keeps one server window at a time. **Disconnect** closes that window. Sign out in the server's account menu to end the login on a shared device. The server webview can retain site cookies and device sign-ins.
-- The bundled full library uses libmpv for video playback. Back or Escape closes the video and restores the full view. Reaching the end follows the queue and repeat settings.
-- Connected servers and WebRTC invitations need a version of the server UI or Virelo Web with desktop playback support. Older deployments keep their web playback. Live TV and hover previews still use their existing web players.
+- The bundled server, compatible npm servers and WebRTC invitations use the connected library's controls, queue and shortcuts with native libmpv playback. Press Escape to close the video. Older deployments keep their existing player until updated.
+- Live TV and hover previews use the web player. In Desktop, Live TV can float above other windows while keeping the current stream and volume.
 
 ## Using the player
 
@@ -81,7 +81,7 @@ Opened servers appear under **Recent servers** on this device. Enter a connectio
 
 Paste an official WebRTC invitation or a room code into the same field. **Save this invitation on this device** is selected by default. Clear it for a one-time connection. A saved host contains the room code, with any individual video ID removed. The list displays only the last eight characters. The host's **Remember this device** option separately controls sign-in.
 
-The privileged player window receives structured data. It has no generic command launcher, filesystem read bridge or arbitrary mpv command interface. Full mode loads the selected site in a separate window restricted to that origin, with popups and main-window commands blocked. Its dedicated viewer permission allows playback requests for catalog IDs, ending playback and switching modes. For servers, the native process reads the selected origin's HTTP-only session cookie, rejects redirects and opens authenticated byte ranges. The server enforces account permissions and library grants. For WebRTC, the authenticated viewer answers one pending read at a time with up to 256 KiB of encoded media. No site can supply a local path, arbitrary playback URL or mpv command. No local video is shared by selecting it for local playback.
+The connected window is restricted to the selected origin, with popups and main-window commands blocked. It can request catalog IDs, control the current playback session, position the video, use Picture in Picture and switch back to local playback. For servers, the native process reads the selected origin's HTTP-only session cookie, rejects redirects and opens authenticated byte ranges. The server enforces account permissions and library grants. For WebRTC, the authenticated viewer answers one pending read at a time with up to 256 KiB of encoded media. No site can supply a local path, arbitrary playback URL or mpv command. No local video is shared by selecting it for local playback.
 
 Local catalog metadata, thumbnails and history live in `desktop.sqlite` under the platform application data directory for `dev.virelo.desktop`. Individual files opened outside a library are kept in a bounded session list. The optional server stores data separately in its selected profile. App settings and opt-in saved addresses use the local webview's storage.
 

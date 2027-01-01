@@ -1,6 +1,6 @@
 //! Full UI playback. The remote view has no desktop command permissions.
-//! The plugin accepts a catalog queue, session end, mode switch and a reply
-//! to one outstanding peer read. Only main can start the decoder.
+//! The server owns its UI. The host opens catalog IDs only and scopes native
+//! controls, surface placement and peer reads to the current viewer session.
 use crate::{
     library::{Video, EXTENSIONS},
     player::{Action, Options},
@@ -23,9 +23,12 @@ use std::{
 use tauri::{ipc::CapabilityBuilder, AppHandle, Emitter, Manager, WebviewWindow};
 use url::Url;
 
+mod inline;
+pub use inline::{before_close, listen};
+
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("viewer")
-        .invoke_handler(tauri::generate_handler![begin, end, block, switch_mode])
+        .invoke_handler(tauri::generate_handler![begin, end, block, switch_mode, inline::transport, crate::tv_pip::tv_pip])
         .build()
 }
 
@@ -43,6 +46,7 @@ struct Source {
 }
 struct Playback {
     key: u32,
+    inline: bool,
     items: HashMap<i64, (u64, String)>,
     session: Option<u64>,
     server: Option<Arc<Server>>,
@@ -78,7 +82,9 @@ impl Viewer {
                 .webview("full")
                 .remote(format!("{origin}/*"))
                 .permission("viewer:allow-begin")
+                .permission("viewer:allow-transport")
                 .permission("viewer:allow-switch-mode")
+                .permission("viewer:allow-tv-pip")
                 .permission("viewer:allow-end");
             if peer {
                 acl = acl.permission("viewer:allow-block");
@@ -135,6 +141,7 @@ async fn begin(
     resume_queue: bool,
     shorts: bool,
     appearance: Value,
+    inline_options: Option<Options>,
 ) -> Result<()> {
     if win.label() != "full"
         || key == 0
@@ -177,11 +184,19 @@ async fn begin(
         }
         source.active = Some(Playback {
             key,
+            inline: inline_options.is_some(),
             items: entries,
             session: None,
             server: None,
             pipe: Arc::default(),
         });
+    }
+    if let Some(options) = inline_options {
+        let result = inline::open(&win, key, selected, options).await;
+        if result.is_err() {
+            let _ = finish(win.app_handle(), key, false);
+        }
+        return result;
     }
     let data = json!({
         "key": key, "items": items, "start": start, "repeat": repeat,
@@ -229,12 +244,12 @@ pub fn show_resumed_splash(win: &WebviewWindow) {
     };
     let stylesheet = include_str!("../../../../packages/web-ui/src/components/SplashScreen.css");
     let args = json!([format!("data:image/webp;base64,{image}"), stylesheet]);
-    let _ = win.eval(format!("window.__vireloMode?.showSplash?.(...{args})"));
+    let _ = win.eval(format!("window.__vireloShowSplash?.(...{args})"));
 }
 
 fn finish(handle: &AppHandle, key: u32, back: bool) -> Result<()> {
     let app = handle.state::<App>();
-    {
+    let mut play = {
         let mut guard = app.viewer.source.lock().map_err(|_| "busy")?;
         let Some(source) = guard.as_mut() else {
             return Ok(());
@@ -242,12 +257,17 @@ fn finish(handle: &AppHandle, key: u32, back: bool) -> Result<()> {
         if source.active.as_ref().is_none_or(|p| p.key != key) {
             return Ok(());
         }
-        source.active.take().unwrap().cancel(&app);
-    }
+        source.active.take().unwrap()
+    };
+    play.cancel(&app);
     let main = handle.get_webview_window("main").ok_or("surface")?;
     let full = handle.get_webview_window("full").ok_or("surface")?;
     if back {
         let _ = send(&full, key, &json!({"type":"back"}));
+    }
+    if play.inline {
+        let handle = handle.clone();
+        return full.run_on_main_thread(move || inline::detach(&handle)).map_err(|_| "surface".into());
     }
     if main.is_visible().unwrap_or(false) {
         let _ = main.set_fullscreen(false);
@@ -259,10 +279,13 @@ fn finish(handle: &AppHandle, key: u32, back: bool) -> Result<()> {
 
 #[tauri::command]
 async fn switch_mode(win: WebviewWindow) -> Result<()> {
-    if win.label() != "full"
-        || win.state::<App>().viewer.playing()
-        || !win.is_visible().unwrap_or(false)
-    {
+    if win.label() != "full" || !win.is_visible().unwrap_or(false) {
+        return Err("access-denied".into());
+    }
+    let app = win.state::<App>();
+    if let Some(key) = app.viewer.inline_key() {
+        finish(win.app_handle(), key, true)?;
+    } else if app.viewer.playing() {
         return Err("access-denied".into());
     }
     let main = win.get_webview_window("main").ok_or("surface")?;
@@ -356,10 +379,11 @@ pub async fn play_full(
             .filter(|p| p.key == key)
             .ok_or("signed-out")?;
         let (size, ext) = p.items.get(&id).cloned().ok_or("permission")?;
-        let first = p.session.is_none();
+        let first = p.session.is_none() && !p.inline;
         p.cancel(&app);
         p.session = Some(session);
         p.pipe = Arc::default();
+        app.player.request(session);
         (
             source.origin.clone(),
             source.peer,
@@ -369,7 +393,6 @@ pub async fn play_full(
             first,
         )
     };
-    app.player.request(session);
     if first {
         switch(&full, &win)?;
     }

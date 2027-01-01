@@ -337,7 +337,8 @@ export function LiveTv({service,settingsLink}:{service:LiveTvService;settingsLin
       </section>}
       <section className="live-tv-screen" aria-label={t("Live TV")} data-tuned={Boolean(active)} ref={screen}>
         {tuned !== null && active ? <>
-          <LiveTvPlayback key={source.id+':'+tuned} title={channelName(active,tuned)} service={service} source={source.id} channel={tuned} onPlaybackChange={setPlaying}/>
+          <LiveTvPlayback key={source.id+':'+tuned} title={channelName(active,tuned)} service={service} source={source.id} channel={tuned} onPlaybackChange={setPlaying}
+            onClose={()=>{ setTuned(null); setPlaying(false); playback?.onStopped(); }}/>
           <div className="live-tv-channel-info"><h2>{channelName(active,tuned)}</h2>
             {active.groups.length > 0 && <p>{active.groups.join(', ')}</p>}
           </div>
