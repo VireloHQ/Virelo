@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.2
+
+- Keep the server's player controls, queue and Shorts when playing videos with libmpv in Virelo Desktop 0.1.6.
+- Give Settings its own row in the sidebar and align page headings across library views.
+- Update the bundled static file dependencies.
+
 ## 0.13.1
 
 - Videos start at 0:00 when you switch queue items by default. Enable **Resume videos when switching queue items** in Playback settings to use the saved position for Next, Previous, selecting a queue item and automatic progression.
