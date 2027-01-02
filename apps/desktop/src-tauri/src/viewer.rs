@@ -24,11 +24,15 @@ use tauri::{ipc::CapabilityBuilder, AppHandle, Emitter, Manager, WebviewWindow};
 use url::Url;
 
 mod inline;
+mod links;
 pub use inline::{before_close, listen};
 
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new("viewer")
-        .invoke_handler(tauri::generate_handler![begin, end, block, switch_mode, inline::transport, crate::tv_pip::tv_pip])
+        .invoke_handler(tauri::generate_handler![
+            begin, end, block, switch_mode, inline::transport, crate::tv_pip::tv_pip,
+            links::external_link
+        ])
         .build()
 }
 
@@ -84,6 +88,7 @@ impl Viewer {
                 .permission("viewer:allow-begin")
                 .permission("viewer:allow-transport")
                 .permission("viewer:allow-switch-mode")
+                .permission("viewer:allow-external-link")
                 .permission("viewer:allow-tv-pip")
                 .permission("viewer:allow-end");
             if peer {
