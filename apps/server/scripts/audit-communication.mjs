@@ -527,6 +527,23 @@ api.mediaSource=async id=>{if(!auditUrls.has(id))auditUrls.set(id,URL.createObje
     check(await current.evaluate(()=>window.__contexts.some(context=>context.__sources.includes(document.querySelector('.player audio')))),mode+' selected/external audio is already routed through the same protected graph');
     const shareLabel=mode==='npm'?'Share video':'Share page';
     await current.locator('.watch-info-actions').waitFor();
+    await current.setViewportSize({width:1440,height:1000});
+    const titleLayout=await current.locator('.watch-info-heading').evaluate(heading=>{
+      const sample=heading.cloneNode(true);
+      sample.style.cssText='position:absolute;visibility:hidden;top:0;left:0';
+      sample.querySelector('h1').textContent='長いタイトルの動画をサイドバーと再生キューを開いた状態で見る'.repeat(3);
+      heading.after(sample);
+      try {
+        return [820,1210].map(width=>{
+          sample.style.width=width+'px';
+          const title=sample.querySelector('.watch-info-identity').getBoundingClientRect();
+          const actions=sample.querySelector('.watch-info-actions').getBoundingClientRect();
+          return width===820 ? title.width>=width-1 && actions.top>=title.bottom
+            : title.width>=width/2 && actions.left>=title.right && Math.abs(title.top-actions.top)<1;
+        });
+      } finally { sample.remove(); }
+    });
+    check(titleLayout.every(Boolean),mode+' long titles use the player width and retain inline actions when space allows');
     for(const width of [1440,390]){
       await current.setViewportSize({width,height:1000});
       check(await current.locator('.watch-info-actions button').evaluateAll(buttons=>buttons.length>=3&&buttons.every(button=>Math.abs(button.getBoundingClientRect().height-48)<1)),mode+' video actions share a 48px height at '+width+'px');
