@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { startWebHosting } from './helpers/hosting-policy.mjs';
 
@@ -76,10 +77,16 @@ async function watchDesktop(url) {
   const page=await browser.newPage({locale:'en-US',reducedMotion:'reduce'});
   page.setDefaultTimeout(18000);
   page.on('pageerror',error=>errors.push(error.message));
-  // Only the native decoder is simulated. Read the WebM header from the real
-  // signed-in WebRTC viewer over its data channel.
-  await page.addInitScript(()=>{
-    window.__vireloDesktop=()=>{throw new Error('Unexpected detached player');};
+  await page.addInitScript({path:fileURLToPath(new URL('../../desktop/src-tauri/src/full-view.js',import.meta.url))});
+  await page.goto(url);
+  // Use the actual Desktop click handler without launching external apps.
+  await page.evaluate(()=>{
+    window.links=[];
+    window.__TAURI_INTERNALS__={invoke:async (command,{href})=>{
+      window.links.push([command,href]);
+      if(href.startsWith('mailto:'))throw 'invalid-action';
+    }};
+    // Only the decoder is simulated. Read the real viewer's WebM header.
     window.__vireloDesktop.inline=(options,update,read)=>{
       window.commands=[];
       let closed=false;
@@ -93,7 +100,17 @@ async function watchDesktop(url) {
       return {async send(request){window.commands.push(request);},close(){closed=true;}};
     };
   });
-  await page.goto(url);
+  await button(page,'Web sharing terms').click();
+  const terms=page.getByRole('dialog',{name:'Web sharing terms'});
+  await terms.getByRole('link',{name:'Full terms of service'}).locator('svg').click();
+  await terms.getByRole('link',{name:'Privacy policy'}).press('Enter');
+  const report=terms.getByRole('link',{name:'Report a shared library'});
+  await report.click();
+  await terms.getByText('abuse@virelo.dev',{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.links),[
+    'https://virelo.dev/terms','https://virelo.dev/privacy',await report.getAttribute('href')
+  ].map(href=>['plugin:viewer|external_link',href]));
+  await button(terms,'Close').click();
   await page.locator('[name=username]').fill('admin');
   await page.locator('[name=password]').fill(password);
   await button(page,'Sign in').click();

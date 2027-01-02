@@ -38,7 +38,9 @@ fn main() {
         build.compile("virelo_surface");
     }
     let playback =
-        tauri_build::InlinedPlugin::new().commands(&["begin", "end", "block", "switch_mode", "tv_pip", "transport"]);
+        tauri_build::InlinedPlugin::new().commands(&[
+            "begin", "end", "block", "switch_mode", "tv_pip", "transport", "external_link",
+        ]);
     tauri_build::try_build(tauri_build::Attributes::new().plugin("viewer", playback))
         .expect("build desktop");
 }

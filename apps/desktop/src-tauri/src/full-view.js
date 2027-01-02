@@ -1,7 +1,28 @@
-// The origin-locked full window may request playback of catalog IDs only.
+// The origin-locked full window has access only to scoped viewer commands.
 // Its own authenticated viewer remains the sole source for peer blocks.
 if (window === window.top) {
   const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke('plugin:viewer|' + cmd, args);
+  // The sharing dialog stops clicks from bubbling. Capture link activations
+  // before the dialog and the generic opener, without enabling popups.
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || event.defaultPrevented || event.button !== 0 || event.altKey) return;
+    const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
+    if (!link || !link.href || link.hasAttribute('download')) return;
+    const report = link.protocol === 'mailto:';
+    if (!report && (link.target !== '_blank' || !['https:', 'http:'].includes(link.protocol))) return;
+    event.preventDefault();
+    const href = link.href;
+    void invoke('external_link', { href }).catch(error => {
+      if (error === 'access-denied' || !link.isConnected || link.nextElementSibling?.hasAttribute('data-link-fallback')) return;
+      const fallback = document.createElement('span');
+      fallback.dataset.linkFallback = '';
+      fallback.setAttribute('role', 'alert');
+      fallback.style.userSelect = 'text';
+      fallback.style.overflowWrap = 'anywhere';
+      fallback.textContent = report ? 'abuse@virelo.dev' : href;
+      link.after(fallback);
+    });
+  }, true);
   window.__vireloTvPip = action => invoke('tv_pip', { action });
   let current;
   let pending = Promise.resolve();
